@@ -116,8 +116,13 @@
       video.appendChild(createPoster());
       video.appendChild(createPoster(img));
       document.body.appendChild(video);
-      await settled(img);
+      await settleFrames();
 
+      assert_equals(
+        img.currentSrc,
+        '',
+        'An img in a later poster element is an extra poster image and must not be fetched'
+      );
       assert_equals(
         video.currentPoster,
         '',

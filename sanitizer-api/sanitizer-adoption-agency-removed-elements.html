@@ -237,5 +237,39 @@
     assert_equals(clonedQ.customElementRegistry, null, "newElement gets furthestBlock's null registry");
     assert_equals(log.length, 1, "only the outer q is upgraded, not the newElement inside customelementregistry");
   }, "newElement uses furthestBlock as intendedParent instead of formattingElement");
+
+  test((t) => {
+    t.add_cleanup(() => container.replaceChildren());
+    const scoped = new CustomElementRegistry();
+    const log = [];
+    defineLogging(scoped, "aaa-rwc-child", log);
+    const target = document.createElement("div", { customElementRegistry: scoped });
+    container.append(target);
+
+    target.setHTMLUnsafe("<b><p></b><aaa-rwc-child></aaa-rwc-child></p>",
+                         { sanitizer: { replaceWithChildrenElements: ["b"] } });
+    assert_equals(target.innerHTML, "<p><aaa-rwc-child></aaa-rwc-child></p>");
+    const p = target.firstChild;
+    assert_equals(p.customElementRegistry, scoped, "p's registry");
+    assert_equals(p.firstChild.customElementRegistry, scoped, "custom element's registry");
+    assert_array_equals(log, ["constructed", "connected"]);
+  }, "newElement replaced with children redirects its children into furthestBlock");
+
+  test((t) => {
+    t.add_cleanup(() => container.replaceChildren());
+    const scoped = new CustomElementRegistry();
+    const log = [];
+    defineLogging(scoped, "aaa-fallback-target-parent", log);
+    const target = document.createElement("div", { customElementRegistry: scoped });
+    container.append(target);
+
+    target.setHTMLUnsafe("<b><p></b><aaa-fallback-target-parent></aaa-fallback-target-parent></p>",
+                         { sanitizer: { replaceWithChildrenElements: ["html", "b"] } });
+    assert_equals(target.innerHTML, "<p><aaa-fallback-target-parent></aaa-fallback-target-parent></p>");
+    const p = target.firstChild;
+    assert_equals(p.customElementRegistry, scoped, "p's registry from insertionLocation targetParent");
+    assert_equals(p.firstChild.customElementRegistry, scoped, "custom element's registry");
+    assert_array_equals(log, ["constructed", "connected"]);
+  }, "Non-Element target falls back to insertionLocation's target parent for registry lookup");
 </script>
 </body>

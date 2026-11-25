@@ -221,5 +221,21 @@
     assert_equals(ce.customElementRegistry, null, "descendant's registry remains null");
     assert_array_equals(log, []);
   }, "Reparented subtree with customelementregistry keeps null custom element registry");
+
+  test((t) => {
+    t.add_cleanup(() => container.replaceChildren());
+    const log = [];
+    customElements.define("aaa-null-furthest-block", class extends HTMLQuoteElement {
+      constructor() { super(); log.push("constructed"); }
+    }, { extends: "q" });
+    const target = document.createElement("div");
+    container.append(target);
+
+    target.innerHTML =
+      '<q is="aaa-null-furthest-block"><div customelementregistry><p>text</q></p></div>';
+    const clonedQ = target.querySelector("p q");
+    assert_equals(clonedQ.customElementRegistry, null, "newElement gets furthestBlock's null registry");
+    assert_equals(log.length, 1, "only the outer q is upgraded, not the newElement inside customelementregistry");
+  }, "newElement uses furthestBlock as intendedParent instead of formattingElement");
 </script>
 </body>

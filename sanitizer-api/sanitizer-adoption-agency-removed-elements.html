@@ -205,5 +205,21 @@
     const content = target.firstChild.content;
     assert_equals(content.lastChild.outerHTML, '<i is="aaa-template-italic"><p><b></b></p></i>');
   }, "Inner-loop clones in template contents are not upgraded");
+
+  test((t) => {
+    t.add_cleanup(() => container.replaceChildren());
+    const log = [];
+    defineLogging(customElements, "aaa-keep-null-registry", log);
+    const target = document.createElement("div");
+    container.append(target);
+
+    target.innerHTML =
+      "<b><div customelementregistry><aaa-keep-null-registry></aaa-keep-null-registry></b></div>";
+    const wrapper = target.querySelector("div[customelementregistry]");
+    const ce = target.querySelector("aaa-keep-null-registry");
+    assert_equals(wrapper.customElementRegistry, null, "wrapper's registry remains null");
+    assert_equals(ce.customElementRegistry, null, "descendant's registry remains null");
+    assert_array_equals(log, []);
+  }, "Reparented subtree with customelementregistry keeps null custom element registry");
 </script>
 </body>

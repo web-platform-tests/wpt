@@ -95,8 +95,8 @@ promise_test(async t => {
       e.intercept({
         precommitHandler: async () => {
           navigation.transition.committed.then(t.step_func(() => {
-            assert_equals(location.hash, startHash);
-            assert_equals(navigation.currentEntry, startEntry);
+            assert_equals(location.hash, startHash, "URL updated before transition.committed resolves");
+            assert_equals(navigation.currentEntry, startEntry, "currentEntry updated before transition.committed resolves");
             nav2Result = navigation.navigate("#2b");
           }));
           await new Promise(r => t.step_timeout(r, 10));
@@ -161,8 +161,8 @@ promise_test(async t => {
     e.intercept({
       precommitHandler: async () => {
         navigation.transition.committed.then(t.step_func(() => {
-          assert_equals(location.hash, startHash);
-          assert_equals(navigation.currentEntry, startEntry);
+          assert_equals(location.hash, startHash, "URL updated before transition.committed resolves");
+          assert_equals(navigation.currentEntry, startEntry, "currentEntry updated before transition.committed resolves");
           history.pushState(null, "", "#2c");
         }));
         await new Promise(r => t.step_timeout(r, 10));

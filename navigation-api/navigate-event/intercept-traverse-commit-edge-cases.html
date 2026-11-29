@@ -109,6 +109,7 @@ promise_test(async t => {
   history.back();
   history.replaceState(null, "", "#replace-rep");
 
+  // Wait for traversal queue to drain.
   await new Promise(resolve => t.step_timeout(resolve, 100));
   assert_equals(location.hash, "#replace-start");
   assert_equals(history.length, startHistoryLength + 1);
@@ -147,7 +148,7 @@ promise_test(async t => {
   navigation.addEventListener("navigate", e => {
     if (e.navigationType === "traverse") {
       e.intercept({
-        precommitHandler: () => new Promise(r => t.step_timeout(r, 0)),
+        precommitHandler: () => new Promise(resolve => t.step_timeout(resolve, 0)),
         handler: () => {
           stateInHandler = history.state;
           nav2Result = navigation.navigate("#state-2");
@@ -169,12 +170,12 @@ promise_test(async t => {
   await new Promise(resolve => t.step_timeout(resolve, 50));
   assert_equals(history.length, startHistoryLength + 1);
 
-  const popBack = new Promise(r => window.addEventListener("popstate", r, { once: true }));
+  const popBack = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
   history.back();
   await popBack;
   assert_equals(location.hash, "#state-start");
 
-  const popFwd = new Promise(r => window.addEventListener("popstate", r, { once: true }));
+  const popFwd = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
   history.forward();
   await popFwd;
   assert_equals(location.hash, "#state-2");
@@ -185,7 +186,7 @@ promise_test(async t => {
   await navigation.navigate("#joint-start").finished;
   const iframe = await createIframe(t, "/common/blank.html?joint=0");
   const iw = iframe.contentWindow;
-  const h0 = history.length;
+  const startHistoryLength = history.length;
   await navigation.navigate("#joint-1").finished;
 
   const controller = new AbortController();
@@ -203,11 +204,12 @@ promise_test(async t => {
 
   await navigation.back().finished;
   controller.abort();
+  // Wait for traversal queue to drain.
   await new Promise(resolve => t.step_timeout(resolve, 50));
 
   assert_equals(location.hash, "#joint-start");
   assert_equals(iw.location.hash, "#joint-inew");
-  assert_equals(history.length, h0 + 1);
+  assert_equals(history.length, startHistoryLength + 1);
 }, "Top-level intercepted traverse handler calling iframe.history.pushState preserves joint history");
 
 promise_test(async t => {
@@ -226,7 +228,7 @@ promise_test(async t => {
   popup.navigation.addEventListener("navigate", e => {
     if (e.navigationType === "traverse") {
       e.intercept({
-        precommitHandler: () => new Promise(r => t.step_timeout(r, 0)),
+        precommitHandler: () => new Promise(resolve => t.step_timeout(resolve, 0)),
         handler: () => {
           nav2 = popup.navigation.navigate("/common/blank.html?popup=2");
           nav2.finished.catch(rejectNav2);
@@ -263,22 +265,18 @@ promise_test(async t => {
   await navigation.back().finished;
   assert_equals(location.hash, "#prune-1");
 
-  const iframe = document.createElement("iframe");
-  iframe.src = "/common/blank.html";
-  document.body.appendChild(iframe);
-  t.add_cleanup(() => iframe.remove());
-  await new Promise(resolve => iframe.addEventListener("load", resolve, { once: true }));
+  const iframe = await createIframe(t);
 
   let resolvePrecommit;
   let markPrecommitStarted;
-  const precommitStarted = new Promise(r => { markPrecommitStarted = r; });
+  const precommitStarted = new Promise(resolve => { markPrecommitStarted = resolve; });
   let handlerRan = false;
   navigation.addEventListener("navigate", e => {
     if (e.navigationType === "traverse") {
       e.intercept({
         precommitHandler: () => {
           markPrecommitStarted();
-          return new Promise(r => { resolvePrecommit = r; });
+          return new Promise(resolve => { resolvePrecommit = resolve; });
         },
         handler: () => { handlerRan = true; }
       });
@@ -287,12 +285,13 @@ promise_test(async t => {
 
   const traverseNav = navigation.traverseTo(prune2Key);
   const errorPromise = new Promise(resolve => {
-    navigation.addEventListener("navigateerror", e => resolve(e), { once: true });
+    navigation.addEventListener("navigateerror", resolve, { once: true });
   });
 
   await precommitStarted;
   // Prune #prune-2 from forward session history while precommitHandler is pending.
   iframe.contentWindow.history.pushState(null, "", "#prune-iframe");
+  // Wait for traversal queue to drain.
   await new Promise(resolve => t.step_timeout(resolve, 50));
 
   resolvePrecommit();

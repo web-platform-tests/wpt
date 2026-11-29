@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>allowed-to-navigate</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<iframe name=s src=about:blank hidden></iframe>
+<script>
+promise_test(async t => {
+  const done = new Promise(r => {
+    const o = {};
+    addEventListener("message", e => {
+      o[e.data.k] = e.data.v;
+      if (Object.keys(o).length == 4) r(o);
+    });
+  });
+  const f = document.createElement("iframe");
+  f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups");
+  f.srcdoc = `<script>
+    const p=(k,v)=>parent.postMessage({k,v},'*'), n=e=>e.name||'no throw';
+    try{parent.location.hash='#a';p('location','no throw')}catch(e){p('location',n(e))}
+    try{open('/?b','s');p('open','no throw')}catch(e){p('open',n(e))}
+    const c=document.createElement('iframe');c.src='about:blank';document.documentElement.append(c);
+    try{c.contentWindow.location.hash='#c';p('descendant','no throw')}catch(e){p('descendant',n(e))}
+    try{location.hash='#d';p('self','no throw')}catch(e){p('self',n(e))}
+  <\/script>`;
+  document.body.append(f);
+  const got = await done;
+  assert_equals(JSON.stringify(got),
+    '{"location":"SecurityError","open":"SecurityError","descendant":"no throw","self":"no throw"}');
+});
+</script>

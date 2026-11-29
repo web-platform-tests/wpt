@@ -221,31 +221,85 @@ promise_test(async t => {
   await popup.navigation.navigate("#1").finished;
 
   let nav2;
+  let rejectNav2;
+  const nav2Failed = new Promise((_, reject) => { rejectNav2 = reject; });
   popup.navigation.addEventListener("navigate", e => {
     if (e.navigationType === "traverse") {
       e.intercept({
         precommitHandler: () => new Promise(r => t.step_timeout(r, 0)),
         handler: () => {
           nav2 = popup.navigation.navigate("/common/blank.html?popup=2");
+          nav2.finished.catch(rejectNav2);
         }
       });
     }
   }, { once: true });
 
   popup.navigation.back();
-  await new Promise(resolve => {
-    const check = () => {
-      try {
-        if (popup.location.search === "?popup=2" && popup.document.readyState === "complete") {
-          resolve();
-          return;
-        }
-      } catch {}
+  await Promise.race([
+    nav2Failed,
+    new Promise(resolve => {
+      const check = () => {
+        try {
+          if (popup.location.search === "?popup=2" && popup.document.readyState === "complete") {
+            resolve();
+            return;
+          }
+        } catch {}
+        t.step_timeout(check, 10);
+      };
       t.step_timeout(check, 10);
-    };
-    t.step_timeout(check, 10);
-  });
+    })
+  ]);
   assert_equals(popup.location.search, "?popup=2");
   assert_not_equals(nav2, undefined);
 }, "Cross-document navigation started in intercepted traverse handler is not blocked by ongoing navigation");
+
+promise_test(async t => {
+  await onloadPromise;
+  await navigation.navigate("#prune-1").finished;
+  await navigation.navigate("#prune-2").finished;
+  const prune2Key = navigation.currentEntry.key;
+  await navigation.back().finished;
+  assert_equals(location.hash, "#prune-1");
+
+  const iframe = document.createElement("iframe");
+  iframe.src = "/common/blank.html";
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await new Promise(resolve => iframe.addEventListener("load", resolve, { once: true }));
+
+  let resolvePrecommit;
+  let markPrecommitStarted;
+  const precommitStarted = new Promise(r => { markPrecommitStarted = r; });
+  let handlerRan = false;
+  navigation.addEventListener("navigate", e => {
+    if (e.navigationType === "traverse") {
+      e.intercept({
+        precommitHandler: () => {
+          markPrecommitStarted();
+          return new Promise(r => { resolvePrecommit = r; });
+        },
+        handler: () => { handlerRan = true; }
+      });
+    }
+  }, { once: true });
+
+  const traverseNav = navigation.traverseTo(prune2Key);
+  const errorPromise = new Promise(resolve => {
+    navigation.addEventListener("navigateerror", e => resolve(e), { once: true });
+  });
+
+  await precommitStarted;
+  // Prune #prune-2 from forward session history while precommitHandler is pending.
+  iframe.contentWindow.history.pushState(null, "", "#prune-iframe");
+  await new Promise(resolve => t.step_timeout(resolve, 50));
+
+  resolvePrecommit();
+  await promise_rejects_dom(t, "AbortError", traverseNav.committed);
+  await promise_rejects_dom(t, "AbortError", traverseNav.finished);
+  await errorPromise;
+  assert_false(handlerRan);
+  assert_equals(location.hash, "#prune-1");
+}, "Intercepted traverse whose targetEntry is pruned while precommitHandler is pending aborts cleanly");
 </script>

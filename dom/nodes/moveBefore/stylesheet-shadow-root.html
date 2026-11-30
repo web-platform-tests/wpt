@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<title>moveBefore() moves style and link stylesheets between document and shadow roots</title>
+<link rel="help" href="https://dom.spec.whatwg.org/#dom-parentnode-movebefore">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/semantics.html#the-style-element">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+
+<div id="doc-target" class="target">doc</div>
+<div id="host1"></div>
+<div id="host2"></div>
+
+<script>
+const docTarget = document.getElementById("doc-target");
+const host1 = document.getElementById("host1");
+const host2 = document.getElementById("host2");
+
+function setupShadowTarget(host, label) {
+  const sr = host.shadowRoot || host.attachShadow({ mode: "open" });
+  sr.innerHTML = `<div class="target">${label}</div>`;
+  return { sr, target: sr.querySelector(".target") };
+}
+
+test(t => {
+  const { sr: sr1, target: target1 } = setupShadowTarget(host1, "s1");
+  const { sr: sr2, target: target2 } = setupShadowTarget(host2, "s2");
+
+  const style = document.createElement("style");
+  style.textContent = ".target { color: rgb(0, 128, 0); }";
+  t.add_cleanup(() => style.remove());
+
+  document.head.append(style);
+  const sheet = style.sheet;
+  assert_not_equals(sheet, null);
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_false(Array.from(sr1.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+
+  // Document -> ShadowRoot 1
+  sr1.moveBefore(style, null);
+  assert_equals(style.sheet, sheet, "CSSStyleSheet identity preserved");
+  assert_false(Array.from(document.styleSheets).includes(sheet));
+  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 128, 0)");
+
+  // ShadowRoot 1 -> ShadowRoot 2 (preserving disabled state)
+  sheet.disabled = true;
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+
+  sr2.moveBefore(style, null);
+  assert_equals(style.sheet, sheet);
+  assert_true(sheet.disabled, "disabled state preserved");
+  assert_false(Array.from(sr1.styleSheets).includes(sheet));
+  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
+
+  sheet.disabled = false;
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 128, 0)");
+
+  // ShadowRoot 2 -> Document
+  document.head.moveBefore(style, null);
+  assert_equals(style.sheet, sheet);
+  assert_false(Array.from(sr2.styleSheets).includes(sheet));
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
+}, "Moving a <style> element between Document and ShadowRoots moves its sheet");
+
+promise_test(async t => {
+  const { sr: sr1, target: target1 } = setupShadowTarget(host1, "s1");
+  const { sr: sr2, target: target2 } = setupShadowTarget(host2, "s2");
+
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "resources/stylesheet-cascade-blue.css";
+  t.add_cleanup(() => link.remove());
+
+  let loadCount = 0;
+  link.addEventListener("load", () => { loadCount++; });
+  link.addEventListener("error", t.unreached_func("unexpected error event"));
+
+  const loaded = new Promise(resolve => link.addEventListener("load", resolve, { once: true }));
+  document.head.append(link);
+  await loaded;
+  assert_equals(loadCount, 1);
+
+  const sheet = link.sheet;
+  assert_not_equals(sheet, null);
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 255)");
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+
+  // Document -> ShadowRoot 1
+  sr1.moveBefore(link, null);
+  assert_equals(link.sheet, sheet, "CSSStyleSheet identity preserved");
+  assert_false(Array.from(document.styleSheets).includes(sheet));
+  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 255)");
+
+  // ShadowRoot 1 -> ShadowRoot 2 (preserving disabled state)
+  sheet.disabled = true;
+  sr2.moveBefore(link, null);
+  assert_equals(link.sheet, sheet);
+  assert_true(sheet.disabled, "disabled state preserved");
+  assert_false(Array.from(sr1.styleSheets).includes(sheet));
+  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+
+  sheet.disabled = false;
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 255)");
+
+  // ShadowRoot 2 -> Document
+  document.head.moveBefore(link, null);
+  assert_equals(link.sheet, sheet);
+  assert_false(Array.from(sr2.styleSheets).includes(sheet));
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 255)");
+
+  await new Promise(resolve => t.step_timeout(resolve, 100));
+  assert_equals(loadCount, 1, "no additional load events fired");
+}, "Moving a <link rel=stylesheet> element between Document and ShadowRoots moves its sheet");
+
+test(t => {
+  const { sr: outerSr } = setupShadowTarget(host1, "outer");
+  const innerHost = document.createElement("div");
+  const innerSr = innerHost.attachShadow({ mode: "open" });
+  innerSr.innerHTML = `<style>.target { color: rgb(255, 0, 0); }</style><div class="target">inner</div>`;
+  document.body.append(innerHost);
+  t.add_cleanup(() => innerHost.remove());
+
+  const innerStyle = innerSr.querySelector("style");
+  const innerTarget = innerSr.querySelector(".target");
+  const sheet = innerStyle.sheet;
+  assert_true(Array.from(innerSr.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(innerTarget).color, "rgb(255, 0, 0)");
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+
+  outerSr.moveBefore(innerHost, null);
+  assert_true(Array.from(innerSr.styleSheets).includes(sheet));
+  assert_false(Array.from(outerSr.styleSheets).includes(sheet));
+  assert_false(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(innerTarget).color, "rgb(255, 0, 0)");
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+}, "Moving a shadow host keeps its shadow root's <style> sheet in that shadow root");
+</script>

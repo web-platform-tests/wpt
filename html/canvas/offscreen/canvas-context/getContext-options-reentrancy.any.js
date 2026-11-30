@@ -80,9 +80,8 @@ function assertContextSettings(contextId, context, expectedNonDefault) {
     assert_equals(context.getContextAttributes().alpha, !expectedNonDefault,
                   `${contextId} alpha matches the creating call's settings`);
   } else if (contextId === '2d') {
-    assert_equals(context.getImageData(0, 0, 1, 1).colorSpace,
-                  expectedNonDefault ? 'display-p3' : 'srgb',
-                  '2d colorSpace matches the creating call\'s settings');
+    assert_equals(context.getContextAttributes().willReadFrequently, expectedNonDefault,
+                  '2d willReadFrequently matches the creating call\'s settings');
   }
 }
 

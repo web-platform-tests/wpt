@@ -29,6 +29,7 @@ promise_test(async t => {
 
 promise_test(async t => {
   t.add_cleanup(makeCleanup());
+  assert_implements_optional(document.fullscreenEnabled, "Element fullscreen is not supported on this platform");
   await test_driver.bless("request full screen");
   await document.documentElement.requestFullscreen();
 

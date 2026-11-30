@@ -25,6 +25,13 @@ test(t => {
   const { sr: sr1, target: target1 } = setupShadowTarget(host1, "s1");
   const { sr: sr2, target: target2 } = setupShadowTarget(host2, "s2");
 
+  const existingStyle = document.createElement("style");
+  existingStyle.textContent = ".target { color: rgb(255, 0, 0); }";
+  t.add_cleanup(() => existingStyle.remove());
+  sr1.append(existingStyle);
+  const existingSheet = existingStyle.sheet;
+  assert_array_equals(Array.from(sr1.styleSheets), [existingSheet]);
+
   const style = document.createElement("style");
   style.textContent = ".target { color: rgb(0, 128, 0); }";
   t.add_cleanup(() => style.remove());
@@ -35,14 +42,22 @@ test(t => {
   assert_true(Array.from(document.styleSheets).includes(sheet));
   assert_false(Array.from(sr1.styleSheets).includes(sheet));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
-  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(255, 0, 0)");
 
-  // Document -> ShadowRoot 1
-  sr1.moveBefore(style, null);
+  // Document -> ShadowRoot 1 (before existingStyle)
+  sr1.moveBefore(style, existingStyle);
   assert_equals(style.sheet, sheet, "CSSStyleSheet identity preserved");
   assert_false(Array.from(document.styleSheets).includes(sheet));
-  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_array_equals(Array.from(sr1.styleSheets), [sheet, existingSheet],
+                      "moved sheet placed before existing sheet in styleSheets");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(255, 0, 0)");
+
+  // Within ShadowRoot 1 (after existingStyle)
+  sr1.moveBefore(style, null);
+  assert_equals(style.sheet, sheet, "CSSStyleSheet identity preserved on same-root move");
+  assert_array_equals(Array.from(sr1.styleSheets), [existingSheet, sheet],
+                      "moved sheet reordered after existing sheet in styleSheets");
   assert_equals(getComputedStyle(target1).color, "rgb(0, 128, 0)");
 
   // ShadowRoot 1 -> ShadowRoot 2 (preserving disabled state)
@@ -146,4 +161,131 @@ test(t => {
   assert_equals(getComputedStyle(innerTarget).color, "rgb(255, 0, 0)");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
 }, "Moving a shadow host keeps its shadow root's <style> sheet in that shadow root");
+
+test(t => {
+  const { sr } = setupShadowTarget(host1, "title-test");
+
+  // Created in Document: sheet.title reflects the title attribute, preserved when moved to ShadowRoot
+  const docStyle = document.createElement("style");
+  docStyle.title = "doc-title";
+  docStyle.textContent = ".target { color: rgb(0, 128, 0); }";
+  t.add_cleanup(() => docStyle.remove());
+  document.head.append(docStyle);
+
+  const docSheet = docStyle.sheet;
+  assert_equals(docSheet.title, "doc-title");
+
+  sr.moveBefore(docStyle, null);
+  assert_equals(docStyle.sheet, docSheet);
+  assert_equals(docSheet.title, "doc-title", "title preserved when moving Document -> ShadowRoot");
+
+  document.head.moveBefore(docStyle, null);
+  assert_equals(docStyle.sheet, docSheet);
+  assert_equals(docSheet.title, "doc-title", "title preserved when moving ShadowRoot -> Document");
+
+  // Created in ShadowRoot: sheet.title is null (empty title), preserved when moved to Document
+  const srStyle = document.createElement("style");
+  srStyle.title = "sr-title";
+  srStyle.textContent = ".target { color: rgb(0, 0, 255); }";
+  t.add_cleanup(() => srStyle.remove());
+  sr.append(srStyle);
+
+  const srSheet = srStyle.sheet;
+  assert_equals(srSheet.title, null);
+
+  document.head.moveBefore(srStyle, null);
+  assert_equals(srStyle.sheet, srSheet);
+  assert_equals(srSheet.title, null, "null title preserved when moving ShadowRoot -> Document");
+}, "Moving a <style> element between Document and ShadowRoot preserves CSSStyleSheet.title");
+
+promise_test(async t => {
+  const { sr } = setupShadowTarget(host1, "link-title-test");
+
+  // Created in Document: sheet.title reflects the title attribute, preserved when moved to ShadowRoot
+  const docLink = document.createElement("link");
+  docLink.rel = "stylesheet";
+  docLink.title = "doc-title";
+  docLink.href = "resources/stylesheet-cascade-blue.css";
+  t.add_cleanup(() => docLink.remove());
+
+  const docLoaded = new Promise(resolve => docLink.addEventListener("load", resolve, { once: true }));
+  document.head.append(docLink);
+  await docLoaded;
+
+  const docSheet = docLink.sheet;
+  assert_equals(docSheet.title, "doc-title");
+
+  sr.moveBefore(docLink, null);
+  assert_equals(docLink.sheet, docSheet);
+  assert_equals(docSheet.title, "doc-title", "title preserved when moving Document -> ShadowRoot");
+
+  document.head.moveBefore(docLink, null);
+  assert_equals(docLink.sheet, docSheet);
+  assert_equals(docSheet.title, "doc-title", "title preserved when moving ShadowRoot -> Document");
+
+  // Created in ShadowRoot: sheet.title is null (empty title), preserved when moved to Document
+  const srLink = document.createElement("link");
+  srLink.rel = "stylesheet";
+  srLink.title = "sr-title";
+  srLink.href = "resources/stylesheet-cascade-purple.css";
+  t.add_cleanup(() => srLink.remove());
+
+  const srLoaded = new Promise(resolve => srLink.addEventListener("load", resolve, { once: true }));
+  sr.append(srLink);
+  await srLoaded;
+
+  const srSheet = srLink.sheet;
+  assert_equals(srSheet.title, null);
+
+  document.head.moveBefore(srLink, null);
+  assert_equals(srLink.sheet, srSheet);
+  assert_equals(srSheet.title, null, "null title preserved when moving ShadowRoot -> Document");
+}, "Moving a <link rel=stylesheet> element between Document and ShadowRoot preserves CSSStyleSheet.title");
+
+test(t => {
+  const { sr: sr1, target: target1 } = setupShadowTarget(host1, "svg-s1");
+  const { sr: sr2, target: target2 } = setupShadowTarget(host2, "svg-s2");
+
+  const docSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const sr1Svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const sr2Svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  document.body.append(docSvg);
+  sr1.append(sr1Svg);
+  sr2.append(sr2Svg);
+  t.add_cleanup(() => docSvg.remove());
+
+  const svgStyle = document.createElementNS("http://www.w3.org/2000/svg", "style");
+  svgStyle.textContent = ".target { color: rgb(0, 128, 0); }";
+  t.add_cleanup(() => svgStyle.remove());
+
+  docSvg.append(svgStyle);
+  const sheet = svgStyle.sheet;
+  assert_not_equals(sheet, null);
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
+
+  // Document -> ShadowRoot 1
+  sr1Svg.moveBefore(svgStyle, null);
+  assert_equals(svgStyle.sheet, sheet, "SVG <style> CSSStyleSheet identity preserved");
+  assert_false(Array.from(document.styleSheets).includes(sheet));
+  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 128, 0)");
+
+  // ShadowRoot 1 -> ShadowRoot 2
+  sr2Svg.moveBefore(svgStyle, null);
+  assert_equals(svgStyle.sheet, sheet);
+  assert_false(Array.from(sr1.styleSheets).includes(sheet));
+  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 128, 0)");
+
+  // ShadowRoot 2 -> Document
+  docSvg.moveBefore(svgStyle, null);
+  assert_equals(svgStyle.sheet, sheet);
+  assert_false(Array.from(sr2.styleSheets).includes(sheet));
+  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
+}, "Moving an SVG <style> element between Document and ShadowRoots moves its sheet");
 </script>

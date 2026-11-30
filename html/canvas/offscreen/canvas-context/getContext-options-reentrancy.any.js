@@ -34,8 +34,8 @@ function requireContextId(contextId) {
 }
 
 // Returns options with non-default values whose getters run callback the first time any of them is
-// invoked, while counting how many times each getter is read. Not every context type (or
-// implementation) reads alpha, but they all read alpha or willReadFrequently.
+// invoked, while counting how many times each getter is read. Different context types (and
+// implementations) read different dictionary members, so multiple members are included.
 function optionsWithGetter(callback) {
   const state = {
     called: false,
@@ -81,7 +81,7 @@ function assertContextSettings(contextId, context, expectedNonDefault) {
                   `${contextId} alpha matches the creating call's settings`);
   } else if (contextId === '2d') {
     assert_equals(context.getContextAttributes().willReadFrequently, expectedNonDefault,
-                  '2d willReadFrequently matches the creating call\'s settings');
+                  `2d willReadFrequently matches the creating call's settings`);
   }
 }
 
@@ -159,7 +159,7 @@ test(() => {
   assert_equals(outerContext, innerContext,
                 'outer getContext("2d") returns the context created by the innermost call');
   assertContextSettings('2d', outerContext, false);
-}, 'Two-level nested re-entrant getContext() dispatches on the final context mode at each frame');
+}, 'Two-level nested re-entrant getContext() dispatches on the final context mode at each nesting level');
 
 for (const contextId of contextIds) {
   test(() => {
@@ -206,12 +206,12 @@ for (const [firstId, secondId] of [['webgl', 'webgl2'], ['webgl2', 'webgl']]) {
     assert_throws_exactly(error, () => canvas.getContext(secondId, options));
 
     const firstContext = canvas.getContext(firstId);
-    t.add_cleanup(() => firstContext?.getExtension('WEBGL_lose_context')?.loseContext());
+    t.add_cleanup(() => loseWebGLContext(firstContext));
     assert_true(firstContext instanceof self[interfaceNames[firstId]],
                 `getContext("${firstId}") returns a ${interfaceNames[firstId]}`);
     assert_equals(canvas.getContext(secondId), null,
                   `getContext("${secondId}") returns null when context mode is ${firstId}`);
-  }, `getContext("${secondId}") returns null after getContext("${firstId}") and an earlier throwing call`);
+  }, `getContext("${secondId}") returns null after getContext("${firstId}") and an earlier throwing getContext("${secondId}") call`);
 }
 
 for (const contextId of contextIds) {
@@ -220,7 +220,7 @@ for (const contextId of contextIds) {
 
     const canvas = new OffscreenCanvas(10, 10);
     const existing = canvas.getContext(contextId);
-    t.add_cleanup(() => existing?.getExtension?.('WEBGL_lose_context')?.loseContext());
+    t.add_cleanup(() => loseWebGLContext(existing));
 
     const { options: sameOptions, state: sameState } = optionsWithGetter(() => {});
     assert_equals(canvas.getContext(contextId, sameOptions), existing,

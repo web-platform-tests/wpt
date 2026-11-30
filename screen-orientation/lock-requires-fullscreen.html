@@ -24,7 +24,7 @@ promise_test(async t => {
   if (error.name === "NotSupportedError") {
     assert_implements_optional(false, "Screen orientation locking is not supported on this platform");
   }
-  assert_equals(error.name, "SecurityError");
+  assert_throws_dom("SecurityError", () => { throw error; });
 }, "lock() rejects with SecurityError when the document has not entered fullscreen");
 
 promise_test(async t => {

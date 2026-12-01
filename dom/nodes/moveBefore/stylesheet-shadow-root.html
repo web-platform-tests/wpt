@@ -39,7 +39,7 @@ test(t => {
   document.head.append(style);
   const sheet = style.sheet;
   assert_not_equals(sheet, null);
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_false(Array.from(sr1.styleSheets).includes(sheet));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
   assert_equals(getComputedStyle(target1).color, "rgb(255, 0, 0)");
@@ -68,7 +68,7 @@ test(t => {
   assert_equals(style.sheet, sheet);
   assert_true(sheet.disabled, "disabled state preserved");
   assert_false(Array.from(sr1.styleSheets).includes(sheet));
-  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(sr2.styleSheets));
   assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
 
   sheet.disabled = false;
@@ -78,7 +78,7 @@ test(t => {
   document.head.moveBefore(style, null);
   assert_equals(style.sheet, sheet);
   assert_false(Array.from(sr2.styleSheets).includes(sheet));
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
 }, "Moving a <style> element between Document and ShadowRoots moves its sheet");
@@ -103,7 +103,7 @@ promise_test(async t => {
 
   const sheet = link.sheet;
   assert_not_equals(sheet, null);
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 255)");
   assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
 
@@ -111,7 +111,7 @@ promise_test(async t => {
   sr1.moveBefore(link, null);
   assert_equals(link.sheet, sheet, "CSSStyleSheet identity preserved");
   assert_false(Array.from(document.styleSheets).includes(sheet));
-  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(sr1.styleSheets));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 255)");
 
@@ -121,7 +121,7 @@ promise_test(async t => {
   assert_equals(link.sheet, sheet);
   assert_true(sheet.disabled, "disabled state preserved");
   assert_false(Array.from(sr1.styleSheets).includes(sheet));
-  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(sr2.styleSheets));
 
   sheet.disabled = false;
   assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
@@ -131,7 +131,7 @@ promise_test(async t => {
   document.head.moveBefore(link, null);
   assert_equals(link.sheet, sheet);
   assert_false(Array.from(sr2.styleSheets).includes(sheet));
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 255)");
 
@@ -150,12 +150,12 @@ test(t => {
   const innerStyle = innerSr.querySelector("style");
   const innerTarget = innerSr.querySelector(".target");
   const sheet = innerStyle.sheet;
-  assert_true(Array.from(innerSr.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(innerSr.styleSheets));
   assert_equals(getComputedStyle(innerTarget).color, "rgb(255, 0, 0)");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
 
   outerSr.moveBefore(innerHost, null);
-  assert_true(Array.from(innerSr.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(innerSr.styleSheets));
   assert_false(Array.from(outerSr.styleSheets).includes(sheet));
   assert_false(Array.from(document.styleSheets).includes(sheet));
   assert_equals(getComputedStyle(innerTarget).color, "rgb(255, 0, 0)");
@@ -261,14 +261,14 @@ test(t => {
   docSvg.append(svgStyle);
   const sheet = svgStyle.sheet;
   assert_not_equals(sheet, null);
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
 
   // Document -> ShadowRoot 1
   sr1Svg.moveBefore(svgStyle, null);
   assert_equals(svgStyle.sheet, sheet, "SVG <style> CSSStyleSheet identity preserved");
   assert_false(Array.from(document.styleSheets).includes(sheet));
-  assert_true(Array.from(sr1.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(sr1.styleSheets));
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(target1).color, "rgb(0, 128, 0)");
 
@@ -276,7 +276,7 @@ test(t => {
   sr2Svg.moveBefore(svgStyle, null);
   assert_equals(svgStyle.sheet, sheet);
   assert_false(Array.from(sr1.styleSheets).includes(sheet));
-  assert_true(Array.from(sr2.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(sr2.styleSheets));
   assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(target2).color, "rgb(0, 128, 0)");
 
@@ -284,7 +284,7 @@ test(t => {
   docSvg.moveBefore(svgStyle, null);
   assert_equals(svgStyle.sheet, sheet);
   assert_false(Array.from(sr2.styleSheets).includes(sheet));
-  assert_true(Array.from(document.styleSheets).includes(sheet));
+  assert_in_array(sheet, Array.from(document.styleSheets));
   assert_equals(getComputedStyle(target2).color, "rgb(0, 0, 0)");
   assert_equals(getComputedStyle(docTarget).color, "rgb(0, 128, 0)");
 }, "Moving an SVG <style> element between Document and ShadowRoots moves its sheet");

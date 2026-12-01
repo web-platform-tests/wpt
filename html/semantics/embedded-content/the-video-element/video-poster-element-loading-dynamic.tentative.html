@@ -149,5 +149,23 @@
       video.scrollIntoView();
       await t.step_wait(() => entries.length > 0);
     }, 'A poster image whose loading=eager was removed inherits lazy loading from a lazy video');
+
+    promise_test(async (t) => {
+      assertPosterLazyLoadSupported();
+      window.scrollTo(0, 0);
+
+      const { video, entries } = createPosterVideo(t, {
+        videoLoading: 'lazy',
+        offscreen: true,
+        id: 'removeVideoLazy',
+      });
+      document.body.appendChild(video);
+
+      await waitForEagerPosterFetch(t);
+      assert_equals(entries.length, 0);
+
+      video.removeAttribute('loading');
+      await t.step_wait(() => entries.length > 0);
+    }, 'Removing loading=lazy from a video fetches its deferred poster image');
   </script>
 </body>

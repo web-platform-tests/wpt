@@ -143,5 +143,44 @@
       assert_equals(video.currentPoster, posterImg.currentSrc);
       assert_not_equals(video.currentPoster, bareImg.currentSrc);
     }, 'A bare img child of the video before the poster element is not used as the poster');
+
+    promise_test(async function (t) {
+      assertCurrentPosterSupported();
+      const video = createVideo();
+      const firstImg = createImg('promote=first');
+      const secondImg = createImg('promote=second');
+      const poster = createPoster(firstImg, secondImg);
+      video.appendChild(poster);
+      t.add_cleanup(() => video.remove());
+      document.body.appendChild(video);
+
+      await settled(firstImg);
+      assert_equals(video.currentPoster, firstImg.currentSrc);
+      assert_equals(secondImg.currentSrc, '');
+
+      firstImg.remove();
+      await settled(secondImg);
+      assert_equals(video.currentPoster, secondImg.currentSrc);
+    }, 'Removing the first poster image promotes the next image in the poster element');
+
+    promise_test(async function (t) {
+      assertCurrentPosterSupported();
+      const video = createVideo();
+      const originalImg = createImg('displace=original');
+      const prependedImg = createImg('displace=prepended');
+      const originalPoster = createPoster(originalImg);
+      video.appendChild(originalPoster);
+      t.add_cleanup(() => video.remove());
+      document.body.appendChild(video);
+
+      await settled(originalImg);
+      assert_equals(video.currentPoster, originalImg.currentSrc);
+
+      video.prepend(createPoster(prependedImg));
+      await settled(prependedImg);
+      await settleFrames();
+      assert_equals(originalImg.currentSrc, '');
+      assert_equals(video.currentPoster, prependedImg.currentSrc);
+    }, 'Prepending a new poster element resets the displaced poster image and updates currentPoster');
   </script>
 </body>

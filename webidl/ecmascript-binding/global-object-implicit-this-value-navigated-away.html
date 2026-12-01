@@ -20,11 +20,13 @@ function loadIframe(t) {
 
 async function navigate(iframe) {
   const oldDocument = iframe.contentDocument;
+  const oldObject = iframe.contentWindow.Object;
   await new Promise(resolve => {
     iframe.onload = resolve;
     iframe.src = "/common/blank.html?after";
   });
   assert_not_equals(iframe.contentDocument, oldDocument, "precondition: the iframe has a new document");
+  assert_not_equals(iframe.contentWindow.Object, oldObject, "precondition: the iframe has a new global object");
 }
 
 promise_test(async t => {

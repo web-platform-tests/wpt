@@ -122,7 +122,7 @@ def attributes_to_dict(attributes: Optional[str]) -> Dict[str, str]:
     if key is not None:
         result[key] = current
     return result
-q
+
 
 class Ia2Wrapper(ApiWrapper[IAccessible2Ptr, Any]):
 

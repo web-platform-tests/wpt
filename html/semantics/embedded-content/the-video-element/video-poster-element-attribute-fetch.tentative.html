@@ -112,14 +112,18 @@
 
     promise_test(async (t) => {
       assertCurrentPosterSupported();
-      const attributeUrl = absoluteUrl(uniquePosterUrl('parserNoPoster'));
+      const key = `${Date.now()}-${Math.random()}`;
+      const orderUrl = (params) =>
+        new URL(
+          `resources/poster-request-order.py?${new URLSearchParams(params)}`,
+          location.href
+        ).href;
+      const posterUrl = orderUrl({ action: 'record', key, event: 'poster' });
+      const scriptUrl = orderUrl({ action: 'record', key, event: 'script' });
 
       const iframe = document.createElement('iframe');
-      iframe.srcdoc = `<video id="v" poster="${attributeUrl}">
-        <script>
-          window.attributeEntriesBeforeClose =
-            performance.getEntriesByName('${attributeUrl}').length;
-        <\/script>
+      iframe.srcdoc = `<video id="v" poster="${posterUrl}">
+        <script src="${scriptUrl}"><\/script>
       </video>`;
       t.add_cleanup(() => iframe.remove());
       document.body.appendChild(iframe);
@@ -127,9 +131,14 @@
         iframe.addEventListener('load', resolve, { once: true })
       );
 
-      const win = iframe.contentWindow;
-      assert_equals(win.attributeEntriesBeforeClose, 0);
-      await t.step_wait(() => win.performance.getEntriesByName(attributeUrl).length > 0);
+      let events = [];
+      await t.step_wait(async () => {
+        const res = await fetch(orderUrl({ action: 'read', key }));
+        events = await res.json();
+        return events.length >= 2;
+      });
+
+      assert_array_equals(events, ['script', 'poster']);
     }, 'The poster attribute URL is not fetched by the parser before the video end tag, and is fetched after when there is no poster element');
   </script>
 </body>

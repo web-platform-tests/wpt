@@ -13,7 +13,6 @@ element entry, where the spec splits an element by context):
 | `element-role-mappings/` | [3.5 HTML Element Role Mappings](https://w3c.github.io/html-aam/#html-element-role-mappings) |
 | `accname-computation-by-element/` | [4.1 Accessible Name Computations By HTML Element](https://w3c.github.io/html-aam/#accname-computation) |
 | `aamtests/` | Platform accessibility API tests (ATSPI, AX API, IA2, UIA), one file per spec entry |
-| `heading/` | Invalidly nested `h1`-`h6` (role and name), the native equivalent of `/wai-aria/heading/` |
 
 ## Naming test files
 

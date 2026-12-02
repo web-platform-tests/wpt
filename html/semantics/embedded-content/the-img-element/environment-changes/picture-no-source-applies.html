@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>img in picture keeps its image when a viewport change leaves no source</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<body>
+<script>
+promise_test(async t => {
+  const wide = new URL(`/images/green.png?wide-${token()}`, location).href;
+  const iframe = document.createElement('iframe');
+  iframe.width = 1000;
+  iframe.height = 100;
+  iframe.srcdoc = `<!doctype html>
+<picture>
+  <source media="(min-width: 500px)" srcset="${wide}">
+  <img alt="">
+</picture>`;
+  const loaded = new Promise(resolve => iframe.onload = resolve);
+  document.body.append(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await loaded;
+  const img = iframe.contentDocument.querySelector('img');
+  assert_equals(img.currentSrc, wide, 'currentSrc before resize');
+  assert_true(img.complete, 'complete before resize');
+  img.onload = t.unreached_func('load event after resize');
+  img.onerror = t.unreached_func('error event after resize');
+  iframe.width = 50;
+  await new Promise(resolve => iframe.contentWindow.requestAnimationFrame(resolve));
+  await new Promise(resolve => iframe.contentWindow.requestAnimationFrame(resolve));
+  await new Promise(resolve => t.step_timeout(resolve, 500));
+  assert_true(iframe.contentWindow.matchMedia('(max-width: 499px)').matches, 'viewport after resize');
+  assert_equals(img.currentSrc, wide, 'currentSrc after resize');
+  assert_true(img.complete, 'complete after resize');
+  assert_greater_than(img.naturalWidth, 0, 'naturalWidth after resize');
+}, 'picture: an img keeps its image when a viewport change leaves no source that applies');
+</script>

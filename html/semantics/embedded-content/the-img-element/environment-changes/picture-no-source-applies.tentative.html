@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>img in picture drops its image when a viewport change leaves no source</title>
+<title>img in picture drops its image when a viewport change leaves no source that applies</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
 <link rel="help" href="https://github.com/whatwg/html/issues/13365">
 <meta name="timeout" content="long">
@@ -62,7 +62,7 @@ promise_test(async t => {
   await reloaded;
   assert_equals(s.img.currentSrc, wide, 'currentSrc after widening');
   assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth after widening');
-}, 'picture: an img drops its image without events when a viewport change leaves no source that applies, and loads it again when the source applies again');
+}, 'img in picture drops its image without events when no source applies, and reloads it when the source applies again');
 
 promise_test(async t => {
   const wide = imageURL('wide');
@@ -82,10 +82,10 @@ promise_test(async t => {
   await loaded;
   assert_equals(s.img.currentSrc, medium, 'currentSrc back at 600px');
   assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth back at 600px');
-}, 'picture: an img loads the source it had before when it applies again after no source applied');
+}, 'img in picture reloads its previous source when it applies again');
 
 promise_test(async t => {
-  const slow = imageURL('pipe=trickle(d3)&slow');
+  const slow = imageURL('slow') + '&pipe=trickle(d3)';
   const s = await setUp(t, `<source media="(min-width: 500px)" srcset="${slow}">`,
                         {waitForLoad: false});
   assert_equals(s.img.naturalWidth, 0, 'naturalWidth before shrinking');
@@ -96,10 +96,10 @@ promise_test(async t => {
   assert_true(s.win.matchMedia('(max-width: 499px)').matches, 'viewport after shrinking');
   assert_equals(s.img.currentSrc, '', 'currentSrc after the response would have arrived');
   assert_equals(s.img.naturalWidth, 0, 'naturalWidth after the response would have arrived');
-}, 'picture: an img that is still loading stops loading without events when a viewport change leaves no source that applies');
+}, 'img in picture that is still loading stops loading without events when no source applies');
 
 promise_test(async t => {
-  const slow = imageURL('pipe=trickle(d3)&slow');
+  const slow = imageURL('slow') + '&pipe=trickle(d3)';
   const s = await setUp(t, `<source media="(min-width: 500px)" srcset="${slow}">`,
                         {waitForLoad: false});
   assert_equals(s.img.naturalWidth, 0, 'naturalWidth before shrinking');
@@ -109,5 +109,5 @@ promise_test(async t => {
     t.step_timeout(() => reject(new Error('decode() did not settle')), 5000));
   await promise_rejects_dom(t, 'EncodingError', s.win.DOMException,
                             Promise.race([decoded, timedOut]));
-}, 'picture: decode() for an img that is still loading rejects when a viewport change leaves no source that applies');
+}, 'decode() for an img in picture that is still loading rejects when no source applies');
 </script>

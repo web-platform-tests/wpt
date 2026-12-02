@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Lazy img in picture doesn't load when a viewport change leaves no source</title>
+<title>Lazy img in picture doesn't load when a viewport change leaves no source that applies</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
 <link rel="help" href="https://github.com/whatwg/html/issues/13365">
 <script src="/resources/testharness.js"></script>
@@ -46,5 +46,5 @@ promise_test(async t => {
   iframe.width = 1000;
   await reloaded;
   assert_equals(img.currentSrc, wide, 'currentSrc after widening');
-}, 'picture: a lazy img below the viewport loads nothing when a viewport change leaves no source that applies');
+}, 'lazy img below the viewport loads nothing when no source applies after a viewport change');
 </script>

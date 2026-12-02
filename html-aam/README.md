@@ -13,6 +13,7 @@ element entry, where the spec splits an element by context):
 | `element-role-mappings/` | [3.5 HTML Element Role Mappings](https://w3c.github.io/html-aam/#html-element-role-mappings) |
 | `accname-computation-by-element/` | [4.1 Accessible Name Computations By HTML Element](https://w3c.github.io/html-aam/#accname-computation) |
 | `aamtests/` | Platform accessibility API tests (ATSPI, AX API, IA2, UIA), one file per spec entry |
+| `heading/` | Invalidly nested `h1`-`h6` (role and name), the native equivalent of `/wai-aria/heading/` |
 
 ## Naming test files
 
@@ -31,7 +32,7 @@ element entry, where the spec splits an element by context):
   `img.tentative.html` next to `img.html`.
 - If a case needs its own file (different setup, or it must not share a page with other
   tests), name it `<entry>-<detail>.html` and give it the same `rel=help` link, e.g.
-  `h1-h6-invalid-nesting.html`.
+  `input-checkbox-switch-dynamic.html`.
 - The matching platform test lives in `aamtests/element/`, with the same name in
   underscores (`aside_ancestorbodymain.py`).
 

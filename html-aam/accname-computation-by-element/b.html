@@ -22,6 +22,10 @@
         /*
           PR #44965 TODO: Naming is prohibited for the following elements, but
           the HTML-AAM spec identifies them explicitly for name computation.
+
+          Applies to: abbr, b, bdi, bdo, br, cite, code, em, i, kbd, mark, q, rp, rt,
+          s, samp, small, strong, sub, sup, time, u, var, wbr. These were tested in
+          phrasing-elements.html alongside dfn, ruby and hr.
         */
         'b': { descendants: ['textNode']}
       },

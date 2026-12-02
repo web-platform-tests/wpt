@@ -214,6 +214,19 @@ test(() => {
 }, "disconnect() does not affect another observer observing a removed subtree");
 
 test(() => {
+  const { parent, child } = createTree();
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+
+  child.remove();
+  observer.disconnect();
+  observer.observe(parent, { childList: true, subtree: true });
+  child.append(createElement("added"));
+
+  assert_array_equals(summarize(observer.takeRecords()), []);
+}, "observe() after disconnect() does not observe a removed subtree again");
+
+test(() => {
   const { parent, child, grandchild } = createTree();
   const observer = new MutationObserver(() => {});
   observer.observe(parent, { childList: true, subtree: true });

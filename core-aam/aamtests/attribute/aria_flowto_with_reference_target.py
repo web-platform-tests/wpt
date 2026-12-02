@@ -5,7 +5,7 @@ TEST_HTML = """
 <fancy-group id='next'>
   <template shadowrootmode="closed"
             shadowrootreferencetarget='actual_group'>
-    <div role='actual_group' id='next'>content</div>
+    <div id='actual_group' role='group'>content</div>
   </template>
 </fancy-group>
 """
@@ -20,11 +20,11 @@ def test_atspi(atspi, session, inline):
     node = atspi.find_node("test", session.url)
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_FLOWS_TO' in relations
-    assert 'next' in relations['RELATION_FLOWS_TO']
-    reverse_node = atspi.find_node('next', session.url)
+    assert relations['RELATION_FLOWS_TO'] == ['actual_group']
+    reverse_node = atspi.find_node('actual_group', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_FLOWS_FROM' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_FLOWS_FROM']
+    assert reverse_relations['RELATION_FLOWS_FROM'] == ['test']
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

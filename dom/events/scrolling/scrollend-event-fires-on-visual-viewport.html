@@ -36,14 +36,21 @@
         `visualViewport should be scrolled.`);
       assert_equals(window.scrollY, preScrollWindowScrollOffset,
         "the window should not scroll.");
-      // No need to undo scroll; subsequent test has room to scroll further.
     }
 
-    await waitForCompositorCommit();
-    await pinchZoomIn();
-    assert_greater_than(visualViewport.scale, 1, "page should be zoomed in.");
+    async function every_promise_setup(t) {
+      await waitForCompositorCommit();
+      await pinchZoomIn();
+      await waitForCompositorCommit();
+      t.add_cleanup(async () => {
+        await pinchZoomOut();
+        await waitForCompositorCommit();
+      });
+      assert_greater_than(visualViewport.scale, 1, "page should be zoomed in.");
+    }
 
     promise_test(async (t) => {
+      await every_promise_setup(t);
       await pan_viewport_test(() => {
         return new Promise((resolve) => {
           visualViewport.addEventListener("scrollend", resolve, { once: true});
@@ -53,7 +60,8 @@
     "viewport is panned.");
 
     promise_test(async (t) => {
-      await pan_viewport_test((t) => {
+      await every_promise_setup(t);
+      await pan_viewport_test(() => {
         return new Promise((resolve) => {
           visualViewport.onscrollend = () => {
             visualViewport.onscrollend = undefined;
@@ -64,6 +72,7 @@
     }, "visualviewport.onscrollend fires when the visual viewport is panned.");
 
     promise_test(async (t) => {
+      await every_promise_setup(t);
       const preScrollVisualViewportOffsetTop = visualViewport.offsetTop;
       const preScrollWindowScrollOffset = window.scrollY;
 

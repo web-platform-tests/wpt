@@ -33,6 +33,12 @@ function pinchZoomIn() {
   return pinchGesture(200, 300);
 }
 
+// The reverse of pinchZoomIn. Simulates two fingers, 300px apart, pinching
+// vertically to 200px of separation.
+function pinchZoomOut() {
+  return pinchGesture(300, 200);
+}
+
 // If scrollbars affect layout (i.e. what the CSS Overflow spec calls "classic
 // scrollbars", as opposed to overlay scrollbars), return the scrollbar
 // thickness in CSS pixels. Returns 0 otherwise.

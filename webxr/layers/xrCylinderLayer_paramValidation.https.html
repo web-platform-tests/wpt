@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/webxr_util.js"></script>
+<script src="../resources/webxr_test_constants.js"></script>
+
+<script>
+
+  const MAX_CENTRAL_ANGLE = 1.9 * Math.PI;
+
+  function testCylinderLayerParamValidation(xrSession, deviceController, t, { gl }) {
+    return xrSession.requestReferenceSpace('local').then((refSpace) => {
+      const binding = new XRWebGLBinding(xrSession, gl);
+      const baseInit = { space: refSpace, viewPixelWidth: 1, viewPixelHeight: 1, };
+
+      // Out of range values are rejected by createCylinderLayer(), see xrWebGLBinding_createCylinderLayer.https.html.
+      // Values on the boundary of the valid range are accepted but clamped.
+      t.step(() => {
+        const layer = binding.createCylinderLayer({ ...baseInit, radius: 0 });
+        assert_greater_than(layer.radius, 0, "radius must be a positive value");
+      });
+
+      t.step(() => {
+        const layer = binding.createCylinderLayer({ ...baseInit, centralAngle: 0 });
+        assert_greater_than(layer.centralAngle, 0, "centralAngle must be a positive value");
+      });
+
+      t.step(() => {
+        const layer = binding.createCylinderLayer({ ...baseInit, centralAngle: 2 * Math.PI });
+        assert_approx_equals(layer.centralAngle, MAX_CENTRAL_ANGLE, 1e-4, "centralAngle should not exceed 1.9*pi");
+      });
+
+      // Setter validation
+      const layer = binding.createCylinderLayer({ ...baseInit });
+
+      t.step(() => {
+        layer.radius = -5;
+        assert_greater_than(layer.radius, 0, "Setting negative radius must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.radius = 0;
+        assert_greater_than(layer.radius, 0, "Setting zero radius must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.aspectRatio = -3;
+        assert_greater_than(layer.aspectRatio, 0, "Setting negative aspectRatio must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.aspectRatio = 0;
+        assert_greater_than(layer.aspectRatio, 0, "Setting zero aspectRatio must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.centralAngle = -1;
+        assert_greater_than(layer.centralAngle, 0, "Setting negative centralAngle must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.centralAngle = 0;
+        assert_greater_than(layer.centralAngle, 0, "Setting zero centralAngle must clamp to a positive value");
+      });
+
+      t.step(() => {
+        layer.centralAngle = 10;
+        assert_approx_equals(layer.centralAngle, MAX_CENTRAL_ANGLE, 1e-4, "Setting centralAngle must not exceed 1.9*pi");
+      });
+    });
+  }
+
+  xr_session_promise_test("Ensure XRCylinderLayer init and setter parameters are validated",
+    testCylinderLayerParamValidation, TRACKED_IMMERSIVE_DEVICE, 'immersive-vr', { requiredFeatures: ['layers'] }
+);
+
+</script>

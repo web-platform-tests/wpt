@@ -18,7 +18,7 @@ const kPixels = [
 function makeData(format) {
   const data = new Uint8Array(kWidth * kHeight * 4);
   kPixels.forEach(({r, g, b, x}, i) => {
-    const bgr = format === 'BGRX';
+    const bgr = format.startsWith('BGR');
     data[4 * i + 0] = bgr ? b : r;
     data[4 * i + 1] = g;
     data[4 * i + 2] = bgr ? r : b;
@@ -40,9 +40,8 @@ function validateArrays(original, copy)
 {
   assert_equals(original.byteLength, copy.byteLength, "array length");
   for (let i = 0;i < original.byteLength;i++) {
-    // FIXME: validate the X component once https://github.com/w3c/webcodecs/issues/971 is resolved.
-    if ((i % 4) !== 3)
-       assert_equals(original[i], copy[i]);
+    // FIXME: Revisit the 255 check once https://github.com/w3c/webcodecs/issues/971 is resolved.
+    assert_equals(copy[i],  (i % 4) !== 3 ? original[i] : 255);
   }
 }
 
@@ -88,4 +87,65 @@ for (const format of ['RGBX', 'BGRX']) {
     await clone.copyTo(copy);
     validateArrays(data, copy);
   }, `copyTo() of a clone of a ${format} VideoFrame`);
+}
+
+// An RGBX or BGRX frame is opaque: copying it to a format with alpha must give opaque pixels
+for (const [from, to, tolerance] of [
+         ['BGRX', 'BGRA', 0], ['RGBX', 'RGBA', 0], ['BGRX', 'RGBA', 1],
+         ['RGBX', 'BGRA', 1]]) {
+  promise_test(async t => {
+    // The padding byte of the pixels is not 0xff for most of them.
+    const frame = makeFrame(from, makeData(from));
+    t.add_cleanup(() => frame.close());
+
+    const options = {format: to};
+    const copy = new Uint8Array(frame.allocationSize(options));
+    const layout = await frame.copyTo(copy, options);
+    assert_equals(layout.length, 1);
+
+    const expected = makeData(to);
+    assert_equals(copy.byteLength, expected.byteLength, 'array length');
+    for (let i = 0; i < copy.byteLength; i++) {
+      if (i % 4 === 3) {
+        assert_equals(copy[i], 255, `alpha of pixel ${(i - 3) / 4}`);
+      } else {
+        assert_approx_equals(
+            copy[i], expected[i], tolerance, `byte ${i} of the copy`);
+      }
+    }
+  }, `copyTo() of a ${from} VideoFrame to ${to} gives opaque pixels`);
+}
+
+// Copying a translucent RGBA or BGRA frame to RGBX or BGRX drops the alpha: the
+// color is unchanged (it is not premultiplied or composited onto black), and
+// the padding byte is opaque.
+for (const [from, to, tolerance] of [
+         ['RGBA', 'RGBX', 2], ['BGRA', 'BGRX', 2], ['RGBA', 'BGRX', 2],
+         ['BGRA', 'RGBX', 2]]) {
+  promise_test(async t => {
+    // The fourth byte of the pixels is used as alpha. None of them is 0, so
+    // that their color is well defined.
+    const data = makeData(from);
+    for (let i = 3; i < data.length; i += 4) {
+      data[i] = Math.max(data[i], 0x40);
+    }
+    const frame = makeFrame(from, data);
+    t.add_cleanup(() => frame.close());
+
+    const options = {format: to};
+    const copy = new Uint8Array(frame.allocationSize(options));
+    const layout = await frame.copyTo(copy, options);
+    assert_equals(layout.length, 1);
+
+    const expected = makeData(to);
+    assert_equals(copy.byteLength, expected.byteLength, 'array length');
+    for (let i = 0; i < copy.byteLength; i++) {
+      if (i % 4 === 3) {
+        assert_equals(copy[i], 255, `padding byte of pixel ${(i - 3) / 4}`);
+      } else {
+        assert_approx_equals(
+            copy[i], expected[i], tolerance, `byte ${i} of the copy`);
+      }
+    }
+  }, `copyTo() of a translucent ${from} VideoFrame to ${to} drops alpha`);
 }

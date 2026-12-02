@@ -14,6 +14,12 @@ const bt709 = {
   transfer: 'bt709',
   fullRange: false
 };
+const bt709RgbMatrix = {
+  matrix: 'rgb',
+  primaries: 'bt709',
+  transfer: 'bt709',
+  fullRange: true,
+};
 
 function compareColors(actual, expected, tolerance, msg) {
   let channel = ['R', 'G', 'B', 'A'];
@@ -24,65 +30,111 @@ function compareColors(actual, expected, tolerance, msg) {
   }
 }
 
-function rgb2yuv(r, g, b) {
-  let y = r * .299000 + g * .587000 + b * .114000
-  let u = r * -.168736 + g * -.331264 + b * .500000 + 128
-  let v = r * .500000 + g * -.418688 + b * -.081312 + 128
+// As per https://w3c.github.io/webcodecs/#videoframe-pick-color-space, we use https://w3c.github.io/webcodecs/#rec709-color-space as default YUV color space.
+const kDefaultYUVColorSpace = {matrix: 'bt709', fullRange: false};
 
-  y = Math.round(y);
-  u = Math.round(u);
-  v = Math.round(v);
+// Converts RGB to the YUV values that a frame using `colorSpace` decodes back to the same RGB.
+function rgb2yuv(r, g, b, colorSpace) {
+  const {matrix, fullRange} = colorSpace ?? kDefaultYUVColorSpace;
+  // smpte170m uses the BT.601 matrix.
+  const [kr, kb] = matrix === 'bt709' ? [0.2126, 0.0722] : [0.299, 0.114];
+  const kg = 1 - kr - kb;
+
+  const yPrime = kr * r + kg * g + kb * b;  // [0, 255]
+  const cb = (b - yPrime) / (2 * (1 - kb));  // [-127.5, 127.5]
+  const cr = (r - yPrime) / (2 * (1 - kr));  // [-127.5, 127.5]
+
+  const clamp8 = x => Math.max(0, Math.min(255, Math.round(x)));
+  if (fullRange) {
+    return {y: clamp8(yPrime), u: clamp8(128 + cb), v: clamp8(128 + cr)};
+  }
+
+  // Limited range: Y is in [16, 235], U and V are in [16, 240].
   return {
-    y, u, v
-  }
+    y: clamp8(16 + yPrime * 219 / 255),
+    u: clamp8(128 + cb * 224 / 255),
+    v: clamp8(128 + cr * 224 / 255),
+  };
 }
 
-function makeI420Frames(colorSpace) {
-  const kYellow = {r: 0xFF, g: 0xFF, b: 0x00};
-  const kRed = {r: 0xFF, g: 0x00, b: 0x00};
-  const kBlue = {r: 0x00, g: 0x00, b: 0xFF};
-  const kGreen = {r: 0x00, g: 0xFF, b: 0x00};
-  const kPink = {r: 0xFF, g: 0x78, b: 0xFF};
-  const kMagenta = {r: 0xFF, g: 0x00, b: 0xFF};
-  const kBlack = {r: 0x00, g: 0x00, b: 0x00};
-  const kWhite = {r: 0xFF, g: 0xFF, b: 0xFF};
+const kColors = {
+  yellow: {r: 0xFF, g: 0xFF, b: 0x00},
+  red: {r: 0xFF, g: 0x00, b: 0x00},
+  blue: {r: 0x00, g: 0x00, b: 0xFF},
+  green: {r: 0x00, g: 0xFF, b: 0x00},
+  pink: {r: 0xFF, g: 0x78, b: 0xFF},
+  magenta: {r: 0xFF, g: 0x00, b: 0xFF},
+  black: {r: 0x00, g: 0x00, b: 0x00},
+  white: {r: 0xFF, g: 0xFF, b: 0xFF},
+};
+const kI420ColorNames =
+    ['yellow', 'red', 'blue', 'green', 'magenta', 'black', 'white', 'pink'];
+const kRGBXColorNames = ['yellow', 'red', 'blue', 'green', 'black', 'white'];
 
-  const result = [];
-  const init = {format: 'I420', timestamp: 0, codedWidth: 4, codedHeight: 4};
-  const colors =
-      [kYellow, kRed, kBlue, kGreen, kMagenta, kBlack, kWhite, kPink];
-  const data = new Uint8Array(24);
-  init.colorSpace = colorSpace;
-  for (let color of colors) {
-    color = rgb2yuv(color.r, color.g, color.b);
-    data.fill(color.y, 0, 16);
-    data.fill(color.u, 16, 20);
-    data.fill(color.v, 20, 24);
-    result.push(new VideoFrame(data, init));
-  }
-  return result;
+// The bytes of color, a kColors-like {r, g, b}, in an RGB pixel format, with
+// the given fourth byte.
+function rgbPixelBytes(color, format, fourthByte = 255) {
+  return format.startsWith('BGR') ? [color.b, color.g, color.r, fourthByte] :
+                                    [color.r, color.g, color.b, fourthByte];
 }
 
-function makeRGBXFrames(colorSpace) {
-  // Little-endian values for RGBX (where byte 0 is R, 1 is G, 2 is B, 3 is X)
-  // We set X (byte 3) to 0xFF (255) so it is treated as opaque.
-  const kYellow = 0xFF00FFFF;
-  const kRed = 0xFF0000FF;
-  const kBlue = 0xFFFF0000;
-  const kGreen = 0xFF00FF00;
-  const kBlack = 0xFF000000;
-  const kWhite = 0xFFFFFFFF;
-
-  const result = [];
-  const init = {format: 'RGBX', timestamp: 0, codedWidth: 4, codedHeight: 4};
-  const colors = [kYellow, kRed, kBlue, kGreen, kBlack, kWhite];
-  const data = new Uint32Array(16);
-  init.colorSpace = colorSpace;
-  for (let color of colors) {
-    data.fill(color, 0, 16);
-    result.push(new VideoFrame(data, init));
+// Returns an I420 frame of the given size whose pixel at (x, y) has the color
+// colorAt(x, y). With alphaAt, the frame is I420A and the pixel at (x, y) has
+// the alpha alphaAt(x, y).
+function makeI420Frame(size, colorAt, colorSpace, alphaAt) {
+  const {width, height} = size;
+  const init = {
+    format: alphaAt ? 'I420A' : 'I420',
+    timestamp: 0,
+    codedWidth: width,
+    codedHeight: height,
+  };
+  if (colorSpace)
+    init.colorSpace = colorSpace;
+  const yuvAt = (x, y) => {
+    const color = colorAt(x, y);
+    return rgb2yuv(color.r, color.g, color.b, colorSpace);
+  };
+  const chromaWidth = width / 2;
+  const chromaHeight = height / 2;
+  const lumaSize = width * height;
+  const chromaSize = chromaWidth * chromaHeight;
+  const alphaOffset = lumaSize + chromaSize * 2;
+  const data = new Uint8Array(alphaOffset + (alphaAt ? lumaSize : 0));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      data[y * width + x] = yuvAt(x, y).y;
+      if (alphaAt)
+        data[alphaOffset + y * width + x] = alphaAt(x, y);
+    }
   }
-  return result;
+  for (let y = 0; y < chromaHeight; y++) {
+    for (let x = 0; x < chromaWidth; x++) {
+      const yuv = yuvAt(x * 2, y * 2);
+      data[lumaSize + y * chromaWidth + x] = yuv.u;
+      data[lumaSize + chromaSize + y * chromaWidth + x] = yuv.v;
+    }
+  }
+  return new VideoFrame(data, init);
+}
+
+// Returns a frame of the given size and RGB pixel format whose pixel at (x, y)
+// has the color colorAt(x, y). The fourth byte is an opaque alpha for RGBA and
+// BGRA, and for RGBX and BGRX a padding byte, which is not alpha.
+function makeRGBFrame(format, size, colorAt, colorSpace) {
+  const {width, height} = size;
+  const init = {format, timestamp: 0, codedWidth: width, codedHeight: height};
+  if (colorSpace)
+    init.colorSpace = colorSpace;
+  const fourthByte = format.endsWith('X') ? 0 : 255;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      data.set(rgbPixelBytes(colorAt(x, y), format, fourthByte),
+               (y * width + x) * 4);
+    }
+  }
+  return new VideoFrame(data, init);
 }
 
 async function testFrame(frame, colorSpace, pixelFormat) {
@@ -127,7 +179,11 @@ async function testFrame(frame, colorSpace, pixelFormat) {
   let get_image_buf = imageData.data.buffer;
 
   // Compare!
-  const tolerance = 1;
+  let tolerance = 1;
+  if (!frame.format.startsWith('BGR') && !frame.format.startsWith('RGB')) {
+    // We increase the tolerance in case we have to do YUV -> RGB conversion.
+    tolerance++;
+  }
   for (let i = 0; i < copy_to_buf.byteLength; i += 4) {
     if (pixelFormat.startsWith('BGR')) {
       // getImageData() always gives us RGB, we need to swap bytes before
@@ -145,12 +201,15 @@ function test_4x4_I420_frames() {
     for (let pixelFormat of ['RGBA', 'RGBX', 'BGRA', 'BGRX']) {
       for (let frameColorSpace of [null, smpte170m, bt709]) {
         const frameColorSpaceName = frameColorSpace? frameColorSpace.primaries : "null";
-        promise_test(async t => {
-          for (let frame of makeI420Frames(frameColorSpace)) {
+        for (const colorName of kI420ColorNames) {
+          promise_test(async t => {
+            const frame = makeI420Frame(
+                {width: 4, height: 4}, () => kColors[colorName],
+                frameColorSpace);
+            t.add_cleanup(() => frame.close());
             await testFrame(frame, colorSpace, pixelFormat);
-            frame.close();
-          }
-        }, `Convert 4x4 ${frameColorSpaceName} I420 frames to ${pixelFormat} / ${colorSpace}`);
+          }, `Convert 4x4 ${frameColorSpaceName} ${colorName} I420 frame to ${pixelFormat} / ${colorSpace}`);
+        }
       }
     }
   }
@@ -162,12 +221,15 @@ function test_4x4_RGB_frames() {
     for (let pixelFormat of ['RGBA', 'RGBX', 'BGRA', 'BGRX']) {
       for (let frameColorSpace of [null, smpte170m, bt709]) {
         const frameColorSpaceName = frameColorSpace? frameColorSpace.primaries : "null";
-        promise_test(async t => {
-          for (let frame of makeRGBXFrames(frameColorSpace)) {
+        for (const colorName of kRGBXColorNames) {
+          promise_test(async t => {
+            const frame = makeRGBFrame(
+                'RGBX', {width: 4, height: 4}, () => kColors[colorName],
+                frameColorSpace);
+            t.add_cleanup(() => frame.close());
             await testFrame(frame, colorSpace, pixelFormat);
-            frame.close();
-          }
-        }, `Convert 4x4 ${frameColorSpaceName} RGBX frames to ${pixelFormat} / ${colorSpace}`);
+          }, `Convert 4x4 ${frameColorSpaceName} ${colorName} RGBX frame to ${pixelFormat} / ${colorSpace}`);
+        }
       }
     }
   }
@@ -245,3 +307,203 @@ function test_unsupported_pixel_formats() {
   }
 }
 test_unsupported_pixel_formats();
+
+// Suppose colorAt(x, y) gives the color at coded position (x, y) of a frame F,
+// and croppedFrame C is a VideoFrame made from the cropRegion of F. Returns a
+// function giving the color of C at its coded position (x, y), which is the
+// color of F at the corresponding position. C may number its coded pixels
+// differently from F, for example by keeping only its visible region, so the
+// positions correspond through C's visible rect, which shows cropRegion of F.
+function colorShownBy(croppedFrame, cropRegion, colorAt) {
+  const visible = croppedFrame.visibleRect;
+  return (x, y) =>
+      colorAt(cropRegion.x + x - visible.x, cropRegion.y + y - visible.y);
+}
+
+// Copies options.rect of frame, or its visible rect, to options.format, which
+// must be an RGB format, and checks each copied pixel against expectedAt(x, y),
+// the bytes expected at coded position (x, y) of frame. The rect must lie in
+// the visible rect.
+async function copyToRGBAndCheck(
+    frame, options, expectedAt, label, tolerance = 0) {
+  const visible = frame.visibleRect;
+  const rect = options.rect ?? visible;
+  assert_true(
+      rect.x >= visible.x && rect.y >= visible.y &&
+          rect.x + rect.width <= visible.x + visible.width &&
+          rect.y + rect.height <= visible.y + visible.height,
+      `${label}: the copied rect lies in the visible rect`);
+  assert_equals(
+      frame.allocationSize(options), rect.width * rect.height * 4,
+      `${label}: allocationSize`);
+  const data = new Uint8Array(frame.allocationSize(options));
+  const layout = await frame.copyTo(data, options);
+  assert_equals(layout.length, 1, `${label}: plane count`);
+  const {offset, stride} = layout[0];
+  for (let y = 0; y < rect.height; y++) {
+    for (let x = 0; x < rect.width; x++) {
+      const i = offset + y * stride + x * 4;
+      compareColors(
+          data.subarray(i, i + 4), expectedAt(rect.x + x, rect.y + y),
+          tolerance, `${label}: pixel (${x},${y})`);
+    }
+  }
+}
+
+function containsPoint(rect, x, y) {
+  return x >= rect.x && x < rect.x + rect.width &&
+      y >= rect.y && y < rect.y + rect.height;
+}
+
+function positionColor(x, y) {
+  return {r: x, g: y, b: (x + y) & 0xff};
+}
+
+for (const [size, crop] of [
+  [{width: 16, height: 16}, {x: 4, y: 4, width: 8, height: 8}],
+  [{width: 16, height: 16}, {x: 3, y: 5, width: 9, height: 7}],
+]) {
+  const sizeLabel = `${size.width}x${size.height}`;
+  const cropLabel = `{x:${crop.x}, y:${crop.y}, ${crop.width}x${crop.height}}`;
+  for (const format of ['RGBA', 'BGRA']) {
+    promise_test(async t => {
+      const frame = makeRGBFrame('RGBA', size, positionColor);
+      t.add_cleanup(() => frame.close());
+      const cropped = new VideoFrame(frame, {visibleRect: crop});
+      t.add_cleanup(() => cropped.close());
+      const visible = cropped.visibleRect;
+      const {x, y, width, height} = visible;
+      assert_equals(width, crop.width, 'visibleRect.width');
+      assert_equals(height, crop.height, 'visibleRect.height');
+      const copyRects = [
+        ['the default rect', undefined],
+        ['rect = visibleRect', visible],
+        ['a rect inside visibleRect',
+         {x: x + 2, y: y + 2, width: width - 4, height: height - 4}],
+      ];
+      const expectedAt = colorShownBy(
+          cropped, crop, (x, y) => rgbPixelBytes(positionColor(x, y), format));
+      for (const [name, rect] of copyRects) {
+        await copyToRGBAndCheck(cropped, {format, rect}, expectedAt, name);
+      }
+    }, `copyTo() of a ${sizeLabel} RGBA frame cropped to ${cropLabel}, ` +
+           `to ${format}`);
+  }
+}
+
+promise_test(async t => {
+  const size = {width: 16, height: 16};
+  const crop = {x: 4, y: 4, width: 8, height: 8};
+  // Green has only the channel values 0 and 255, which every transfer function
+  // maps to themselves, so the color space conversion keeps it.
+  const greenInCrop = (x, y) =>
+      containsPoint(crop, x, y) ? kColors.green : kColors.red;
+  const frame = makeRGBFrame('RGBA', size, greenInCrop, bt709RgbMatrix);
+  t.add_cleanup(() => frame.close());
+  const cropped = new VideoFrame(frame, {visibleRect: crop});
+  t.add_cleanup(() => cropped.close());
+  // The frame's own pixel format is requested, so the srgb color space is the
+  // only conversion.
+  const visible = cropped.visibleRect;
+  const {x, y, width, height} = visible;
+  assert_equals(width, crop.width, 'visibleRect.width');
+  assert_equals(height, crop.height, 'visibleRect.height');
+  const copyRects = [
+    ['the default rect', undefined],
+    ['rect = visibleRect', visible],
+    ['a rect inside visibleRect',
+     {x: x + 2, y: y + 2, width: width - 4, height: height - 4}],
+  ];
+  const expectedAt = colorShownBy(
+      cropped, crop, (x, y) => rgbPixelBytes(greenInCrop(x, y), 'RGBA'));
+  for (const [name, rect] of copyRects) {
+    await copyToRGBAndCheck(
+        cropped, {format: 'RGBA', colorSpace: 'srgb', rect}, expectedAt, name,
+        1);
+  }
+}, 'copyTo() of a cropped RGBA frame, converted from a bt709 transfer to srgb');
+
+for (const withAlpha of [false, true]) {
+  for (const format of ['RGBA', 'BGRA']) {
+    promise_test(async t => {
+      const size = {width: 16, height: 16};
+      const crop = {x: 4, y: 4, width: 8, height: 8};
+      // White and black both have neutral chroma, so the crop edges do not
+      // depend on how chroma is upsampled.
+      const whiteInCrop = (x, y) =>
+          containsPoint(crop, x, y) ? kColors.white : kColors.black;
+      const alphaAt = withAlpha ?
+          (x, y) => (containsPoint(crop, x, y) ? 255 : 0) :
+          undefined;
+      const frame = makeI420Frame(size, whiteInCrop, bt709, alphaAt);
+      t.add_cleanup(() => frame.close());
+      const cropped = new VideoFrame(frame, {visibleRect: crop});
+      t.add_cleanup(() => cropped.close());
+      const expectedAt = colorShownBy(
+          cropped, crop,
+          (x, y) => rgbPixelBytes(
+              whiteInCrop(x, y), format, alphaAt ? alphaAt(x, y) : 255));
+      const visible = cropped.visibleRect;
+      const {x, y, width, height} = visible;
+      assert_equals(width, crop.width, 'visibleRect.width');
+      assert_equals(height, crop.height, 'visibleRect.height');
+      const copyRects = [
+        ['the default rect', undefined],
+        ['rect = visibleRect', visible],
+        ['a rect inside visibleRect',
+         {x: x + 2, y: y + 2, width: width - 4, height: height - 4}],
+      ];
+      for (const [name, rect] of copyRects) {
+        await copyToRGBAndCheck(cropped, {format, rect}, expectedAt, name, 2);
+      }
+    }, `copyTo() of a cropped ${withAlpha ? 'I420A' : 'I420'} frame, ` +
+           `to ${format}`);
+  }
+}
+
+for (const format of ['RGBA', 'BGRA']) {
+  promise_test(async t => {
+    const size = {width: 16, height: 16};
+    const crop = {x: 4, y: 4, width: 8, height: 8};
+    const canvas = new OffscreenCanvas(size.width, size.height);
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(size.width, size.height);
+    for (let y = 0; y < size.height; y++) {
+      for (let x = 0; x < size.width; x++) {
+        image.data.set(
+            rgbPixelBytes(positionColor(x, y), 'RGBA'),
+            (y * size.width + x) * 4);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+
+    const withVisibleRect =
+        new VideoFrame(canvas, {timestamp: 0, visibleRect: crop});
+    t.add_cleanup(() => withVisibleRect.close());
+    const whole = new VideoFrame(canvas, {timestamp: 0});
+    t.add_cleanup(() => whole.close());
+    const cropped = new VideoFrame(whole, {visibleRect: crop});
+    t.add_cleanup(() => cropped.close());
+    for (const [frameName, frame] of [
+             ['a canvas frame with a visibleRect', withVisibleRect],
+             ['a crop of a canvas frame', cropped],
+    ]) {
+      const visible = frame.visibleRect;
+      const {x, y, width, height} = visible;
+      assert_equals(width, crop.width, 'visibleRect.width');
+      assert_equals(height, crop.height, 'visibleRect.height');
+      const copyRects = [
+        ['the default rect', undefined],
+        ['rect = visibleRect', visible],
+        ['a rect inside visibleRect',
+         {x: x + 2, y: y + 2, width: width - 4, height: height - 4}],
+      ];
+      const expectedAt = colorShownBy(
+          frame, crop, (x, y) => rgbPixelBytes(positionColor(x, y), format));
+      for (const [name, rect] of copyRects) {
+        await copyToRGBAndCheck(
+            frame, {format, rect}, expectedAt, `${frameName}, ${name}`);
+      }
+    }
+  }, `copyTo() of a cropped canvas frame, to ${format}`);
+}

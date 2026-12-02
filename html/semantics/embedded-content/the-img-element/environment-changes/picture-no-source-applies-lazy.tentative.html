@@ -32,7 +32,7 @@ promise_test(async t => {
   iframe.width = 50;
   await new Promise(resolve => win.requestAnimationFrame(resolve));
   await new Promise(resolve => win.requestAnimationFrame(resolve));
-  await new Promise(resolve => t.step_timeout(resolve, 500));
+  await new Promise(resolve => t.step_timeout(resolve, 1000));
   assert_true(win.matchMedia('(max-width: 499px)').matches, 'viewport after shrinking');
   img.scrollIntoView();
   await new Promise(resolve => t.step_timeout(resolve, 1000));

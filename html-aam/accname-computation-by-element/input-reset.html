@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="utf-8">
-  <title>Accname computation tests for element: &lt;input type="submit"&gt; and &lt;input type="reset"&gt;</title>
+  <title>Accname computation tests for element: &lt;input type="reset"&gt;</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#input-type-button-input-type-submit-and-input-type-reset-elements-accessible-name-computation">
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
   <script src="/resources/testdriver.js"></script>
@@ -15,30 +16,10 @@
 
 <body>
   <script>
-    let testConfig = {
-      urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#input-type-button-input-type-submit-and-input-type-reset-accessible-name-computation',
-      elements: {
-        'input[type="button"]': {}
-      },
-      nameSources: [
-        'from 2 aria-labelledby refs',
-        'from 1 aria-labelledby ref',
-        'from aria-label',
-        'from 2 labels',
-        'from 1 label',
-        'from encapsulating label',
-        'from value',
-        'from title',
-        'to be empty'
-      ]
-    }
-    HtmlAamAccnameUtils.buildNameComputationTests(testConfig);
-
-    testConfig = {
+    const testConfig = {
       title: document.title,
       urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#input-type-button-input-type-submit-and-input-type-reset-accessible-name-computation',
       elements: {
-        'input[type="submit"]': {},
         'input[type="reset"]': {}
       },
       nameSources: [
@@ -79,7 +60,6 @@
       6. If none of the above yield a usable text string there is no
          accessible name.
     */
-
     HtmlAamAccnameUtils.buildNameComputationTests(testConfig);
     AriaUtils.verifyLabelsBySelector(".ex-label");
   </script>

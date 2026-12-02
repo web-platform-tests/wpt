@@ -4,7 +4,8 @@ Tests for [HTML Accessibility API Mappings](https://w3c.github.io/html-aam/).
 
 ## Layout
 
-Folders follow the sections of the spec, and each test file covers one spec entry:
+Folders follow the sections of the spec, and each test file covers one element (or one
+element entry, where the spec splits an element by context):
 
 | Folder | Spec section |
 |---|---|
@@ -15,11 +16,16 @@ Folders follow the sections of the spec, and each test file covers one spec entr
 
 ## Naming test files
 
-- Name the file after the anchor of the spec entry it tests, without the `el-` prefix:
-  `#el-aside-ancestorbodymain` is tested in `element-role-mappings/aside-ancestorbodymain.html`.
-- Link the file to that entry with `<link rel="help" href="https://w3c.github.io/html-aam/#…">`.
-  This link is how consumers map test results back to spec entries.
-- Put every case of that entry in the file as a subtest, e.g. `aside` in `article`, `nav`
+- Name the file after the element, the same way in every folder: `aside.html`,
+  `input-email.html` (for `input type="email"`), `h1-h6.html`.
+- In `element-role-mappings/`, where the spec has an entry per context, name the file after
+  the entry's anchor without the `el-` prefix: `#el-aside-ancestorbodymain` is tested in
+  `element-role-mappings/aside-ancestorbodymain.html`.
+- Link the file to the spec with `<link rel="help" href="https://w3c.github.io/html-aam/#…">`:
+  the element's role mapping entry in `element-role-mappings/`, the 4.1 subsection that covers
+  the element in `accname-computation-by-element/`, and `#minimum-role` plus the element's
+  entry in `minimum-role/`. This link is how consumers map test results back to the spec.
+- Put every case for that element in the file as a subtest, e.g. `aside` in `article`, `nav`
   and `section`, with and without a name.
 - Put cases that depend on an open spec issue in a sibling `.tentative.html` file, e.g.
   `img.tentative.html` next to `img.html`.

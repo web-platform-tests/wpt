@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="utf-8">
-  <title>Accname computation tests for input elements that support a placeholder attribute</title>
+  <title>Accname computation tests for element: &lt;input type="number"&gt;</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-elements-accessible-name-computation">
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
   <script src="/resources/testdriver.js"></script>
@@ -18,14 +19,7 @@
     const testConfig = {
       urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#input-type-text-input-type-password-input-type-number-input-type-search-input-type-tel-input-type-email-input-type-url-and-textarea-element-accessible-name-computation',
       elements: {
-        'input[type="email"]': { attrs: ['value'] },
-        'input[type="number"]': { attrs: ['value'] },
-        'input[type="password"]': { attrs: ['value'] },
-        'input[type="search"]': { attrs: ['value'] },
-        'input[type="tel"]': { attrs: ['value'] },
-        'input[type="text"]': { attrs: ['value'] },
-        'input[type="url"]': { attrs: ['value'] },
-        'textarea': { descendants: ['textNode'] }
+        'input[type="number"]': { attrs: ['value'] }
       },
       nameSources: [
         'from 2 aria-labelledby refs',
@@ -40,7 +34,6 @@
         'to be empty'
       ]
     }
-
     HtmlAamAccnameUtils.buildNameComputationTests(testConfig);
     AriaUtils.verifyLabelsBySelector(".ex-label");
   </script>

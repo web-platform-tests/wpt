@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="utf-8">
-  <title>Accname computation tests for &lt;tr&gt;</title>
+  <title>Accname computation tests for element: &lt;input type="week"&gt;</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#other-form-elements-accessible-name-computation">
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
   <script src="/resources/testdriver.js"></script>
@@ -16,26 +17,21 @@
 <body>
   <script>
     const testConfig = {
-      urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#tr-td-th-elements-accessible-name-computation',
+      urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#other-form-elements-accessible-name-computation',
       elements: {
-        'tr': { ancestors: ['table', 'tbody'], descendants: ['td', 'textNode']},
-        'th': { ancestors: ['table', 'thead', 'tr'], descendants: ['textNode'] },
-        'td': { ancestors: ['table', 'tbody', 'tr'], descendants: ['textNode'] },
-
         /*
           PR #44965 TODO:
-          How about thead, tbody, and tfoot, which support name from author?
+          Not sure which elements constitute “other form elements”.
+          Maybe the following, and/or others?
         */
-
-        'thead': { ancestors: ['table'], descendants: ['tr', 'th', 'textNode'] },
-        'tbody': { ancestors: ['table'], descendants: ['tr', 'td', 'textNode'] },
-        'tfoot': { ancestors: ['table'], descendants: ['tr', 'td', 'textNode'] },
-
+        'input[type="week"]': {}
       },
       nameSources: [
         'from 2 aria-labelledby refs',
         'from 1 aria-labelledby ref',
         'from aria-label',
+        'from 2 labels',
+        'from 1 label',
         'from title',
         'to be empty'
       ]

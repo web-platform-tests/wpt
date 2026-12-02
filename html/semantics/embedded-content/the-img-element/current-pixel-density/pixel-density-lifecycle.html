@@ -30,6 +30,31 @@ function nextAnimationFrames(win, count = 2) {
   });
 }
 
+function eventWithin(t, target, name, description) {
+  return new Promise((resolve, reject) => {
+    target.addEventListener(name, resolve, { once: true });
+    t.step_timeout(() => reject(new Error(`${description}: no ${name} event`)), 5000);
+  });
+}
+
+async function createFrame(t, width) {
+  const iframe = document.createElement("iframe");
+  iframe.style.width = `${width}px`;
+  iframe.style.height = "200px";
+  t.add_cleanup(() => iframe.remove());
+  const iframeLoaded = waitForEvent(iframe, "load");
+  iframe.srcdoc = "<!doctype html><body></body>";
+  document.body.appendChild(iframe);
+  await iframeLoaded;
+  return iframe;
+}
+
+const stashBase = "/html/semantics/embedded-content/the-img-element/resources/image-and-stash.py";
+
+async function fetchCount(id) {
+  return (await fetch(`${stashBase}?read=${id}`, { cache: "no-store" })).text();
+}
+
 promise_test(async t => {
   const img1 = document.createElement("img");
   t.add_cleanup(() => img1.remove());
@@ -313,15 +338,7 @@ promise_test(async t => {
 // changes for picture sources re-runs selection, while the selected source and density stay the
 // same.
 async function pictureInResizableFrame(t, url) {
-  const iframe = document.createElement("iframe");
-  iframe.style.width = "300px";
-  iframe.style.height = "200px";
-  t.add_cleanup(() => iframe.remove());
-  const iframeLoaded = waitForEvent(iframe, "load");
-  iframe.srcdoc = "<!doctype html><body></body>";
-  document.body.appendChild(iframe);
-  await iframeLoaded;
-
+  const iframe = await createFrame(t, 300);
   const doc = iframe.contentDocument;
   const picture = doc.createElement("picture");
   const wide = doc.createElement("source");
@@ -338,12 +355,6 @@ async function resizeAndSettle(t, iframe) {
   iframe.style.width = "500px";
   await nextAnimationFrames(iframe.contentWindow, 3);
   await new Promise(resolve => t.step_timeout(resolve, 150));
-}
-
-const stashBase = "/html/semantics/embedded-content/the-img-element/resources/image-and-stash.py";
-
-async function fetchCount(id) {
-  return (await fetch(`${stashBase}?read=${id}`, { cache: "no-store" })).text();
 }
 
 promise_test(async t => {
@@ -367,7 +378,7 @@ promise_test(async t => {
   const { iframe, picture, img } = await pictureInResizableFrame(t, `${stashBase}?increment=${id}&broken`);
   let errorCount = 0;
   img.addEventListener("error", () => { errorCount++; });
-  const initialError = new Promise(resolve => img.addEventListener("error", resolve, { once: true }));
+  const initialError = waitForEvent(img, "error");
   iframe.contentDocument.body.appendChild(picture);
   await initialError;
   assert_equals(await fetchCount(id), "1", "initial load fetched once");
@@ -382,14 +393,7 @@ promise_test(async t => {
   const id = token();
   const smallUrl = `/images/green-256x256.png?env-small-${id}`;
   const bigUrl = `${stashBase}?increment=${id}&delay=1`;
-  const iframe = document.createElement("iframe");
-  iframe.style.width = "600px";
-  iframe.style.height = "200px";
-  t.add_cleanup(() => iframe.remove());
-  const iframeLoaded = waitForEvent(iframe, "load");
-  iframe.srcdoc = "<!doctype html><body></body>";
-  document.body.appendChild(iframe);
-  await iframeLoaded;
+  const iframe = await createFrame(t, 600);
 
   const doc = iframe.contentDocument;
   const picture = doc.createElement("picture");
@@ -418,23 +422,9 @@ promise_test(async t => {
   assert_equals(await fetchCount(id), "1", "relevant mutation should not re-fetch bigUrl");
 }, "A relevant mutation that keeps the selected source during an environment-change fetch doesn't discard that fetch");
 
-function eventWithin(t, target, name, description) {
-  return new Promise((resolve, reject) => {
-    target.addEventListener(name, resolve, { once: true });
-    t.step_timeout(() => reject(new Error(`${description}: no ${name} event`)), 5000);
-  });
-}
-
 promise_test(async t => {
   const id = token();
-  const iframe = document.createElement("iframe");
-  iframe.style.width = "600px";
-  iframe.style.height = "200px";
-  t.add_cleanup(() => iframe.remove());
-  const iframeLoaded = waitForEvent(iframe, "load");
-  iframe.srcdoc = "<!doctype html><body></body>";
-  document.body.appendChild(iframe);
-  await iframeLoaded;
+  const iframe = await createFrame(t, 600);
 
   // At 600px the img's own src applies, at 900px the big source, and at 1200px the huge source.
   const doc = iframe.contentDocument;

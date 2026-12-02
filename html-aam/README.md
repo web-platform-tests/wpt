@@ -9,8 +9,8 @@ element entry, where the spec splits an element by context):
 
 | Folder | Spec section |
 |---|---|
-| `minimum-role/` | [3.4 Exposing HTML Features That Require a Minimum Role](https://w3c.github.io/html-aam/#minimum-role) |
 | `element-role-mappings/` | [3.5 HTML Element Role Mappings](https://w3c.github.io/html-aam/#html-element-role-mappings) |
+| `element-role-mappings/minimum-role/` | [3.4 Exposing HTML Features That Require a Minimum Role](https://w3c.github.io/html-aam/#minimum-role) |
 | `accname-computation-by-element/` | [4.1 Accessible Name Computations By HTML Element](https://w3c.github.io/html-aam/#accname-computation) |
 | `aamtests/` | Platform accessibility API tests (ATSPI, AX API, IA2, UIA), one file per spec entry |
 
@@ -24,7 +24,7 @@ element entry, where the spec splits an element by context):
 - Link the file to the spec with `<link rel="help" href="https://w3c.github.io/html-aam/#…">`:
   the element's role mapping entry in `element-role-mappings/`, the 4.1 subsection that covers
   the element in `accname-computation-by-element/`, and `#minimum-role` plus the element's
-  entry in `minimum-role/`. This link is how consumers map test results back to the spec.
+  entry in `element-role-mappings/minimum-role/`. This link is how consumers map test results back to the spec.
 - Put every case for that element in the file as a subtest, e.g. `aside` in `article`, `nav`
   and `section`, with and without a name.
 - Put cases that depend on an open spec issue in a sibling `.tentative.html` file, e.g.

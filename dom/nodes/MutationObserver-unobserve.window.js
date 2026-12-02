@@ -124,6 +124,27 @@ test(() => {
 test(() => {
   const parent = createElement("parent");
   const child = parent.appendChild(createElement("child"));
+  const grandchild = child.appendChild(createElement("grandchild"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+  observer.observe(child, { childList: true, subtree: true });
+
+  // These are observed through both parent and child, but queue a single record each.
+  grandchild.append(createElement("first"));
+  grandchild.append(createElement("second"));
+  observer.unobserve(child);
+  grandchild.append(createElement("third"));
+
+  assert_array_equals(summarize(observer.takeRecords()), [
+    "childList grandchild +first",
+    "childList grandchild +second",
+    "childList grandchild +third"
+  ]);
+}, "unobserve() does not affect records queued through both the target and another target");
+
+test(() => {
+  const parent = createElement("parent");
+  const child = parent.appendChild(createElement("child"));
   const observer = new MutationObserver(() => {});
   observer.observe(parent, { childList: true, subtree: true });
 

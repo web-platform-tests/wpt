@@ -3,6 +3,7 @@
 <title>img current pixel density and density-corrected dimensions lifecycle</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#updating-the-image-data">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#density-corrected-intrinsic-width-and-height">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/common/utils.js"></script>
@@ -96,7 +97,7 @@ promise_test(async t => {
   await loaded;
   assert_equals(img.naturalWidth, 256);
   assert_equals(img.naturalHeight, 256);
-}, "Switching from EXIF density-corrected image to non-EXIF image resets preferred density-corrected dimensions");
+}, "Switching from an EXIF density-corrected image to a non-EXIF image resets preferred density-corrected dimensions");
 
 promise_test(async t => {
   const availUrl = `/images/green-256x256.png?avail-exif-${token()}`;
@@ -122,7 +123,7 @@ promise_test(async t => {
   await loaded;
   assert_equals(img.naturalWidth, 256);
   assert_equals(img.naturalHeight, 256);
-}, "Switching from EXIF density-corrected image to available non-EXIF image resets dimensions synchronously");
+}, "Switching from an EXIF density-corrected image to an available non-EXIF image resets dimensions synchronously");
 
 promise_test(async t => {
   const availUrl = `/images/green-256x256.png?avail-density-${token()}`;
@@ -304,7 +305,7 @@ promise_test(async t => {
   await loaded;
   assert_equals(img.naturalWidth, 50);
   assert_equals(img.naturalHeight, 50);
-}, "Starting a 2x pending request does not change naturalWidth of the active current request while waiting for response");
+}, "Starting a 2x pending request does not change naturalWidth of the active current request while waiting for the response");
 
 promise_test(async t => {
   const picture = document.createElement("picture");

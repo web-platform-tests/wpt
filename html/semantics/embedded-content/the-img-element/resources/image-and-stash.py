@@ -2,7 +2,8 @@
 # operations:
 #   - increment:
 #       Increments a value in the stash keyed by a given uuid, and returns an
-#       image file
+#       image file. With `delay=<seconds>`, waits that long before responding.
+#       With `broken`, responds with a 404 instead of the image.
 #   - read:
 #       Returns the value in the stash keyed by a given uuid or 0 otherwise.
 #       This is a read-only operation, and does not remove the value from the

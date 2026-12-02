@@ -92,6 +92,7 @@ the global scope.
 ```eval_rst
 .. js:autofunction:: test_driver.create_window
 .. js:autofunction:: test_driver.navigate
+.. js:autofunction:: test_driver.refresh
 ```
 
 ### Window State ###
@@ -357,6 +358,7 @@ Emulation of browser APIs via [WebDriver BiDi Emulation](https://www.w3.org/TR/w
 .. js:autofunction:: test_driver.bidi.emulation.set_media_features_override
 .. js:autofunction:: test_driver.bidi.emulation.set_screen_orientation_override
 .. js:autofunction:: test_driver.bidi.emulation.set_scrollbar_type_override
+.. js:autofunction:: test_driver.bidi.emulation.set_text_layout_mode_override
 .. js:autofunction:: test_driver.bidi.emulation.set_touch_override
 .. js:autofunction:: test_driver.bidi.emulation.set_viewport_meta_override
 ```

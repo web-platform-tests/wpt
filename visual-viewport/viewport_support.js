@@ -1,28 +1,42 @@
-// Simulates a small pinch-zoom to provide some page scale to make the visual
-// viewport able to differ from the layout viewport. The amount of zoom is
-// likely to vary between browsers so tests shouldn't rely on an exact scale
-// factor.
-//
-// Simulates two fingers, 100px apart, pulling apart vertically to 200px of
-// separation.
-function pinchZoomIn() {
-  const viewport = window.visualViewport;
-  const center_x = Math.floor((viewport.width * viewport.scale) / 2);
-  const center_y = Math.floor((viewport.height * viewport.scale) / 2);
+// Simulates two fingers on a vertical line through the center of the visual
+// viewport, moving from |startSpan| to |endSpan| apart in screen pixels.
+function pinchGesture(startSpan, endSpan) {
+  const vv = window.visualViewport;
+  const centerX = vv.offsetLeft + vv.width / 2;
+  const centerY = vv.offsetTop + vv.height / 2;
+  const x = Math.round(centerX);
+  const y = span => Math.round(centerY + span / 2 / vv.scale);
 
   return new test_driver.Actions()
       .setContext(window)
       .addPointer("finger1", "touch")
       .addPointer("finger2", "touch")
-      .pointerMove(center_x, center_y-50, {origin: "viewport", sourceName: "finger1"})
-      .pointerMove(center_x, center_y+50, {origin: "viewport", sourceName: "finger2"})
+      .pointerMove(x, y(-startSpan), {origin: "viewport", sourceName: "finger1"})
+      .pointerMove(x, y(startSpan), {origin: "viewport", sourceName: "finger2"})
       .pointerDown({sourceName: "finger1"})
       .pointerDown({sourceName: "finger2"})
-      .pointerMove(center_x, center_y-100, {origin: "viewport", sourceName: "finger1"})
-      .pointerMove(center_x, center_y+100, {origin: "viewport", sourceName: "finger2"})
+      .pointerMove(x, y(-endSpan), {origin: "viewport", sourceName: "finger1"})
+      .pointerMove(x, y(endSpan), {origin: "viewport", sourceName: "finger2"})
       .pointerUp({sourceName: "finger1"})
       .pointerUp({sourceName: "finger2"})
       .send();
+}
+
+// Simulates a small pinch-zoom to provide some page scale to make the visual
+// viewport able to differ from the layout viewport. The amount of zoom is
+// likely to vary between browsers so tests shouldn't rely on an exact scale
+// factor.
+//
+// Simulates two fingers, 200px apart, pulling apart vertically to 300px of
+// separation.
+function pinchZoomIn() {
+  return pinchGesture(200, 300);
+}
+
+// The reverse of pinchZoomIn. Simulates two fingers, 300px apart, pinching
+// vertically to 200px of separation.
+function pinchZoomOut() {
+  return pinchGesture(300, 200);
 }
 
 // If scrollbars affect layout (i.e. what the CSS Overflow spec calls "classic

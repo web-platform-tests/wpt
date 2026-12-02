@@ -417,5 +417,59 @@ promise_test(async t => {
   assert_equals(img.naturalWidth, 330);
   assert_equals(await fetchCount(id), "1", "relevant mutation should not re-fetch bigUrl");
 }, "A relevant mutation that keeps the selected source during an environment-change fetch doesn't discard that fetch");
+
+function eventWithin(t, target, name, description) {
+  return new Promise((resolve, reject) => {
+    target.addEventListener(name, resolve, { once: true });
+    t.step_timeout(() => reject(new Error(`${description}: no ${name} event`)), 5000);
+  });
+}
+
+promise_test(async t => {
+  const id = token();
+  const iframe = document.createElement("iframe");
+  iframe.style.width = "600px";
+  iframe.style.height = "200px";
+  t.add_cleanup(() => iframe.remove());
+  const iframeLoaded = waitForEvent(iframe, "load");
+  iframe.srcdoc = "<!doctype html><body></body>";
+  document.body.appendChild(iframe);
+  await iframeLoaded;
+
+  // At 600px the img's own src applies, at 900px the big source, and at 1200px the huge source.
+  const doc = iframe.contentDocument;
+  const picture = doc.createElement("picture");
+  const huge = doc.createElement("source");
+  huge.media = "(min-width: 1100px)";
+  huge.srcset = `/images/green-256x256.png?abandoned-huge-${id}`;
+  const big = doc.createElement("source");
+  big.media = "(min-width: 800px)";
+  big.srcset = `${stashBase}?increment=${id}&delay=1`;
+  const img = doc.createElement("img");
+  img.src = `/images/broken.png?abandoned-${id}`;
+  picture.append(huge, big, img);
+  const broken = eventWithin(t, img, "error", "initial image");
+  doc.body.appendChild(picture);
+  await broken;
+
+  // Starts an environment-change fetch for the big source while the current request is broken.
+  iframe.style.width = "900px";
+  await nextAnimationFrames(iframe.contentWindow, 2);
+  await new Promise(resolve => t.step_timeout(resolve, 200));
+  assert_implements_optional(await fetchCount(id) === "1",
+                             "user agent reacts to environment changes");
+
+  // Aborts that fetch and replaces the broken current request.
+  const loaded = eventWithin(t, img, "load", "replacement image");
+  big.srcset = `/images/green-100x100.png?abandoned-replacement-${id}`;
+  await loaded;
+  assert_equals(img.naturalWidth, 100, "replacement image");
+  assert_true(img.complete, "complete after the replacement image loads");
+
+  const reacted = eventWithin(t, img, "load", "image after a later environment change");
+  iframe.style.width = "1200px";
+  await reacted;
+  assert_equals(img.naturalWidth, 256, "huge source after a later environment change");
+}, "An environment-change fetch aborted by a mutation of an img whose current request is broken doesn't stay pending");
 </script>
 </body>

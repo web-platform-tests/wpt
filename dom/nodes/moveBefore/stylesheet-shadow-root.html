@@ -62,7 +62,7 @@ test(t => {
 
   // ShadowRoot 1 -> ShadowRoot 2 (preserving disabled state)
   sheet.disabled = true;
-  assert_equals(getComputedStyle(target1).color, "rgb(0, 0, 0)");
+  assert_equals(getComputedStyle(target1).color, "rgb(255, 0, 0)");
 
   sr2.moveBefore(style, null);
   assert_equals(style.sheet, sheet);

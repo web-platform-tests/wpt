@@ -27,6 +27,8 @@ rules:
 - range*: [input-range]
 - password*: [input-password]
 - search_input.html: [search-input-type]
+- checkbox*.tentative.html: []
+- input-type-checkbox-switch*: [switch-control]
 - checkbox-click-events.html: [mouse-events, input-checkbox]
 - checkbox*: [input-checkbox]
 - input-type-checkbox*: [input-checkbox]

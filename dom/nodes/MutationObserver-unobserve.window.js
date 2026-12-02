@@ -155,6 +155,76 @@ test(() => {
   ]);
 }, "unobserve() does not stop observing a removed subtree through another target");
 
+test(() => {
+  const parent = createElement("parent");
+  const child = parent.appendChild(createElement("child"));
+  const grandchild = child.appendChild(createElement("grandchild"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+
+  // child and grandchild remain observed through parent until mutation observers are notified.
+  child.remove();
+  grandchild.remove();
+  observer.unobserve(parent);
+  child.append(createElement("added-to-child"));
+  grandchild.append(createElement("added-to-grandchild"));
+
+  assert_array_equals(summarize(observer.takeRecords()), [
+    "childList parent -child",
+    "childList child -grandchild"
+  ]);
+}, "unobserve() also stops observing a subtree removed from a subtree removed from the target");
+
+test(() => {
+  const parent = createElement("parent");
+  const child = parent.appendChild(createElement("child"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+
+  // child remains observed through parent until mutation observers are notified.
+  child.remove();
+  observer.unobserve(child);
+  child.append(createElement("added"));
+
+  assert_array_equals(summarize(observer.takeRecords()), [
+    "childList parent -child",
+    "childList child +added"
+  ]);
+}, "unobserve() does nothing for a node that is only observed as part of a subtree removed from another target");
+
+test(() => {
+  const parent = createElement("parent");
+  const child = parent.appendChild(createElement("child"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+
+  // child remains observed through parent until mutation observers are notified.
+  child.remove();
+  observer.observe(child, { attributes: true });
+  observer.unobserve(child);
+  child.append(createElement("added"));
+  child.setAttribute("data-test", "");
+
+  assert_array_equals(summarize(observer.takeRecords()), [
+    "childList parent -child",
+    "childList child +added"
+  ]);
+}, "unobserve() does not stop observing the target as part of a subtree removed from another target");
+
+test(() => {
+  const parent = createElement("parent");
+  const child = parent.appendChild(createElement("child"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(parent, { childList: true, subtree: true });
+
+  child.remove();
+  observer.unobserve(parent);
+  observer.observe(parent, { childList: true, subtree: true });
+  child.append(createElement("added"));
+
+  assert_array_equals(summarize(observer.takeRecords()), ["childList parent -child"]);
+}, "observe() after unobserve() does not observe a subtree removed from the target again");
+
 test(t => {
   const target = createElement("target");
   const observer = new MutationObserver(() => {});

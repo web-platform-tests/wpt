@@ -24,11 +24,11 @@ def test_atspi(atspi, session, inline):
     node = atspi.find_node("test", session.url)
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_CONTROLLER_FOR' in relations
-    assert 'list' in relations['RELATION_CONTROLLER_FOR']
-    reverse_node = atspi.find_node('list', session.url)
+    assert relations['RELATION_CONTROLLER_FOR'] == ['actual_list']
+    reverse_node = atspi.find_node('actual_list', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_CONTROLLED_BY' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_CONTROLLED_BY']
+    assert reverse_relations['RELATION_CONTROLLED_BY'] == ['test']
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

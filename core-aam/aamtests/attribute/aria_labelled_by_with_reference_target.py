@@ -5,6 +5,7 @@ TEST_HTML = """
 <fancy-label id='label'>
   <template shadowrootmode="closed"
             shadowrootreferencetarget='actual_label'>
+    <span>FAIL IF INCLUDED</span>
     <div id='actual_label'>hello world</div>
   </template>
 </fancy-label>
@@ -22,11 +23,11 @@ def test_atspi(atspi, session, inline):
     assert atspi.Accessible.get_name(node) == "hello world"
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_LABELLED_BY' in relations
-    assert 'label' in relations['RELATION_LABELLED_BY']
-    reverse_node = atspi.find_node('label', session.url)
+    assert relations['RELATION_LABELLED_BY'] == ['actual_label']
+    reverse_node = atspi.find_node('actual_label', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_LABEL_FOR' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_LABEL_FOR']
+    assert reverse_relations['RELATION_LABEL_FOR'] == ['test']
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

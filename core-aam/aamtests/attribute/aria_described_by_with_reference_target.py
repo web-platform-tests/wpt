@@ -7,6 +7,7 @@ TEST_HTML = """
   <template
     shadowrootmode="closed"
     shadowrootreferencetarget='actual_description'>
+    <span>FAIL IF INCLUDED</span>
     <div id='actual_description'>hello world</div>
   </template>
 </fancy-description>
@@ -24,11 +25,11 @@ def test_atspi(atspi, session, inline):
     assert atspi.Accessible.get_description(node) == "hello world"
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_DESCRIBED_BY' in relations
-    assert 'description' in relations['RELATION_DESCRIBED_BY']
-    reverse_node = atspi.find_node('description', session.url)
+    assert relations['RELATION_DESCRIBED_BY'] == ['actual_description']
+    reverse_node = atspi.find_node('actual_description', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_DESCRIPTION_FOR' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_DESCRIPTION_FOR']
+    assert reverse_relations['RELATION_DESCRIPTION_FOR'] == ['test']
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

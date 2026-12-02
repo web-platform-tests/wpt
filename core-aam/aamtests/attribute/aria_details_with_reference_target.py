@@ -21,11 +21,11 @@ def test_atspi(atspi, session, inline):
     node = atspi.find_node("test", session.url)
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_DETAILS' in relations
-    assert 'details' in relations['RELATION_DETAILS']
-    reverse_node = atspi.find_node('details', session.url)
+    assert relations['RELATION_DETAILS'] == ['actual_details']
+    reverse_node = atspi.find_node('actual_details', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_DETAILS_FOR' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_DETAILS_FOR']
+    assert reverse_relations['RELATION_DETAILS_FOR'] == ['test']
 
 # Intentionally no AX API test. AX API does not surface this node or attribute.
 

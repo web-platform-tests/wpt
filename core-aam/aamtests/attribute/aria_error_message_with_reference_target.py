@@ -20,11 +20,11 @@ def test_atspi(atspi, session, inline):
     node = atspi.find_node("test", session.url)
     relations = atspi.get_relations_dictionary_helper(node)
     assert 'RELATION_ERROR_MESSAGE' in relations
-    assert 'error' in relations['RELATION_ERROR_MESSAGE']
-    reverse_node = atspi.find_node('error', session.url)
+    assert relations['RELATION_ERROR_MESSAGE'] == ['actual_error']
+    reverse_node = atspi.find_node('actual_error', session.url)
     reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
     assert 'RELATION_ERROR_FOR' in reverse_relations
-    assert 'test' in reverse_relations['RELATION_ERROR_FOR']
+    assert reverse_relations['RELATION_ERROR_FOR'] == ['test']
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

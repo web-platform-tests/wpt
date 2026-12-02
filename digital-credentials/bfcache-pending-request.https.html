@@ -5,7 +5,8 @@
   Digital Credentials: a pending request is aborted when its document enters the
   back/forward cache
 </title>
-<link rel="help" href="https://github.com/whatwg/html/pull/13288" />
+<link rel="help" href="https://html.spec.whatwg.org/multipage/document-lifecycle.html#unloading-documents" />
+<link rel="help" href="https://w3c-fedid.github.io/digital-credentials/" />
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js?feature=bidi"></script>
@@ -107,7 +108,7 @@
       ),
     );
     assert_true(rejection.isDOMException, "get() rejects with a DOMException");
-    assert_equals(rejection.name, "AbortError");
+    assert_equals(rejection.name, "AbortError", "get() rejects with AbortError");
 
     // A second request can only start if the aborted one left the coordinator idle.
     await test_driver.set_virtual_wallet_behavior(
@@ -141,10 +142,15 @@
             (error) => ({ error: error?.name }),
           ),
     );
-    assert_object_equals(
-      secondOutcome,
-      { protocol: "org-iso-mdoc", response: "second-response" },
+    assert_equals(
+      secondOutcome.protocol,
+      "org-iso-mdoc",
       "a second request starts after the first was aborted",
+    );
+    assert_equals(
+      secondOutcome.response,
+      "second-response",
+      "the second request returns the expected response",
     );
   }, "A pending request is aborted when its document enters the back/forward cache.");
 </script>

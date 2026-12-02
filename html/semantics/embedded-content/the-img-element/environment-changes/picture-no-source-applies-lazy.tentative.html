@@ -46,5 +46,5 @@ promise_test(async t => {
   iframe.width = 1000;
   await reloaded;
   assert_equals(img.currentSrc, wide, 'currentSrc after widening');
-}, 'lazy img below the viewport loads nothing when no source applies after a viewport change');
+}, 'lazy img in picture loads nothing when scrolled into view while no source applies');
 </script>

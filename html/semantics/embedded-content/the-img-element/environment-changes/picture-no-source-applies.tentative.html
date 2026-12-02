@@ -82,7 +82,7 @@ promise_test(async t => {
   await loaded;
   assert_equals(s.img.currentSrc, medium, 'currentSrc back at 600px');
   assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth back at 600px');
-}, 'img in picture reloads its previous source when it applies again');
+}, 'img in picture reloads its previous source when that source applies again after none applied');
 
 promise_test(async t => {
   const slow = imageURL('slow') + '&pipe=trickle(d3)';

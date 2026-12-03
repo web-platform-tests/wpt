@@ -92,7 +92,71 @@
       "the click started a request that is still pending",
     );
 
-    await navigateAndThenBack(pageA, pageB, urlB);
+    // Inline navigateAndThenBack() so the test window can click page B while page A is cached.
+    await pageA.execute_script(
+      (url) => {
+        prepareNavigation(() => {
+          location.href = url;
+        });
+      },
+      [urlB],
+    );
+    await pageB.execute_script(waitForPageShow);
+
+    // Run a request on page B before going back so a lazy abort on pageshow rejects with NotAllowedError.
+    await test_driver.set_virtual_wallet_behavior(
+      "respond",
+      "org-iso-mdoc",
+      { response: "pageB-response" },
+      windowHandle,
+    );
+    await pageB.execute_script(async () => {
+      const { makeGetOptions } =
+        await import("/digital-credentials/support/helper.js");
+      addEventListener(
+        "click",
+        () => {
+          window.request = navigator.credentials.get(
+            makeGetOptions({ protocol: "org-iso-mdoc" }),
+          );
+        },
+        { once: true },
+      );
+    });
+    await click(windowHandle);
+    const pageBOutcome = await pageB.execute_script(() =>
+      window.request === undefined
+        ? { error: "no request" }
+        : window.request.then(
+            (credential) => ({
+              protocol: credential.protocol,
+              response: credential.data.response,
+            }),
+            (error) => ({ error: error?.name }),
+          ),
+    );
+    assert_equals(
+      pageBOutcome.error,
+      undefined,
+      `a request on page B starts while page A is cached (got ${pageBOutcome.error})`,
+    );
+    assert_equals(
+      pageBOutcome.protocol,
+      "org-iso-mdoc",
+      "a request on page B starts while page A is cached",
+    );
+    assert_equals(
+      pageBOutcome.response,
+      "pageB-response",
+      "the page B request returns the expected response",
+    );
+
+    await pageB.execute_script(() => {
+      prepareNavigation(() => {
+        history.back();
+      });
+    });
+    await pageA.execute_script(waitForPageShow);
     await assert_bfcached(pageA);
 
     // The promise lives in page A, so promise_rejects_dom() cannot take it. Describe the rejection there and assert it here.

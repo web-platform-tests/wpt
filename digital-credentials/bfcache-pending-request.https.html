@@ -58,7 +58,6 @@
         windowHandle,
       ),
     );
-    t.add_cleanup(() => pageA.execute_script(() => window.close()));
 
     // The request starts inside the click handler, so it runs with the user activation that click gives the page.
     await pageA.execute_script(async () => {

@@ -70,6 +70,7 @@
           window.request = navigator.credentials.get(
             makeGetOptions({ protocol: "org-iso-mdoc" }),
           );
+          window.request.catch(() => {});
         },
         { once: true },
       );

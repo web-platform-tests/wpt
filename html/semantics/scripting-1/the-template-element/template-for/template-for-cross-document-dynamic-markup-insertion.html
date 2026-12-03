@@ -57,7 +57,7 @@ for (const [methodName, invoke] of dynamicMarkupMethods) {
     });
     assert_equals(targetDoc.getElementById("target").textContent, "New");
     targetDoc.close();
-  }, `${methodName} on scope's Document throws InvalidStateError in pagehide when patch target moved to another document`);
+  }, `${methodName} on scope's node document throws InvalidStateError in pagehide when patch target moved to another document`);
 
   promise_test(async (t) => {
     const initialFrame = createFrame(t);
@@ -102,7 +102,7 @@ for (const [methodName, invoke] of dynamicMarkupMethods) {
     assert_equals(initialCaught, null);
     assert_equals(container.textContent, "New");
     targetDoc.close();
-  }, `${methodName} throws InvalidStateError on current scope Document (and not initial Document) during streamAppendHTMLUnsafe after cross-document move`);
+  }, `${methodName} throws InvalidStateError on scope's node document (and not the initial document) during streamAppendHTMLUnsafe() after cross-document move`);
 }
 
 test((t) => {
@@ -150,7 +150,7 @@ test((t) => {
   assert_equals(target.textContent, "New");
   targetDoc.close();
   thirdDoc.close();
-}, "Adopting scope into a third document mid-removal-loop still decrements the original scope Document's counter");
+}, "Moving scope to a third document during the removal loop keeps guarding scope's original node document");
 
 for (const callbackType of ["constructor", "attributeChangedCallback"]) {
   for (const [methodName, invoke] of dynamicMarkupMethods) {

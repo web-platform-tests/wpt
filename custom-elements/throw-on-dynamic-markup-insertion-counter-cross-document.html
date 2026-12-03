@@ -77,7 +77,7 @@ for (const callbackType of ["constructor", "attributeChangedCallback"]) {
         }
       });
       assert_equals(parserDoc.querySelector("b"), null);
-      assert_not_equals(parserDoc.getElementById("after"), null, "parserDoc counter was decremented");
+      assert_not_equals(parserDoc.getElementById("after"), null, "content written afterwards was parsed");
       assert_not_equals(targetDoc.querySelector("#parent > x-probe"), null);
     }, `${methodName} on parser's Document throws InvalidStateError in ${callbackType} when parent moved to another document`);
 

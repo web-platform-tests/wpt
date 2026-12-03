@@ -56,7 +56,7 @@ for (const [methodName, invoke] of dynamicMarkupMethods) {
       }
     });
     assert_equals(targetDoc.getElementById("target").textContent, "New");
-    assert_not_equals(parserDoc.getElementById("after"), null, "parserDoc counter was decremented");
+    assert_not_equals(parserDoc.getElementById("after"), null, "content written after the patch was parsed");
   }, `${methodName} on parser's Document throws InvalidStateError in pagehide when patch target moved to another document`);
 }
 
@@ -117,6 +117,6 @@ test((t) => {
   assert_equals(target.textContent, "New");
   targetDoc.close();
   thirdDoc.close();
-}, "Adopting scope into a third document mid-removal-loop still guards parser's Document and decrements original scope Document's counter");
+}, "Moving scope to a third document during the removal loop keeps guarding the parser's Document and scope's original node document");
 </script>
 </body>

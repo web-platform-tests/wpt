@@ -6,6 +6,8 @@ def main(request, response):
     response.headers.set(b"Cache-Control", b"no-store")
 
     if request.method == "POST":
+        # The test and its cleanup can both unblock the script.
+        request.server.stash.take(token)
         request.server.stash.put(token, True)
         return b""
 

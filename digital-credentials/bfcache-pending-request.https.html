@@ -145,6 +145,11 @@
           ),
     );
     assert_equals(
+      secondOutcome.error,
+      undefined,
+      `a second request starts after the first was aborted (got ${secondOutcome.error})`,
+    );
+    assert_equals(
       secondOutcome.protocol,
       "org-iso-mdoc",
       "a second request starts after the first was aborted",

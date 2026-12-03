@@ -160,6 +160,21 @@ def browser_kwargs(logger, test_type, run_info_data, config, subsuite, **kwargs)
             browser_kwargs["extra_prefs"].append(('accessibility.enable_all_cache_domains', 'true'))
 
 
+    browser_kwargs["browser_version"] = None
+    if "browser_version" in run_info_data:
+        version = []
+        parts = run_info_data["browser_version"].split(".")
+        for part in parts:
+            m = re.match(r"\d+", part)
+            if m:
+                try:
+                    version_part = int(m.group())
+                    version.append(version_part)
+                except ValueError:
+                    break
+        if version:
+            browser_kwargs["browser_version"] = tuple(version)
+
     browser_kwargs["extra_prefs"].extend(subsuite.config.get("prefs", []))
     return browser_kwargs
 
@@ -765,7 +780,7 @@ class ProfileCreator:
     def __init__(self, logger, prefs_root, config, test_type, extra_prefs,
                  disable_fission, debug_test, browser_channel, binary,
                  package_name, certutil_binary, ca_certificate_path,
-                 allow_list_paths):
+                 allow_list_paths, browser_version):
         self.logger = logger
         self.prefs_root = prefs_root
         self.config = config
@@ -779,6 +794,7 @@ class ProfileCreator:
         self.certutil_binary = certutil_binary
         self.ca_certificate_path = ca_certificate_path
         self.allow_list_paths = allow_list_paths
+        self.browser_version = browser_version
 
     def create(self, **kwargs):
         """Create a Firefox profile and return the mozprofile Profile object pointing at that
@@ -874,7 +890,10 @@ class ProfileCreator:
         else:
             # Remove once support for click and wait can be removed from WebDriver classic:
             # https://bugzilla.mozilla.org/show_bug.cgi?id=1961138
-            prefs["marionette.navigate-after-click.enabled"] = False
+            if (self.browser_version is not None and self.browser_version[0] > 162 or
+                self.browser_channel == "nightly"):
+                self.logger.debug("Disabling navigate-after-click")
+                prefs["marionette.navigate-after-click.enabled"] = False
 
             # Dispatch wheel scroll as widget event by default. It stays
             # disabled for wdspec until it can be enabled for all input sources.
@@ -979,7 +998,7 @@ class FirefoxBrowser(Browser):
                  asan=False, chaos_mode_flags=None, config=None,
                  browser_channel="nightly", headless=None, preload_browser=False,
                  specialpowers_path=None, debug_test=False, allow_list_paths=None,
-                 gmp_path=None, **kwargs):
+                 gmp_path=None, browser_version=None, **kwargs):
         super().__init__(logger, **kwargs)
 
         if timeout_multiplier:
@@ -1009,7 +1028,8 @@ class FirefoxBrowser(Browser):
                                          package_name,
                                          certutil_binary,
                                          ca_certificate_path,
-                                         allow_list_paths)
+                                         allow_list_paths,
+                                         browser_version)
 
         if preload_browser:
             instance_manager_cls = PreloadInstanceManager

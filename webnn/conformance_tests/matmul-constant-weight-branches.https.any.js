@@ -12,19 +12,18 @@
 // Compute the matrix product of two input tensors.
 // MLOperand matmul(MLOperand a, MLOperand b);
 //
-// One runtime input X of shape [2, 32] passes through one identity and feeds four
-// independent matmuls against constant weights of shapes [32, 2], [32, 3],
-// [32, 5] and [32, 2]. The two
-// [32, 2] weights hold different values and every element of output1 differs
-// from output4, so a misbound or aliased branch is visible. X holds multiples
-// of 1/16 in [-2, 2) and the weights multiples of 1/8 in [-2, 2], so every
-// product is a multiple of 2^-7 with magnitude at most 4 and every partial sum
-// of at most 32 products has magnitude below 2^7: all are exactly representable
-// in float32, whatever the accumulation order, and the expected outputs are the
-// exact rational dot products. The values come from the MINSTD generator
-// (s = s * 48271 mod (2^31 - 1), stepped before each value): X uses seed 20261022
-// and (s mod 64 - 32) / 16, weights 1 to 4 use seeds 20261023 to 20261026 and
-// (s mod 33 - 16) / 8.
+// One runtime input X of shape [2, 32] passes through one identity and feeds
+// four independent matmuls against constant weights of shapes [32, 2], [32, 3],
+// [32, 5] and [32, 2]. The two [32, 2] weights hold different values and every
+// element of output1 differs from output4, so a misbound or aliased branch is
+// visible. X holds multiples of 1/16 in [-2, 2) and the weights multiples of
+// 1/8 in [-2, 2], so every product is a multiple of 2^-7 with magnitude at most
+// 4 and every partial sum of at most 32 products has magnitude below 2^7: all
+// are exactly representable in float32, whatever the accumulation order, and
+// the expected outputs are the exact rational dot products. The values come
+// from the MINSTD generator (s = s * 48271 mod (2^31 - 1), stepped before each
+// value): X uses seed 20261022 and (s mod 64 - 32) / 16, weights 1 to 4 use
+// seeds 20261023 to 20261026 and (s mod 33 - 16) / 8.
 
 // Each output is an independent matmul over the same K = 32. The allowance is
 // the existing per-matmul 2 * K from utils.js, applied to every output. It is

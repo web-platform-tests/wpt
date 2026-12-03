@@ -150,29 +150,67 @@ export async function runWebGPU(value, computeList) {
   return {results};
 }
 
-// Four float32 weights, offset by a random amount so that each test run
-// stores bytes that no earlier run stored.
+// Eight float32 weights, offset by a random amount so that each test run
+// stores bytes that no earlier run stored. A graph uses four of them, starting
+// at its `offset`.
 export function weights() {
   const offset = Math.random() / 8;
-  return new Float32Array([0.5, 1.5, 2.5, 3.5].map((w) => w + offset));
+  return new Float32Array(
+    [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5].map((w) => w + offset));
+}
+
+// Returns a constant backed by the byte range of `file` that holds `count`
+// float32 values starting at element `offset`. This uses the proposed
+// `constant()` overload that takes a Blob and a byte range
+// (https://github.com/webmachinelearning/webnn/issues/971), which carries the
+// entry's hash to the compiler, so the constant is a source of the derived
+// artifact. Where `useBlob` is false, it reads the bytes and passes an
+// ArrayBuffer, which carries no provenance.
+async function weightsConstant(builder, file, offset, count, useBlob) {
+  const desc = {dataType: 'float32', shape: [count]};
+  const range = {offset: offset * 4, length: count * 4};
+  if (useBlob) {
+    return builder.constant(desc, file, range);
+  }
+  const bytes = await file.slice(range.offset, range.offset + range.length).arrayBuffer();
+  return builder.constant(desc, new Float32Array(bytes));
+}
+
+// Whether `constant()` accepts a Blob and a byte range.
+function supportsBlobConstants(context, file) {
+  try {
+    new MLGraphBuilder(context).constant(
+      {dataType: 'float32', shape: [1]}, file, {offset: 0, length: 4});
+    return true;
+  } catch (e) {
+    if (e.name === 'TypeError') {
+      return false;
+    }
+    throw e;
+  }
 }
 
 // Builds a WebNN graph `clamp(op(x, w), {minValue: 0, maxValue})` from the
-// stored weights `w` once per entry of `graphList` ({op, maxValue}, where `op`
-// is 'add' or 'mul'), computes it for `input`, and returns the outputs.
+// stored weights once per entry of `graphList` ({op, maxValue, offset}, where
+// `op` is 'add' or 'mul' and `w` is the four weights starting at `offset`,
+// default 0), computes it for `input`, and returns the outputs. `blobConstants`
+// says whether the constants were backed by the stored File, which is what
+// lets a user agent reuse a graph compiled under another top-level site.
 // Returns {unsupported} if WebNN is unavailable.
 export async function runWebNN(value, input, graphList) {
   if (!navigator.ml) {
     return {unsupported: 'WebNN'};
   }
   const context = await navigator.ml.createContext();
-  const w = new Float32Array(await (await read(value)).arrayBuffer());
-  const desc = {dataType: 'float32', shape: [w.length]};
+  const file = await read(value);
+  const blobConstants = supportsBlobConstants(context, file);
+  const desc = {dataType: 'float32', shape: [input.length]};
   const results = [];
-  for (const {op, maxValue} of graphList) {
+  for (const {op, maxValue, offset = 0} of graphList) {
     const builder = new MLGraphBuilder(context);
     const x = builder.input('x', desc);
-    const out = builder.clamp(builder[op](x, builder.constant(desc, w)), {minValue: 0, maxValue});
+    const w = await weightsConstant(builder, file, offset, input.length, blobConstants);
+    const out = builder.clamp(builder[op](x, w), {minValue: 0, maxValue});
     const graph = await builder.build({out});
     const xTensor = await context.createTensor({...desc, writable: true});
     const outTensor = await context.createTensor({...desc, readable: true});
@@ -182,13 +220,14 @@ export async function runWebNN(value, input, graphList) {
     graph.destroy();
   }
   context.destroy();
-  return {results};
+  return {results, blobConstants};
 }
 
 // The outputs `runWebNN()` must return, computed in float32.
-export function expectedWebNN(w, input, {op, maxValue}) {
-  return Array.from(w, (wi, i) => {
-    const y = op === 'add' ? Math.fround(input[i] + wi) : Math.fround(input[i] * wi);
+export function expectedWebNN(w, input, {op, maxValue, offset = 0}) {
+  return Array.from(input, (xi, i) => {
+    const wi = w[offset + i];
+    const y = op === 'add' ? Math.fround(xi + wi) : Math.fround(xi * wi);
     return Math.min(Math.max(y, 0), maxValue);
   });
 }

@@ -15,7 +15,8 @@
 // A user agent may reuse a graph compiled from constants read from a
 // Cross-Origin Storage entry under another top-level site, but the key of that
 // derived artifact includes every page-chosen input, and the artifact depends
-// on its key alone. The graph structure and operator options are page-chosen.
+// on its key alone. The graph structure and operator options are page-chosen,
+// and the byte range a Blob-backed constant reads is part of its source.
 // Each test builds graphs from one stored set of weights under this document's
 // top-level site and under another one, with different graphs, and checks that
 // every site gets the output its own graph describes. Whether a user agent
@@ -62,5 +63,8 @@ promise_test(t => check(t, {op: 'add', maxValue: 4}, {op: 'add', maxValue: 5}),
 
 promise_test(t => check(t, {op: 'add', maxValue: 10}, {op: 'mul', maxValue: 10}),
   'the graph structure is part of the key of a graph built from Cross-Origin Storage');
+
+promise_test(t => check(t, {op: 'add', maxValue: 10}, {op: 'add', maxValue: 10, offset: 4}),
+  'the byte range of a constant is part of the key of a graph built from Cross-Origin Storage');
 </script>
 </body>

@@ -5,7 +5,7 @@ import traceback
 from http.client import HTTPConnection
 
 from abc import ABCMeta, abstractmethod
-from typing import Any, Awaitable, Callable, ClassVar, Dict, List, Mapping, Optional, \
+from typing import Any, Awaitable, Callable, ClassVar, Dict, List, Literal, Mapping, Optional, \
     Tuple, Type, TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
@@ -196,6 +196,11 @@ class BaseProtocolPart(ProtocolPart):
         """Load a url in the current browsing context
 
         :param url: The url to load"""
+        pass
+
+    @abstractmethod
+    def refresh(self):
+        """Reload the document of the current top-level browsing context"""
         pass
 
 
@@ -464,6 +469,19 @@ class BidiBluetoothProtocolPart(ProtocolPart):
         pass
 
     @abstractmethod
+    async def simulate_gatt_mtu_change(self,
+                               context: str,
+                               address: str,
+                               mtu: int) -> None:
+        """
+        Simulates an ATT MTU exchange with a simulated bluetooth peripheral.
+        :param context: Browsing context to set the simulated peripheral to.
+        :param address: The address of the simulated bluetooth peripheral.
+        :param mtu: The new ATT MTU in octets.
+        """
+        pass
+
+    @abstractmethod
     async def simulate_service(self,
                                context: str,
                                address: str,
@@ -578,6 +596,22 @@ class BidiBrowsingContextProtocolPart(ProtocolPart):
         """
         pass
 
+    @abstractmethod
+    async def set_viewport(self,
+                           context: Optional[str],
+                           viewport: Union[Optional[Mapping[str, Any]], "Undefined"],
+                           device_pixel_ratio: Union[Optional[float], "Undefined"],
+                           user_contexts: Optional[List[str]]) -> None:
+        """
+        Modifies specific viewport characteristics for a browsing context or
+        user contexts.
+
+        `viewport=None` or `device_pixel_ratio=None` clears the corresponding
+        override.
+        Passing `UNDEFINED` means the corresponding field is omitted from the
+        BiDi command.
+        """
+        pass
 
 class BidiEventsProtocolPart(ProtocolPart):
     """Protocol part for managing BiDi events"""
@@ -656,14 +690,38 @@ class BidiEmulationProtocolPart(ProtocolPart):
         pass
 
     @abstractmethod
+    async def set_media_features_override(self,
+            features: Optional[Mapping[str, Any]],
+            contexts: List[str]) -> None:
+        pass
+
+    @abstractmethod
     async def set_screen_orientation_override(self,
             screen_orientation: Optional[Mapping[str, Any]],
             contexts: List[str]) -> None:
         pass
 
     @abstractmethod
+    async def set_scrollbar_type_override(self,
+            scrollbar_type: Optional[Literal["classic", "overlay"]],
+            contexts: List[str]) -> None:
+        pass
+
+    @abstractmethod
+    async def set_text_layout_mode_override(self,
+            text_layout_mode: Optional[Literal["mobile"]],
+            contexts: List[str]) -> None:
+        pass
+
+    @abstractmethod
     async def set_touch_override(self,
             max_touch_points: Optional[int],
+            contexts: List[str]) -> None:
+        pass
+
+    @abstractmethod
+    async def set_viewport_meta_override(self,
+            viewport_meta: Optional[Literal[True]],
             contexts: List[str]) -> None:
         pass
 
@@ -875,9 +933,12 @@ class TestDriverProtocolPart(ProtocolPart):
         pass
 
     def switch_to_window(self, wptrunner_id, initial_window=None):
-        """Switch to a window given a wptrunner window id
+        """Switch to a window given a wptrunner window id or a WebDriver
+        window handle
 
-        :param str wptrunner_id: Testdriver-specific id for the target window
+        :param str wptrunner_id: Testdriver-specific id for the target window,
+                                 or the WebDriver window handle of a top-level
+                                 browsing context
         :param str initial_window: WebDriver window id for the test window"""
         if wptrunner_id is None:
             return
@@ -886,6 +947,14 @@ class TestDriverProtocolPart(ProtocolPart):
             initial_window = self.parent.base.current_window
 
         stack = [str(item) for item in self.parent.base.window_handles()]
+
+        if wptrunner_id in stack:
+            # A WebDriver window handle is a direct identification of
+            # a top-level browsing context, so search is not needed
+            if wptrunner_id != initial_window:
+                self.parent.base.set_window(wptrunner_id)
+            return
+
         first = True
         while stack:
             item = stack.pop()

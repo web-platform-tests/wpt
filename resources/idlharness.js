@@ -189,6 +189,7 @@ self.IdlArray = function()
      * dependency (to retroactively process them).
      */
     this.skipped = new Map();
+    this.test_filter = null;
 };
 
 IdlArray.prototype.add_idls = function(raw_idls, options)
@@ -504,6 +505,14 @@ IdlArray.prototype.prevent_multiple_testing = function(name)
     this.members[name].prevent_multiple_testing = true;
 };
 
+IdlArray.prototype.set_test_filter = function(filter)
+{
+    if (typeof filter !== "function") {
+        throw new TypeError("The test filter must be a function.");
+    }
+    this.test_filter = filter;
+};
+
 IdlArray.prototype.is_json_type = function(type)
 {
     /**
@@ -741,6 +750,17 @@ IdlArray.prototype.test = function()
         var globals = exposure_set(member);
         member.exposed = exposed_in(globals);
         member.exposureSet = globals;
+
+        if (this.test_filter && member instanceof IdlInterface) {
+            if (!this.test_filter(memberName)) {
+                member.filtered = true;
+            }
+            for (const idlMember of member.members) {
+                if (!this.test_filter(memberName, idlMember.name)) {
+                    idlMember.filtered = true;
+                }
+            }
+        }
     }.bind(this));
 
     // Now run test() on every member, and test_object() for every object.
@@ -1328,6 +1348,31 @@ IdlInterface.prototype.get_interface_object = function() {
     return this.get_interface_object_owner()[this.name];
 };
 
+/**
+ * With Source Phase Imports, the WebAssembly ESM Integration requires the
+ * WebAssembly.Module interface object and interface prototype object to
+ * inherit from %AbstractModuleSource% and %AbstractModuleSource.prototype%.
+ * This is specified in prose, as Web IDL cannot express inheritance from an
+ * ECMAScript intrinsic, so it is special-cased here like DOMException.
+ *
+ * %AbstractModuleSource% is not a global, so it is only reachable through
+ * WebAssembly.Module itself. Returns it if present, or undefined for
+ * implementations without Source Phase Imports.
+ *
+ * https://webassembly.github.io/esm-integration/js-api/#modules
+ * https://github.com/whatwg/webidl/issues/1322
+ */
+IdlInterface.prototype.get_abstract_module_source = function() {
+    if (this.get_qualified_name() !== "WebAssembly.Module") {
+        return undefined;
+    }
+    var parent = Object.getPrototypeOf(this.get_interface_object());
+    if (parent === Function.prototype || parent.name !== "AbstractModuleSource") {
+        return undefined;
+    }
+    return parent;
+};
+
 IdlInterface.prototype.get_qualified_name = function() {
     // https://webidl.spec.whatwg.org/#qualified-name
     var legacyNamespace = this.get_legacy_namespace();
@@ -1427,7 +1472,7 @@ IdlInterface.prototype.test = function()
     // tested either, but objects could still be tested in |test_object|.
     if (!this.exposed)
     {
-        if (!this.untested)
+        if (!this.untested && !this.filtered)
         {
             subsetTestByKey(this.name, test, function() {
                 assert_false(this.name in self, this.name + " interface should not exist");
@@ -1436,19 +1481,21 @@ IdlInterface.prototype.test = function()
         return;
     }
 
-    if (!this.untested)
+    if (!this.untested && !this.filtered)
     {
         // First test things to do with the exception/interface object and
         // exception/interface prototype object.
         this.test_self();
     }
     // Then test things to do with its members (constants, fields, attributes,
-    // operations, . . .).  These are run even if .untested is true, because
-    // members might themselves be marked as .untested.  This might happen to
-    // interfaces if the interface itself is untested but a partial interface
-    // that extends it is tested -- then the interface itself and its initial
-    // members will be marked as untested, but the members added by the partial
-    // interface are still tested.
+    // operations, . . .).  These are run even if .untested or .filtered is
+    // true, because members might themselves be marked as such.  This might
+    // happen to interfaces if the interface itself is untested but a partial
+    // interface that extends it is tested -- then the interface itself and its
+    // initial members will be marked as untested, but the members added by the
+    // partial interface are still tested.  (.untested marks dependencies from
+    // other specs; .filtered marks what set_test_filter() rejected, which, unlike
+    // .untested, does not change the expected default toJSON() keys.)
     this.test_members();
 };
 
@@ -1527,6 +1574,9 @@ IdlInterface.prototype.test_self = function()
                               'prototype of ' + this.name + ' is not ' +
                               this.base);
             }
+        } else if (this.get_abstract_module_source()) {
+            assert_equals(Object.getPrototypeOf(prototype), Function.prototype,
+                          "prototype of AbstractModuleSource is not Function.prototype");
         } else {
             // "If the interface doesn't inherit from any other interface, the
             // value of [[Prototype]] is %FunctionPrototype% ([ECMA-262],
@@ -1843,6 +1893,9 @@ IdlInterface.prototype.test_self = function()
             } else if (this.name === "DOMException") {
                 inherit_interface = 'Error';
                 inherit_interface_interface_object = self.Error;
+            } else if (this.get_abstract_module_source()) {
+                inherit_interface = 'AbstractModuleSource';
+                inherit_interface_interface_object = this.get_abstract_module_source();
             } else {
                 inherit_interface = 'Object';
                 inherit_interface_interface_object = self.Object;
@@ -2683,7 +2736,7 @@ IdlInterface.prototype.test_members = function()
     for (var i = 0; i < this.members.length; i++)
     {
         var member = this.members[i];
-        if (member.untested) {
+        if (member.untested || member.filtered) {
             continue;
         }
 
@@ -2805,7 +2858,7 @@ IdlInterface.prototype.test_primary_interface_of = function(desc, obj, exception
 {
     // Only the object itself, not its members, are tested here, so if the
     // interface is untested, there is nothing to do.
-    if (this.untested)
+    if (this.untested || this.filtered)
     {
         return;
     }
@@ -2874,7 +2927,7 @@ IdlInterface.prototype.test_interface_of = function(desc, obj, exception, expect
     for (var i = 0; i < this.members.length; i++)
     {
         var member = this.members[i];
-        if (member.untested) {
+        if (member.untested || member.filtered) {
             continue;
         }
         if (!exposed_in(exposure_set(member, this.exposureSet)))

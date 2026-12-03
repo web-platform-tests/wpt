@@ -32,7 +32,7 @@ interface HTMLOptionsCollection : HTMLCollection {
   [CEReactions] setter undefined (unsigned long index, HTMLOptionElement? option);
   [CEReactions] undefined add((HTMLOptionElement or HTMLOptGroupElement) element, optional (HTMLElement or long)? before = null);
   [CEReactions] undefined remove(long index);
-  attribute long selectedIndex;
+  [CEReactions] attribute long selectedIndex;
 };
 
 [Exposed=(Window,Worker)]
@@ -48,7 +48,7 @@ typedef (HTMLScriptElement or SVGScriptElement) HTMLOrSVGScriptElement;
 
 [LegacyOverrideBuiltIns]
 partial interface Document {
-  static Document parseHTMLUnsafe((TrustedHTML or DOMString) html, optional ParseHTMLUnsafeOptions options = {});
+  static Document parseHTMLUnsafe((TrustedHTML or DOMString) html, optional (ParseHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
   static Document parseHTML(DOMString html, optional SetHTMLOptions options = {});
 
   // resource metadata management
@@ -127,6 +127,9 @@ interface HTMLElement : Element {
   [CEReactions, ReflectSetter] attribute DOMString writingSuggestions;
   [CEReactions, ReflectSetter] attribute DOMString autocapitalize;
   [CEReactions] attribute boolean autocorrect;
+
+  // scoped custom element registries
+  [CEReactions, Reflect="customelementregistry"] attribute DOMString htmlCustomElementRegistry;
 
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString innerText;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString outerText;
@@ -932,6 +935,7 @@ interface HTMLInputElement : HTMLElement {
   [CEReactions, Reflect] attribute unsigned long size;
   [CEReactions, ReflectURL] attribute USVString src;
   [CEReactions, Reflect] attribute DOMString step;
+  [CEReactions, Reflect] attribute boolean switch;
   [CEReactions] attribute DOMString type;
   [CEReactions, Reflect="value"] attribute DOMString defaultValue;
   [CEReactions] attribute [LegacyNullToEmptyString] DOMString value;
@@ -1017,8 +1021,8 @@ interface HTMLSelectElement : HTMLElement {
   [CEReactions] setter undefined (unsigned long index, HTMLOptionElement? option);
 
   [SameObject] readonly attribute HTMLCollection selectedOptions;
-  attribute long selectedIndex;
-  attribute DOMString value;
+  [CEReactions] attribute long selectedIndex;
+  [CEReactions] attribute DOMString value;
 
   readonly attribute boolean willValidate;
   readonly attribute ValidityState validity;
@@ -1056,7 +1060,7 @@ interface HTMLOptionElement : HTMLElement {
   readonly attribute HTMLFormElement? form;
   [CEReactions, ReflectSetter] attribute DOMString label;
   [CEReactions, Reflect="selected"] attribute boolean defaultSelected;
-  attribute boolean selected;
+  [CEReactions] attribute boolean selected;
   [CEReactions, ReflectSetter] attribute DOMString value;
 
   [CEReactions] attribute DOMString text;
@@ -1253,7 +1257,7 @@ interface HTMLScriptElement : HTMLElement {
   [HTMLConstructor] constructor();
 
   [CEReactions, Reflect] attribute DOMString type;
-  [CEReactions, ReflectURL] attribute USVString src;
+  [CEReactions] attribute (TrustedScriptURL or USVString) src;
   [CEReactions, Reflect] attribute boolean noModule;
   [CEReactions] attribute boolean async;
   [CEReactions, Reflect] attribute boolean defer;
@@ -1263,7 +1267,10 @@ interface HTMLScriptElement : HTMLElement {
   [CEReactions, Reflect] attribute DOMString integrity;
   [CEReactions] attribute DOMString fetchPriority;
 
-  [CEReactions] attribute DOMString text;
+  // innerText and textContent shadow HTMLElement's and Node's, to add Trusted Types checks
+  [CEReactions] attribute (TrustedScript or [LegacyNullToEmptyString] DOMString) innerText;
+  [CEReactions] attribute (TrustedScript or DOMString)? textContent;
+  [CEReactions] attribute (TrustedScript or DOMString) text;
 
   static boolean supports(DOMString type);
 
@@ -1334,6 +1341,7 @@ dictionary CanvasRenderingContext2DSettings {
   boolean alpha = true;
   boolean desynchronized = false;
   PredefinedColorSpace colorSpace = "srgb";
+  CanvasToneMapping toneMapping = {};
   CanvasColorType colorType = "unorm8";
   boolean willReadFrequently = false;
 };
@@ -1625,6 +1633,12 @@ OffscreenCanvasRenderingContext2D includes CanvasTextDrawingStyles;
 OffscreenCanvasRenderingContext2D includes CanvasPath;
 
 enum PredefinedColorSpace { "srgb", "srgb-linear", "display-p3", "display-p3-linear" };
+
+enum CanvasToneMappingMode { "standard", "extended" };
+
+dictionary CanvasToneMapping {
+  CanvasToneMappingMode mode = "standard";
+};
 
 [Exposed=Window]
 interface CustomElementRegistry {
@@ -2364,7 +2378,17 @@ WorkerGlobalScope includes WindowOrWorkerGlobalScope;
 
 partial interface Element {
   [CEReactions] undefined setHTML(DOMString html, optional SetHTMLOptions options = {});
-  [CEReactions] undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined appendHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined prependHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions, NewObject] WritableStream streamHTML(optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+  [CEReactions] undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions, NewObject] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
   DOMString getHTML(optional GetHTMLOptions options = {});
 
   [CEReactions] attribute (TrustedHTML or [LegacyNullToEmptyString] DOMString) innerHTML;
@@ -2374,10 +2398,35 @@ partial interface Element {
 
 partial interface ShadowRoot {
   [CEReactions] undefined setHTML(DOMString html, optional SetHTMLOptions options = {});
-  [CEReactions] undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional SetHTMLUnsafeOptions options = {});
+  [CEReactions] undefined appendHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined prependHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions, NewObject] WritableStream streamHTML(optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamAppendHTML(optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamPrependHTML(optional SetHTMLOptions options = {});
+  [CEReactions] undefined setHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined appendHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined prependHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions, NewObject] WritableStream streamHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamAppendHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamPrependHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
   DOMString getHTML(optional GetHTMLOptions options = {});
 
   [CEReactions] attribute (TrustedHTML or [LegacyNullToEmptyString] DOMString) innerHTML;
+};
+
+partial interface mixin NonDocumentTypeChildNode {
+  [CEReactions] undefined beforeHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined afterHTML(DOMString html, optional SetHTMLOptions options = {});
+  [CEReactions] undefined replaceWithHTML(DOMString html, optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamBeforeHTML(optional SetHTMLOptions options = {});
+  [NewObject] WritableStream streamAfterHTML(optional SetHTMLOptions options = {});
+  [CEReactions, NewObject] WritableStream streamReplaceWithHTML(optional SetHTMLOptions options = {});
+  [CEReactions] undefined beforeHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined afterHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions] undefined replaceWithHTMLUnsafe((TrustedHTML or DOMString) html, optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamBeforeHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [NewObject] WritableStream streamAfterHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
+  [CEReactions, NewObject] WritableStream streamReplaceWithHTMLUnsafe(optional (SetHTMLUnsafeOptions or TrustedHTMLParserOptions) options = {});
 };
 
 enum SanitizerPresets { "default" };
@@ -2385,11 +2434,11 @@ dictionary SetHTMLOptions {
   (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = "default";
 };
 dictionary SetHTMLUnsafeOptions {
-  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = {};
+  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer;
   boolean runScripts = false;
 };
 dictionary ParseHTMLUnsafeOptions {
-  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer = {};
+  (Sanitizer or SanitizerConfig or SanitizerPresets) sanitizer;
 };
 
 dictionary GetHTMLOptions {
@@ -2699,9 +2748,6 @@ interface MessagePort : EventTarget {
   undefined postMessage(any message, optional StructuredSerializeOptions options = {});
   undefined start();
   undefined close();
-
-  // event handlers
-  attribute EventHandler onclose;
 };
 
 MessagePort includes MessageEventTarget;
@@ -2972,6 +3018,8 @@ partial interface HTMLDListElement {
 partial interface HTMLEmbedElement {
   [CEReactions, Reflect] attribute DOMString align;
   [CEReactions, Reflect] attribute DOMString name;
+  [CEReactions, Reflect] attribute unsigned long hspace;
+  [CEReactions, Reflect] attribute unsigned long vspace;
 };
 
 [Exposed=Window]
@@ -3023,6 +3071,8 @@ partial interface HTMLImageElement {
 partial interface HTMLInputElement {
   [CEReactions, Reflect] attribute DOMString align;
   [CEReactions, Reflect] attribute DOMString useMap;
+  [CEReactions, Reflect] attribute unsigned long hspace;
+  [CEReactions, Reflect] attribute unsigned long vspace;
 };
 
 partial interface HTMLLegendElement {

@@ -1,7 +1,3 @@
-# META: timeout=long
-
-# Longer timeout required due to a large number of input action and event dispatch subtests.
-
 import pytest
 
 from webdriver.bidi.error import MoveTargetOutOfBoundsException, NoSuchFrameException
@@ -21,6 +17,7 @@ from . import (
 
 pytestmark = pytest.mark.asyncio
 
+CONTEXT_DESTROYED_EVENT = "browsingContext.contextDestroyed"
 CONTEXT_LOAD_EVENT = "browsingContext.load"
 
 
@@ -33,13 +30,14 @@ async def test_down_closes_browsing_context(
     inline,
     subscribe_events,
     wait_for_event,
+    wait_for_future_safe,
     mouse_up
 ):
-    url = inline("""<input onmousedown="window.close()">close</input>""")
+    url = inline("""<input onmousedown="window.close()">close""")
 
     # Opening a new context via `window.open` is required
     # for the script to be able to close it.
-    await subscribe_events(events=[CONTEXT_LOAD_EVENT])
+    await subscribe_events(events=[CONTEXT_LOAD_EVENT, CONTEXT_DESTROYED_EVENT])
     on_load = wait_for_event(CONTEXT_LOAD_EVENT)
 
     await bidi_session.script.evaluate(
@@ -52,6 +50,10 @@ async def test_down_closes_browsing_context(
 
     element = await get_element("input", context=new_context)
     origin = get_element_origin(element)
+
+    # Listen for contextDestroyed before performing actions, as the context may
+    # be destroyed before perform_actions returns.
+    on_destroyed = wait_for_event(CONTEXT_DESTROYED_EVENT)
 
     if mouse_up:
         actions = Actions()
@@ -78,6 +80,11 @@ async def test_down_closes_browsing_context(
         await bidi_session.input.perform_actions(
             actions=actions, context=new_context["context"]
         )
+
+    # Wait for the context to be destroyed, as window.close() queues a task to
+    # close and destroy the traversable:
+    # https://html.spec.whatwg.org/#dom-window-close
+    await wait_for_future_safe(on_destroyed)
 
     with pytest.raises(NoSuchFrameException):
         await bidi_session.browsing_context.get_tree(root=new_context["context"], max_depth=0)
@@ -387,13 +394,13 @@ async def test_click_navigation(
         assert event["url"] == destination
 
 
-@pytest.mark.parametrize("x, y", [
-    (0, 0),
-    (1, 0),
-    (0, 1),
+@pytest.mark.parametrize("x, y, event_count", [
+    (0, 0, 0),
+    (1, 0, 1),
+    (0, 1, 1),
 ], ids=["default value", "x", "y"])
 async def test_move_to_position_in_viewport(
-    bidi_session, load_static_test_page, top_context, x, y
+    bidi_session, load_static_test_page, top_context, x, y, event_count
 ):
     await load_static_test_page(page="test_actions.html")
 
@@ -405,7 +412,7 @@ async def test_move_to_position_in_viewport(
     )
 
     events = await get_events(bidi_session, top_context["context"])
-    assert len(events) == 1
+    assert len(events) == event_count
 
     # Move again to check that no further mouse move event is emitted.
     actions = Actions()
@@ -416,7 +423,7 @@ async def test_move_to_position_in_viewport(
     )
 
     events = await get_events(bidi_session, top_context["context"])
-    assert len(events) == 1
+    assert len(events) == event_count
 
 
 @pytest.mark.parametrize("origin", ["viewport", "pointer", "element"])

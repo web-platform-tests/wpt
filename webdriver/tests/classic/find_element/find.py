@@ -1,7 +1,3 @@
-# META: timeout=long
-
-# Longer timeout required due to a large number of element lookup and DOM inspection subtests.
-
 import pytest
 
 from webdriver.transport import Response
@@ -145,6 +141,16 @@ def test_implicit_wait(session, inline, value):
 
 def test_implicit_wait_timeout(session, inline):
     session.url = inline("")
+    session.timeouts.implicit = 0.5
+
+    # Element never created
+    response = find_element(session, "css selector", "#nonexistent")
+    assert_error(response, "no such element")
+
+
+def test_implicit_wait_timeout_after_null(session, inline):
+    session.url = inline("")
+    session.timeouts.implicit = None
     session.timeouts.implicit = 0.5
 
     # Element never created

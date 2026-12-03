@@ -206,8 +206,8 @@
      * resolves when the action is complete. This is required for WebDriver
      * Classic actions, as they require a specific context.
      * @param name: The name of the action to create.
-     * @param context: The context in which to run the action. `null` for the
-     * current window.
+     * @param context: The context in which to run the action: a `WindowProxy`,
+     * a WebDriver window handle, or `null` for the current window.
      * @param params: The properties to pass to the action.
      * @return {Promise<any>}: A promise that resolves with the action result
      * when the action is complete.
@@ -215,7 +215,10 @@
     const create_context_action = function (name, context, params) {
         const context_params = {...params};
         if (context) {
-            context_params.context = get_window_id(context);
+            // A string context is already a WebDriver window handle,
+            // only WindowProxy needs converting to an id.
+            context_params.context = typeof context === "string" ?
+                context : get_window_id(context);
         }
         if (context === null && !is_test_context()) {
             context_params.context = get_window_id(window);
@@ -292,6 +295,15 @@
     window.test_driver_internal.bidi.bluetooth.simulate_gatt_disconnection =
         function(params) {
         return create_action('bidi.bluetooth.simulate_gatt_disconnection', {
+            // Default to the current window.
+            context: window,
+            ...params
+        });
+    }
+
+    window.test_driver_internal.bidi.bluetooth.simulate_gatt_mtu_change =
+        function(params) {
+        return create_action('bidi.bluetooth.simulate_gatt_mtu_change', {
             // Default to the current window.
             context: window,
             ...params
@@ -411,6 +423,27 @@
                     'bluetooth.descriptorEventGenerated', on_event);
     };
 
+    window.test_driver_internal.bidi.browsing_context = {
+        set_viewport: function(params) {
+            const actionParams = {...(params ?? {})};
+            const hasContext = "context" in actionParams &&
+                actionParams.context !== undefined;
+            const hasUserContexts = "userContexts" in actionParams &&
+                actionParams.userContexts !== undefined;
+
+            if (hasContext && hasUserContexts) {
+                throw new Error(
+                    "`context` and `userContexts` are mutually exclusive in set_viewport");
+            }
+            if (!hasContext && !hasUserContexts) {
+                // browsingContext.setViewport requires exactly one of `context`
+                // or `userContexts`. Default to the current window if neither was provided.
+                actionParams.context = window;
+            }
+            return create_action("bidi.browsing_context.set_viewport", actionParams);
+        }
+    };
+
     window.test_driver_internal.bidi.emulation.set_geolocation_override =
         function (params) {
             if ('coordinates' in params && 'error' in params) {
@@ -442,6 +475,16 @@
         });
     };
 
+    window.test_driver_internal.bidi.emulation.set_media_features_override =
+        function (params) {
+            return create_action(
+                "bidi.emulation.set_media_features_override", {
+                    // Default to the current window.
+                    contexts: [window],
+                    ...(params ?? {})
+                });
+        }
+
     window.test_driver_internal.bidi.emulation.set_screen_orientation_override =
         function (params) {
             return create_action(
@@ -452,10 +495,40 @@
                 });
         }
 
+    window.test_driver_internal.bidi.emulation.set_scrollbar_type_override =
+        function (params) {
+            return create_action(
+                "bidi.emulation.set_scrollbar_type_override", {
+                    // Default to the current window.
+                    contexts: [window],
+                    ...(params ?? {})
+                });
+        }
+
+    window.test_driver_internal.bidi.emulation.set_text_layout_mode_override =
+        function (params) {
+            return create_action(
+                "bidi.emulation.set_text_layout_mode_override", {
+                    // Default to the current window.
+                    contexts: [window],
+                    ...(params ?? {})
+                });
+        }
+
     window.test_driver_internal.bidi.emulation.set_touch_override =
         function (params) {
             return create_action(
                 "bidi.emulation.set_touch_override", {
+                    // Default to the current window.
+                    contexts: [window],
+                    ...(params ?? {})
+                });
+        }
+
+    window.test_driver_internal.bidi.emulation.set_viewport_meta_override =
+        function (params) {
+            return create_action(
+                "bidi.emulation.set_viewport_meta_override", {
                     // Default to the current window.
                     contexts: [window],
                     ...(params ?? {})
@@ -544,6 +617,14 @@
 
     window.test_driver_internal.create_window = function(type=null, context=null) {
         return create_context_action("create_window", context, {type});
+    };
+
+    window.test_driver_internal.navigate = function(url, context=null) {
+        return create_context_action("navigate", context, {url});
+    };
+
+    window.test_driver_internal.refresh = function(context=null) {
+        return create_context_action("refresh", context, {});
     };
 
     window.test_driver_internal.minimize_window = function(context=null) {

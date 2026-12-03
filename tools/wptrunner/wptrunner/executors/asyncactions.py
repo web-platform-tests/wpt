@@ -102,6 +102,15 @@ class BidiBluetoothSimulateGattDisconnectionAction(BidiBluetoothAction):
         return await self.protocol.bidi_bluetooth.simulate_gatt_disconnection(
             context, address)
 
+class BidiBluetoothSimulateGattMtuChangeAction(BidiBluetoothAction):
+    name = "bidi.bluetooth.simulate_gatt_mtu_change"
+
+    async def execute(self, context: str, payload: Mapping[str, Any]) -> Any:
+        address = payload["address"]
+        mtu = payload["mtu"]
+        return await self.protocol.bidi_bluetooth.simulate_gatt_mtu_change(
+            context, address, mtu)
+
 class BidiBluetoothSimulateServiceAction(BidiBluetoothAction):
     name = "bidi.bluetooth.simulate_service"
 
@@ -163,6 +172,54 @@ class BidiBluetoothSimulateDescriptorResponseAction(BidiBluetoothAction):
         return await self.protocol.bidi_bluetooth.simulate_descriptor_response(
             context, address, service_uuid, characteristic_uuid, descriptor_uuid, type, code, data)
 
+class BidiBrowsingContextSetViewportAction:
+    name = "bidi.browsing_context.set_viewport"
+
+    def __init__(self, logger, protocol):
+        do_delayed_imports()
+        self.logger = logger
+        self.protocol = protocol
+
+    async def __call__(self, payload):
+        if "context" in payload and "userContexts" in payload:
+            raise ValueError("`context` and `userContexts` are mutually exclusive")
+
+        if "context" in payload:
+            if payload["context"] is None:
+                raise ValueError("`context` must not be null")
+            context = get_browsing_context_id(payload["context"])
+        else:
+            context = None
+
+        viewport = (
+            payload["viewport"]
+            if "viewport" in payload
+            else webdriver.bidi.undefined.UNDEFINED
+        )
+        device_pixel_ratio = (
+            payload["devicePixelRatio"]
+            if "devicePixelRatio" in payload
+            else webdriver.bidi.undefined.UNDEFINED
+        )
+
+        if "userContexts" in payload:
+            user_contexts = payload["userContexts"]
+            if user_contexts is None:
+                raise ValueError("`userContexts` must not be null")
+            if len(user_contexts) == 0:
+                raise ValueError("At least one user context must be provided")
+        else:
+            user_contexts = None
+
+        if context is None and user_contexts is None:
+            raise ValueError("Either `context` or `userContexts` must be provided")
+
+        return await self.protocol.bidi_browsing_context.set_viewport(
+            context=context,
+            viewport=viewport,
+            device_pixel_ratio=device_pixel_ratio,
+            user_contexts=user_contexts)
+
 class BidiEmulationSetGeolocationOverrideAction:
     name = "bidi.emulation.set_geolocation_override"
 
@@ -220,6 +277,31 @@ class BidiEmulationSetLocaleOverrideAction:
                                                                       contexts)
 
 
+class BidiEmulationSetMediaFeaturesOverrideAction:
+    name = "bidi.emulation.set_media_features_override"
+
+    def __init__(self, logger, protocol):
+        do_delayed_imports()
+        self.logger = logger
+        self.protocol = protocol
+
+    async def __call__(self, payload):
+        features = payload['features'] \
+            if 'features' in payload \
+            else None
+
+        if "contexts" not in payload:
+            raise ValueError("Missing required parameter: contexts")
+        contexts = []
+        for context in payload["contexts"]:
+            contexts.append(get_browsing_context_id(context))
+        if len(contexts) == 0:
+            raise ValueError("At least one context must be provided")
+
+        return await self.protocol.bidi_emulation.set_media_features_override(
+            features, contexts)
+
+
 class BidiEmulationSetScreenOrientationOverrideAction:
     name = "bidi.emulation.set_screen_orientation_override"
 
@@ -245,6 +327,56 @@ class BidiEmulationSetScreenOrientationOverrideAction:
             screen_orientation, contexts)
 
 
+class BidiEmulationSetScrollbarTypeOverrideAction:
+    name = "bidi.emulation.set_scrollbar_type_override"
+
+    def __init__(self, logger, protocol):
+        do_delayed_imports()
+        self.logger = logger
+        self.protocol = protocol
+
+    async def __call__(self, payload):
+        scrollbar_type = payload['scrollbarType'] \
+            if 'scrollbarType' in payload \
+            else None
+
+        if "contexts" not in payload:
+            raise ValueError("Missing required parameter: contexts")
+        contexts = []
+        for context in payload["contexts"]:
+            contexts.append(get_browsing_context_id(context))
+        if len(contexts) == 0:
+            raise ValueError("At least one context must be provided")
+
+        return await self.protocol.bidi_emulation.set_scrollbar_type_override(
+            scrollbar_type, contexts)
+
+
+class BidiEmulationSetTextLayoutModeOverrideAction:
+    name = "bidi.emulation.set_text_layout_mode_override"
+
+    def __init__(self, logger, protocol):
+        do_delayed_imports()
+        self.logger = logger
+        self.protocol = protocol
+
+    async def __call__(self, payload):
+        text_layout_mode = payload['textLayoutMode'] \
+            if 'textLayoutMode' in payload \
+            else None
+
+        if "contexts" not in payload:
+            raise ValueError("Missing required parameter: contexts")
+        contexts = []
+        for context in payload["contexts"]:
+            contexts.append(get_browsing_context_id(context))
+        if len(contexts) == 0:
+            raise ValueError("At least one context must be provided")
+
+        return await self.protocol.bidi_emulation.set_text_layout_mode_override(
+            text_layout_mode, contexts)
+
+
 class BidiEmulationSetTouchOverrideAction:
     name = "bidi.emulation.set_touch_override"
 
@@ -268,6 +400,31 @@ class BidiEmulationSetTouchOverrideAction:
 
         return await self.protocol.bidi_emulation.set_touch_override(
             max_touch_points, contexts)
+
+
+class BidiEmulationSetViewportMetaOverrideAction:
+    name = "bidi.emulation.set_viewport_meta_override"
+
+    def __init__(self, logger, protocol):
+        do_delayed_imports()
+        self.logger = logger
+        self.protocol = protocol
+
+    async def __call__(self, payload):
+        viewport_meta = payload['viewportMeta'] \
+            if 'viewportMeta' in payload \
+            else None
+
+        if "contexts" not in payload:
+            raise ValueError("Missing required parameter: contexts")
+        contexts = []
+        for context in payload["contexts"]:
+            contexts.append(get_browsing_context_id(context))
+        if len(contexts) == 0:
+            raise ValueError("At least one context must be provided")
+
+        return await self.protocol.bidi_emulation.set_viewport_meta_override(
+            viewport_meta, contexts)
 
 
 class BidiSessionSubscribeAction:
@@ -369,15 +526,21 @@ async_actions = [
     BidiBluetoothSimulatePreconnectedPeripheralAction,
     BidiBluetoothSimulateGattConnectionResponseAction,
     BidiBluetoothSimulateGattDisconnectionAction,
+    BidiBluetoothSimulateGattMtuChangeAction,
     BidiBluetoothSimulateServiceAction,
     BidiBluetoothSimulateCharacteristicAction,
     BidiBluetoothSimulateCharacteristicResponseAction,
     BidiBluetoothSimulateDescriptorAction,
     BidiBluetoothSimulateDescriptorResponseAction,
+    BidiBrowsingContextSetViewportAction,
     BidiEmulationSetGeolocationOverrideAction,
     BidiEmulationSetLocaleOverrideAction,
+    BidiEmulationSetMediaFeaturesOverrideAction,
     BidiEmulationSetScreenOrientationOverrideAction,
+    BidiEmulationSetScrollbarTypeOverrideAction,
+    BidiEmulationSetTextLayoutModeOverrideAction,
     BidiEmulationSetTouchOverrideAction,
+    BidiEmulationSetViewportMetaOverrideAction,
     BidiUserAgentClientHintsSetClientHintsOverrideAction,
     BidiPermissionsSetPermissionAction,
     BidiSessionSubscribeAction,

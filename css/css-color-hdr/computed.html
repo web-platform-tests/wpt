@@ -19,6 +19,8 @@ test_computed_value("dynamic-range-limit", "dynamic-range-limit-mix(no-limit 100
                                            "no-limit");
 test_computed_value("dynamic-range-limit", "dynamic-range-limit-mix(no-limit 100%, no-limit 0%)",
                                            "no-limit");
+test_computed_value("dynamic-range-limit", "dynamic-range-limit-mix(no-limit 1%)",
+                                           "no-limit");
 test_computed_value("dynamic-range-limit", "dynamic-range-limit-mix(no-limit 25%, standard 25%, standard 25%, standard 25%)",
                                            "dynamic-range-limit-mix(standard 75%, no-limit 25%)");
 test_computed_value("dynamic-range-limit", "dynamic-range-limit-mix(no-limit 25%, standard 75%)",

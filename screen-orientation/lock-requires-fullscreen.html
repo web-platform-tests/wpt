@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script type="module">
+import { makeCleanup, getOppositeOrientation } from "./resources/orientation-utils.js";
+
+const orientation = getOppositeOrientation();
+
+function lockOutcome() {
+  return screen.orientation.lock(orientation).then(() => null, error => error);
+}
+
+promise_test(async t => {
+  t.add_cleanup(makeCleanup());
+  assert_equals(document.fullscreenElement, null, "The document must not be fullscreen.");
+  assert_equals(document.visibilityState, "visible", "The document must be visible.");
+
+  const error = await lockOutcome();
+  assert_not_equals(error, null, "lock() must reject when the document is not fullscreen.");
+  if (error.name === "NotSupportedError") {
+    assert_implements_optional(false, "Screen orientation locking is not supported on this platform");
+  }
+  assert_throws_dom("SecurityError", () => { throw error; });
+}, "lock() rejects with SecurityError when the document has not entered fullscreen");
+
+promise_test(async t => {
+  t.add_cleanup(makeCleanup());
+  assert_implements_optional(document.fullscreenEnabled, "Element fullscreen is not supported on this platform");
+  await test_driver.bless("request full screen");
+  await document.documentElement.requestFullscreen();
+
+  const error = await lockOutcome();
+  if (error?.name === "NotSupportedError") {
+    assert_implements_optional(false, "Screen orientation locking is not supported on this platform");
+  }
+  assert_equals(error, null, "lock() must resolve when the document is fullscreen.");
+}, "lock() with the same orientation resolves when the document is fullscreen");
+</script>

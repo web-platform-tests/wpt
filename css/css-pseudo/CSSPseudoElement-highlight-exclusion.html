@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>CSS Pseudo Test: pseudo() excludes highlight pseudo-elements</title>
+<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#CSSPseudoElement-interface">
+<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#dom-element-pseudo">
+<link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#highlight-pseudos">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  #target::before { content: "Generated text"; }
+</style>
+<div id="target">Sample text</div>
+<script>
+  const target = document.getElementById("target");
+  const highlightSelectors = [
+    "::selection",
+    "::search-text",
+    "::target-text",
+    "::spelling-error",
+    "::grammar-error",
+    "::highlight(example)",
+  ];
+
+  test(() => {
+    const before = target.pseudo("::before");
+    assert_true(before instanceof CSSPseudoElement);
+    assert_equals(before.type, "::before");
+  }, "An eligible tree-abiding pseudo-element is exposed as a CSSPseudoElement");
+
+  for (const selector of highlightSelectors) {
+    test(() => {
+      assert_equals(target.pseudo(selector), null);
+    }, `Element.pseudo(${selector}) returns null for a highlight pseudo-element`);
+
+    test(() => {
+      const before = target.pseudo("::before");
+      assert_not_equals(before, null);
+      assert_equals(before.pseudo(selector), null);
+    }, `CSSPseudoElement.pseudo(${selector}) returns null for a highlight pseudo-element`);
+  }
+</script>

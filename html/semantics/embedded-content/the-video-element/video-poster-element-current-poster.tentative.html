@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<link rel="author" title="Squarespace" href="https://www.squarespace.com/">
+<link rel="help" href="https://github.com/whatwg/html/pull/12585">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+
+<body>
+  <script>
+    test(function () {
+      assert_own_property(HTMLVideoElement.prototype, 'currentPoster');
+    }, 'HTMLVideoElement interface should have a currentPoster property');
+    test(function () {
+      assert_implements(
+        'currentPoster' in HTMLVideoElement.prototype,
+        'HTMLVideoElement.currentPoster is not supported'
+      );
+      assert_readonly(HTMLVideoElement.prototype, 'currentPoster');
+    }, 'HTMLVideoElement.currentPoster is readonly');
+    test(function () {
+      assert_implements(
+        'currentPoster' in HTMLVideoElement.prototype,
+        'HTMLVideoElement.currentPoster is not supported'
+      );
+      const video = document.createElement('video');
+      assert_equals(typeof video.currentPoster, 'string');
+      assert_equals(video.currentPoster, '');
+    }, 'HTMLVideoElement.currentPoster is a string and defaults to the empty string');
+    test(function () {
+      assert_implements(
+        'currentPoster' in HTMLVideoElement.prototype,
+        'HTMLVideoElement.currentPoster is not supported'
+      );
+      const poster = document.createElement('poster');
+      assert_equals(Object.getPrototypeOf(poster), HTMLElement.prototype);
+      assert_false(poster instanceof HTMLUnknownElement);
+      assert_equals(poster.localName, 'poster');
+      assert_equals(poster.namespaceURI, 'http://www.w3.org/1999/xhtml');
+    }, 'The poster element uses the HTMLElement interface');
+
+    promise_test(async function (t) {
+      assert_implements(
+        'currentPoster' in HTMLVideoElement.prototype,
+        'HTMLVideoElement.currentPoster is not supported'
+      );
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = '/media/A4.webm';
+      const img = document.createElement('img');
+      img.src = '/media/poster.png?play=1';
+      const poster = document.createElement('poster');
+      poster.appendChild(img);
+      video.appendChild(poster);
+      t.add_cleanup(() => video.remove());
+      document.body.appendChild(video);
+
+      await new Promise((resolve) => {
+        if (img.complete && img.currentSrc !== '') {
+          resolve();
+          return;
+        }
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+
+      const expected = img.currentSrc;
+      assert_equals(video.currentPoster, expected);
+
+      await video.play();
+      assert_equals(
+        video.currentPoster,
+        expected,
+        'currentPoster stays non-empty even after playback hides the poster frame'
+      );
+
+      poster.remove();
+      assert_equals(
+        video.currentPoster,
+        '',
+        'Removing the poster element clears currentPoster'
+      );
+    }, 'currentPoster stays set on play() and clears when the poster element is removed');
+  </script>
+</body>

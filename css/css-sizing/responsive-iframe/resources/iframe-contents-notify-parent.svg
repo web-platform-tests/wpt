@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="400">
+<script>
+// Notify the parent after the first rendering update after load.
+window.addEventListener('load', () => {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.parent.postMessage(location.search.substring(1), '*');
+  }));
+});
+</script>
+</svg>

@@ -60,21 +60,21 @@ navigateTest({
 });
 
 navigateTest({
-  description: 'invalid url (view-source://example.com)',
+  description: 'view-source url (view-source://example.com)',
   destUrl: 'view-source://example.com',
-  expected: 'TypeError'
+  expected: null
 });
 
 navigateTest({
-  description: 'invalid url (file:///)',
+  description: 'file url (file:///)',
   destUrl: 'file:///',
-  expected: 'TypeError'
+  expected: null
 });
 
 navigateTest({
-  description: 'invalid url (about:blank)',
+  description: 'about:blank url',
   destUrl: 'about:blank',
-  expected: 'TypeError'
+  expected: null
 });
 
 navigateTest({

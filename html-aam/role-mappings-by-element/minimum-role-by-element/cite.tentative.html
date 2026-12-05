@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang=en>
+<head>
+  <title>Tentative: HTML-AAM Minimum Role Verification Tests: cite</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#minimum-role">
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-cite">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests minimum computedrole mappings defined in <a href="https://w3c.github.io/html-aam/#minimum-role">HTML-AAM</a> (<a href="https://github.com/w3c/html-aam/pull/454">HTML-AAM PR #454</a>), where the returned computed role for generic elements is expected to change based on the generic elements having attributes that would require the element no longer be generic, and potentially ignored by browsers.</p>
+
+<!--
+  The following tests do not meet the conditions for a minimum role change
+-->
+<!-- element has implicit platform computedrole, so minimum role does not apply -->
+<cite data-testname="el-cite-draggable-attr" data-expectedrole="html-cite" draggable class="ex">cite element with draggable attribute.</cite>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

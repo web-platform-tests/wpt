@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>Accname computation tests for &lt;u&gt;</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#text-level-element-accessible-name-computation">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+  <script src="/html-aam/scripts/html-aam-accname-utils.js"></script>
+</head>
+
+<body>
+  <script>
+    const testConfig = {
+      urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#text-level-element-accessible-name-computation',
+      elements: {
+        /*
+          PR #44965 TODO: Naming is prohibited for the following elements, but
+          the HTML-AAM spec identifies them explicitly for name computation.
+
+          Applies to: abbr, b, bdi, bdo, br, cite, code, em, i, kbd, mark, q, rp, rt,
+          s, samp, small, strong, sub, sup, time, u, var, wbr. These were tested in
+          phrasing-elements.html alongside dfn, ruby and hr.
+        */
+        'u': { descendants: ['textNode']}
+      },
+      nameSources: [
+        'from 2 aria-labelledby refs',
+        'from 1 aria-labelledby ref',
+        'from aria-label',
+        'from title',
+        'to be empty'
+      ]
+    }
+    HtmlAamAccnameUtils.buildNameComputationTests(testConfig);
+    AriaUtils.verifyLabelsBySelector(".ex-label");
+  </script>
+</body>
+
+</html>

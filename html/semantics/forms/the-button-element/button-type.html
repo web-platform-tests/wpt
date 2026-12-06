@@ -48,8 +48,6 @@ test(() => {
 }, "removing a button's type should make it return to auto state");
 
 test(() => {
-  const div = document.createElement("div");
-  div.id = "test"
 
   const button1 = document.createElement("button");
   button1.command = "--test";
@@ -65,6 +63,28 @@ test(() => {
   assert_equals(button3.type, "button");
 
 }, "a button in auto state with a command or commandfor attribute should return button type");
+
+test(() => {
+
+  const button = document.createElement("button");
+  button.command = "";
+  assert_equals(button.type, "button");
+  button.removeAttribute("command");
+  assert_equals(button.type, "submit");
+
+  button.setAttribute("commandfor", "");
+  assert_equals(button.type, "button");
+  button.removeAttribute("commandfor");
+  assert_equals(button.type, "submit");
+
+  button.setAttribute("command", "");
+  button.setAttribute("commandfor", "");
+  assert_equals(button.type, "button");
+  button.removeAttribute("command");
+  button.removeAttribute("commandfor");
+  assert_equals(button.type, "submit");
+
+}, "removing command and commandfor attributes from a button in auto state updates its type from button to submit");
 
 test(() => {
 

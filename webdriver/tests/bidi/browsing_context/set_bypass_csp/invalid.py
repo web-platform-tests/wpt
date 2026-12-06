@@ -1,43 +1,64 @@
 import pytest
 
 import webdriver.bidi.error as error
-
-from . import send_bypass_csp, set_bypass_csp
+from tests.bidi import get_invalid_cases
+from webdriver.bidi.undefined import UNDEFINED
 
 pytestmark = pytest.mark.asyncio
 
 
-async def test_params_bypass_missing(bidi_session):
+# The bypass tests target a context so that a browser which wrongly accepts
+# the value does not set a global bypass that leaks into later tests.
+
+
+async def test_params_bypass_missing(bidi_session, top_context):
     with pytest.raises(error.InvalidArgumentException):
-        await send_bypass_csp(bidi_session, {})
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=UNDEFINED, contexts=[top_context["context"]]
+        )
 
 
-@pytest.mark.parametrize("value", [False, 42, "true", {}, []])
-async def test_params_bypass_invalid_type(bidi_session, value):
+@pytest.mark.parametrize("value", get_invalid_cases("boolean", nullable=True))
+async def test_params_bypass_invalid_type(bidi_session, top_context, value):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, value)
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=value, contexts=[top_context["context"]]
+        )
 
 
-@pytest.mark.parametrize("value", [False, 42, "foo", {}])
+async def test_params_bypass_invalid_value(bidi_session, top_context):
+    with pytest.raises(error.InvalidArgumentException):
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=False, contexts=[top_context["context"]]
+        )
+
+
+@pytest.mark.parametrize("value", get_invalid_cases("list"))
 async def test_params_contexts_invalid_type(bidi_session, value):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, contexts=value)
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, contexts=value
+        )
 
 
 async def test_params_contexts_empty_list(bidi_session):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, contexts=[])
+        await bidi_session.browsing_context.set_bypass_csp(bypass=True, contexts=[])
 
 
-@pytest.mark.parametrize("value", [None, False, 42, {}, []])
+@pytest.mark.parametrize("value", get_invalid_cases("string"))
 async def test_params_contexts_entry_invalid_type(bidi_session, value):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, contexts=[value])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, contexts=[value]
+        )
 
 
 async def test_params_contexts_entry_invalid_value(bidi_session):
     with pytest.raises(error.NoSuchFrameException):
-        await set_bypass_csp(bidi_session, True, contexts=["_invalid_"])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, contexts=["_invalid_"]
+        )
 
 
 async def test_params_contexts_iframe(bidi_session, new_tab, get_test_page):
@@ -47,40 +68,51 @@ async def test_params_contexts_iframe(bidi_session, new_tab, get_test_page):
     )
 
     contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
-    assert len(contexts[0]["children"]) == 1
-    frame_context = contexts[0]["children"][0]["context"]
+    assert len(contexts) == 1
+    frames = contexts[0]["children"]
+    assert len(frames) == 1
 
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, contexts=[frame_context])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, contexts=[frames[0]["context"]]
+        )
 
 
-@pytest.mark.parametrize("value", [False, 42, "foo", {}])
+@pytest.mark.parametrize("value", get_invalid_cases("list"))
 async def test_params_user_contexts_invalid_type(bidi_session, value):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, userContexts=value)
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, user_contexts=value
+        )
 
 
 async def test_params_user_contexts_empty_list(bidi_session):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, userContexts=[])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, user_contexts=[]
+        )
 
 
-@pytest.mark.parametrize("value", [None, False, 42, {}, []])
+@pytest.mark.parametrize("value", get_invalid_cases("string"))
 async def test_params_user_contexts_entry_invalid_type(bidi_session, value):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(bidi_session, True, userContexts=[value])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, user_contexts=[value]
+        )
 
 
-async def test_params_user_contexts_entry_invalid_value(bidi_session):
+@pytest.mark.parametrize("value", ["", "_invalid_"])
+async def test_params_user_contexts_entry_invalid_value(bidi_session, value):
     with pytest.raises(error.NoSuchUserContextException):
-        await set_bypass_csp(bidi_session, True, userContexts=["_invalid_"])
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True, user_contexts=[value]
+        )
 
 
 async def test_params_contexts_and_user_contexts(bidi_session, top_context):
     with pytest.raises(error.InvalidArgumentException):
-        await set_bypass_csp(
-            bidi_session,
-            True,
+        await bidi_session.browsing_context.set_bypass_csp(
+            bypass=True,
             contexts=[top_context["context"]],
-            userContexts=["default"],
+            user_contexts=["default"],
         )

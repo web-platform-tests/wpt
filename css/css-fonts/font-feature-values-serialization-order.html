@@ -89,7 +89,7 @@ test(() => {
 test(() => {
   assert_equals(
     serialize("@historical-forms { a: 1; } @styleset { b: 2; }"),
-    "@font-feature-values Example { @styleset { b: 2; } @historical-forms { a: 1; } }"
+    "@font-feature-values Example { @styleset { b: 2; } }"
   );
-}, "The historical-forms block serializes after the other block types");
+}, "The historical-forms block is not recognized and is not serialized");
 </script>

@@ -50,10 +50,9 @@ export function makeCleanup(options = {}) {
       } catch {}
     }
     screen.orientation.unlock();
-    requestAnimationFrame(async () => {
-      try {
-        await document.exitFullscreen();
-      } catch {}
-    });
+    // Awaited so the next test starts outside fullscreen.
+    try {
+      await document.exitFullscreen();
+    } catch {}
   };
 }

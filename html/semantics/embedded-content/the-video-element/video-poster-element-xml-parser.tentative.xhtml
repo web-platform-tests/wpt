@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>Video poster element in XHTML parser</title>
+  <link rel="author" title="Squarespace" href="https://www.squarespace.com/"/>
+  <link rel="help" href="https://github.com/whatwg/html/pull/12585"/>
+  <script src="/resources/testharness.js"/>
+  <script src="/resources/testharnessreport.js"/>
+  <script src="resources/poster-utils.js"/>
+  <script src="resources/poster-lazy-load-utils.js"/>
+</head>
+<body>
+  <video id="withPoster" poster="/media/poster.png?xmlWithPoster=1">
+    <poster><img id="xmlImg" src="/media/poster.png?xmlPosterImg=1" alt=""/></poster>
+  </video>
+  <video id="noPoster" poster="/media/poster.png?xmlNoPoster=1"/>
+  <script><![CDATA[
+    promise_test(async (t) => {
+      assertCurrentPosterSupported();
+      const withPoster = document.getElementById('withPoster');
+      const xmlImg = document.getElementById('xmlImg');
+      const noPoster = document.getElementById('noPoster');
+
+      await settled(xmlImg);
+      await waitForEagerPosterFetch(t);
+
+      assert_equals(withPoster.currentPoster, xmlImg.currentSrc);
+      assert_equals(
+        performance.getEntriesByName(absoluteUrl('/media/poster.png?xmlWithPoster=1')).length,
+        0,
+        'XHTML parser must not fetch the poster attribute when a poster element is present'
+      );
+      await t.step_wait(
+        () => performance.getEntriesByName(absoluteUrl('/media/poster.png?xmlNoPoster=1')).length > 0,
+        'XHTML parser fetches the poster attribute when no poster element is present'
+      );
+      assert_equals(noPoster.currentPoster, absoluteUrl('/media/poster.png?xmlNoPoster=1'));
+    }, 'XHTML parser respects poster element precedence and blocked-on-parser');
+  ]]></script>
+</body>
+</html>

@@ -310,6 +310,8 @@ SET TIMEOUT: scheduler/tentative/yield/yield-inherit-across-promises.any.js
 SET TIMEOUT: scheduler/tentative/yield/yield-scheduling-state-cleared.any.js
 SET TIMEOUT: scheduler/tentative/yield/yield-priority-timers.any.js
 SET TIMEOUT: secure-contexts/basic-popup-and-iframe-tests.https.js
+SET TIMEOUT: secure-contexts/support/open-about-blank-popup.html
+SET TIMEOUT: secure-contexts/support/open-popup-from-opaque-origin.html
 SET TIMEOUT: service-workers/cache-storage/cache-abort.https.any.js
 SET TIMEOUT: service-workers/service-worker/activation.https.html
 SET TIMEOUT: service-workers/service-worker/fetch-frame-resource.https.html

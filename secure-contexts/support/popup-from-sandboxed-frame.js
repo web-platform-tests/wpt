@@ -1,5 +1,9 @@
-const frame_url = https_dir + "support/open-popup-from-opaque-origin.html";
-const frame_source = `<script>
+// Without allow-popups-to-escape-sandbox, the popup's initial about:blank gets a new opaque origin
+// that the frame can't access.
+const sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+const secure = location.protocol === "https:";
+const opener = https_dir + "support/open-popup-from-opaque-origin.html";
+const opener_source = `<script>
 const popup = window.open();
 parent.postMessage(popup.isSecureContext, "*");
 popup.close();
@@ -8,8 +12,7 @@ popup.close();
 function popup_test(source, expected, name) {
   promise_test(async t => {
     const iframe = document.createElement("iframe");
-    // Without allow-popups-to-escape-sandbox, the frame can't access its popup.
-    iframe.sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+    iframe.sandbox = sandbox;
     source(iframe);
     const message = new Promise(resolve => addEventListener("message", e => {
       if (e.source === iframe.contentWindow)
@@ -22,6 +25,9 @@ function popup_test(source, expected, name) {
   }, name);
 }
 
-popup_test(iframe => iframe.src = frame_url, true, "an https: frame");
-popup_test(iframe => iframe.srcdoc = frame_source, location.protocol === "https:", "a srcdoc frame");
-popup_test(iframe => iframe.src = "data:text/html," + encodeURIComponent(frame_source), false, "a data: frame");
+// The popup shares the frame's opaque origin. Whether it is a secure context depends on the origin
+// that opaque origin was created from: for the srcdoc and data: frames, that is this page's.
+popup_test(iframe => iframe.src = opener, true, "an https: frame");
+popup_test(iframe => iframe.srcdoc = opener_source, secure, "a srcdoc frame");
+popup_test(iframe => iframe.src = "data:text/html," + encodeURIComponent(opener_source), secure, "a data: frame");
+popup_test(iframe => iframe.src = opener + "?navigate", true, "an https: frame whose popup is navigated to about:blank");

@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <script>
 const popup = window.open();
-parent.postMessage(popup.isSecureContext, "*");
-popup.close();
+const initial = popup.document;
+if (location.search === "?navigate")
+  popup.location = "about:blank";
+
+(function report() {
+  if (location.search === "?navigate" && popup.document === initial) {
+    setTimeout(report);
+    return;
+  }
+  parent.postMessage(popup.isSecureContext, "*");
+  popup.close();
+})();
 </script>

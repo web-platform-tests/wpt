@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<script src=frames-in-popup.js></script>
+<script>
+// Opens a popup and reports to the parent whether it is a secure context, after navigating it to
+// about:blank with "?navigate", and whether frames appended to it are, with "?frames".
+(async () => {
+  const popup = window.open();
+  const initial = popup.document;
+  let result = { frame: isSecureContext };
+  if (location.search === "?navigate") {
+    popup.location = "about:blank";
+    while (popup.document === initial || popup.document.readyState !== "complete")
+      await new Promise(resolve => setTimeout(resolve));
+  }
+  if (location.search === "?frames")
+    result = { ...result, ...await frames_in_popup(popup) };
+  result.popup = popup.isSecureContext;
+  parent.postMessage(result, "*");
+  popup.close();
+})();
+</script>

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>isSecureContext of a popup opened by a frame nested in a non-secure frame with a potentially trustworthy origin</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/webappapis.html#secure-context">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=server-locations.sub.js></script>
+<body>
+<script>
+// Each frame is nested in an https: frame of this http: page. Its origin, opaque or not, comes from
+// the https: frame's, so its popup is a secure context even though it is not.
+for (const mode of ["srcdoc", "sandboxed-srcdoc", "data", "sandboxed-data", "data>srcdoc", "data>sandboxed-srcdoc"]) {
+  promise_test(async t => {
+    const iframe = document.createElement("iframe");
+    iframe.src = https_dir + "support/open-popup-from-nested-frame.html?mode=" + encodeURIComponent(mode);
+    const message = new Promise(resolve => addEventListener("message", e => {
+      if (e.data?.mode === mode)
+        resolve(e.data);
+    }));
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+
+    const { frame, popup } = await message;
+    assert_false(frame, "frame");
+    assert_true(popup, "popup");
+  }, `a popup opened by an https: frame's ${mode.replaceAll(">", " frame's ")} frame`);
+}
+</script>

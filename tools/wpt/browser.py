@@ -2464,6 +2464,30 @@ class Ladybird(Browser):
                 return match.group(1)
         return None
 
+class Nordstjernen(Browser):
+    """Nordstjernen web browser, which is its own WebDriver server."""
+
+    product = "nordstjernen"
+    requirements = None
+
+    def find_binary(self, venv_path=None, channel=None):
+        return which("nordstjernen")
+
+    def find_webdriver(self, venv_path=None, channel=None):
+        return self.find_binary(venv_path, channel)
+
+    def version(self, binary=None, webdriver_binary=None):
+        if not binary:
+            self.logger.warning("No browser binary provided.")
+            return None
+        output = call(binary, "--version")
+        if output:
+            match = re.search(r"Nordstjernen Web Browser (\S+)", output)
+            if match:
+                return match.group(1)
+        return None
+
+
 class WebKitTestRunner(Browser):
     """Interface for WebKitTestRunner.
     """

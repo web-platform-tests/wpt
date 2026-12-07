@@ -6,7 +6,7 @@ WPT_ROOT=$SCRIPT_DIR/../..
 cd $WPT_ROOT
 
 if ./wpt test-jobs --includes tools_unittest; then
-    pip install -U tox
+    pip install -U tox "virtualenv<21.16"
     cd tools
     tox -f "$TOXENV"
     cd $WPT_ROOT

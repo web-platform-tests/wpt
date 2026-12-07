@@ -1,0 +1,72 @@
+<!doctype html>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../navigation-methods/return-value/resources/helpers.js"></script>
+<body>
+<script>
+async function createIframe(t) {
+  const iframe = document.createElement("iframe");
+  iframe.src = "/common/blank.html";
+  document.body.append(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await new Promise(resolve => iframe.onload = resolve);
+  return iframe;
+}
+
+promise_test(async t => {
+  const iframe = await createIframe(t);
+  const iWindow = iframe.contentWindow;
+  let signal;
+  iWindow.navigation.onnavigate = t.step_func(e => {
+    signal = e.signal;
+    signal.onabort = t.unreached_func("abort must not fire");
+  });
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+
+  const result = iWindow.navigation.navigate("?1");
+  assertNeverSettles(t, result, iWindow);
+  iframe.remove();
+
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_false(signal.aborted);
+}, "Removing an iframe during an in-flight cross-document navigation does not fire navigateerror or abort");
+
+promise_test(async t => {
+  const iframe = await createIframe(t);
+  const iWindow = iframe.contentWindow;
+  let signal;
+  iWindow.navigation.onnavigate = t.step_func(e => {
+    signal = e.signal;
+    signal.onabort = t.unreached_func("abort must not fire");
+    e.preventDefault();
+    iframe.remove();
+  });
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+
+  const result = iWindow.navigation.navigate("#1");
+  assertNeverSettles(t, result, iWindow);
+
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_false(signal.aborted);
+}, "Calling preventDefault() and removing an iframe inside onnavigate does not fire navigateerror or abort");
+
+promise_test(async t => {
+  const iframe = await createIframe(t);
+  const iWindow = iframe.contentWindow;
+  let signal;
+  iWindow.navigation.onnavigate = t.step_func(e => {
+    signal = e.signal;
+    signal.onabort = t.unreached_func("abort must not fire");
+  });
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+
+  const result = iWindow.navigation.navigate("?2");
+  assertNeverSettles(t, result, iWindow);
+  iframe.remove();
+  iWindow.stop();
+
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_false(signal.aborted);
+}, "Calling window.stop() after removing an iframe during an in-flight navigation does not fire navigateerror or abort");
+</script>
+</body>

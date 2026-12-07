@@ -3,22 +3,28 @@
 <script src="/resources/testharnessreport.js"></script>
 <iframe id="i" src="/common/blank.html"></iframe>
 <script>
-promise_test(async () => {
+promise_test(async t => {
   let event = null;
   await new Promise(r => window.onload = r);
-  const key = i.contentWindow.navigation.currentEntry.key;
-  i.contentWindow.history.pushState({}, null, "#1");
+  const iWindow = i.contentWindow;
+  const key = iWindow.navigation.currentEntry.key;
+  iWindow.history.pushState({}, null, "#1");
   let { resolve, promise } = Promise.withResolvers();
-  i.contentWindow.navigation.onnavigate = e => {
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+  iWindow.navigation.onnavigatesuccess = t.unreached_func("navigatesuccess must not fire");
+  iWindow.navigation.onnavigate = t.step_func(e => {
     event = e;
-    e.intercept();
+    e.signal.onabort = t.unreached_func("abort must not fire");
+    e.intercept({ handler: t.unreached_func("handler must not run") });
     i.remove();
     resolve();
-  };
+  });
 
-  i.contentWindow.navigation.traverseTo(key);
+  iWindow.navigation.traverseTo(key);
   await promise;
+  await new Promise(r => t.step_timeout(r, 0));
 
-  assert_true(event.defaultPrevented);
-}, "event is canceled when an iframe is detached");
+  assert_false(event.defaultPrevented);
+  assert_false(event.signal.aborted);
+}, "detaching an iframe in navigate does not cancel the event or fire navigateerror/navigatesuccess");
 </script>

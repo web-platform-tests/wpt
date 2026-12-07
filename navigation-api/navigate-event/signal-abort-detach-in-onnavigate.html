@@ -1,21 +1,24 @@
 <!doctype html>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="../navigation-methods/return-value/resources/helpers.js"></script>
 <iframe id="i" src="/common/blank.html"></iframe>
 <script>
 promise_test(async t => {
-  await new Promise(resolve => i.onload = resolve);
-  let iframe_constructor = i.contentWindow.DOMException;
-  let iframe_typeerror = i.contentWindow.TypeError;
+  await new Promise(resolve => window.onload = resolve);
+  const iWindow = i.contentWindow;
   let abort_signal;
-  let onabort_called = false;
-  i.contentWindow.navigation.onnavigate = t.step_func(e => {
+  let event;
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+  iWindow.navigation.onnavigate = t.step_func(e => {
+    event = e;
     abort_signal = e.signal;
-    abort_signal.onabort = () => onabort_called = true;
+    abort_signal.onabort = t.unreached_func("abort must not fire");
     i.remove();
   });
-  await promise_rejects_dom(t, 'AbortError', iframe_constructor, i.contentWindow.navigation.navigate("#1").committed);
-  assert_true(abort_signal.aborted);
-  assert_true(onabort_called);
-}, "window detach inside a navigate event signals event.signal");
+  assertNeverSettles(t, iWindow.navigation.navigate("#1"), iWindow);
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_false(abort_signal.aborted);
+  assert_false(event.defaultPrevented);
+}, "window detach inside a navigate event does not signal event.signal or fire navigateerror");
 </script>

@@ -6,49 +6,45 @@
 <iframe id="i" src="/common/blank.html"></iframe>
 
 <script>
-async_test(t => {
-  window.onload = t.step_func(() => {
-    const iWindow = i.contentWindow;
-    const iDOMException = iWindow.DOMException;
-    const iNavigationHistoryEntry = iWindow.NavigationHistoryEntry;
+promise_test(async t => {
+  await new Promise(resolve => window.onload = resolve);
 
-    i.contentWindow.navigation.navigate("#1").finished.then(t.step_func(() => {
-      assert_equals(i.contentWindow.navigation.entries().length, 2);
-      let key = i.contentWindow.navigation.entries()[0].key;
+  const iWindow = i.contentWindow;
+  await iWindow.navigation.navigate("#1").finished;
+  assert_equals(iWindow.navigation.entries().length, 2);
+  let key = iWindow.navigation.entries()[0].key;
 
-      let onnavigateerror_called = false;
-      let result;
+  let abortSignal;
+  let { resolve: handlerDone, promise: handlerDonePromise } = Promise.withResolvers();
 
-      i.contentWindow.navigation.onnavigate = t.step_func(e => {
-        // 1. The intercept handler runs.
-        // 2. "t.step_timeout(handlerRunResolve, 0)" executes handlerRunResolve in a macro task.
-        // 3. In the next microtask, the iframe is removed.
-        // 4. "t.step_timeout(resolve, 5)" executes and the intercept handler promise resolves.
-        let handlerRunResolve;
-        new Promise(r => handlerRunResolve = r).then(() => i.remove());
-        e.intercept({ handler() {
-          t.step_timeout(handlerRunResolve, 0);
-          return new Promise(resolve => t.step_timeout(resolve, 5));
-        }});
-      });
-
-      i.contentWindow.navigation.onnavigatesuccess = t.unreached_func("navigatesuccess must not fire");
-
-      i.contentWindow.navigation.onnavigateerror = t.step_func(e => {
-        assert_false(onnavigateerror_called);
-        onnavigateerror_called = true;
-        assert_equals(e.filename, location.href);
-        assert_greater_than(e.lineno, 0);
-        assert_greater_than(e.colno, 0);
-
-        assertCommittedFulfillsFinishedRejectsExactly(t, result, iWindow.navigation.currentEntry, e.error, iWindow, iDOMException, iNavigationHistoryEntry).then(
-          () => t.done(),
-          t.step_func(err => { throw err; })
-        );
-      });
-
-      result = i.contentWindow.navigation.traverseTo(key);
-    }));
+  iWindow.navigation.onnavigate = t.step_func(e => {
+    abortSignal = e.signal;
+    abortSignal.onabort = t.unreached_func("abort must not fire");
+    let handlerRunResolve;
+    new Promise(r => handlerRunResolve = r).then(() => i.remove());
+    e.intercept({ handler() {
+      t.step_timeout(handlerRunResolve, 0);
+      return new Promise(resolve => t.step_timeout(() => {
+        resolve();
+        handlerDone();
+      }, 5));
+    }});
   });
+
+  iWindow.navigation.onnavigatesuccess = t.unreached_func("navigatesuccess must not fire");
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+
+  let result = iWindow.navigation.traverseTo(key);
+  result.finished.then(
+    t.unreached_func("finished must not fulfill"),
+    t.unreached_func("finished must not reject")
+  );
+
+  let committedEntry = await result.committed;
+  assert_equals(committedEntry, iWindow.navigation.currentEntry);
+
+  await handlerDonePromise;
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+  assert_false(abortSignal.aborted);
 }, "Detach a window between when a traverseTo() fires navigate and navigatesuccess");
 </script>

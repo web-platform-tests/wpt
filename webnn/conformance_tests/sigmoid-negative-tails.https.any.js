@@ -17,10 +17,10 @@
 // Float32 inputs deep in the negative tail, where exp(-x) overflows float32 and
 // the correctly rounded result is subnormal or zero. References were computed
 // at 60 decimal digits and rounded once to binary32 (round to nearest even,
-// including the subnormal range); see derive_references.py. The allowance is
-// the existing sigmoid float32 entry in utils.js (34 ULP). The harness measures
-// ULP distance on the binary32 bit pattern, so for a subnormal result the
-// distance to zero is its integer bit pattern:
+// including the subnormal range). The allowance is the existing sigmoid float32
+// entry in utils.js (34 ULP). The harness measures ULP distance on the binary32
+// bit pattern, so for a subnormal result the distance to zero is its integer
+// bit pattern:
 //
 //   x     expected                class      units above zero
 //   -80   1.8048513285848406e-35  normal     (exponent 2^-116; not flushable)

@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>HTML Templates: &lt;template for&gt; and SVG/MathML namespaces</title>
-<link rel="help" href="https://html.spec.whatwg.org/multipage/#the-template-element">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/scripting.html#the-template-element">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 
@@ -253,7 +253,6 @@ test(t => {
     constructor() {
       super();
       captured = this;
-      this.removeAttribute("is");
     }
   }
   win.customElements.define("captured-template", CapturedTemplate, { extends: "template" });

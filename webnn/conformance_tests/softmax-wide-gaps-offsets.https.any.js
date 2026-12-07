@@ -26,11 +26,12 @@
 //
 // References: for each row, exp(x_i - max) / sum_j exp(x_j - max) at 60 decimal
 // digits (terms below exp(-1000) are exactly zero after rounding and dropped),
-// rounded once to binary32 with round to nearest even including subnormals;
-// see derive_references.py. The 128-element rows are MINSTD-generated on a
-// 1/64 grid: seed 20261020 for the tail row (values in [-30, -2), position 0
-// set to 0, positions 37/71/109/127 set to -88/-90/-95/-100) and seed 20261021
-// for the wide row (values in [-20, 20)).
+// rounded once to binary32 with round to nearest even including subnormals.
+// The 128-element rows come from the MINSTD generator (s = s * 48271 mod
+// (2^31 - 1), stepped before each value) on a 1/64 grid. The tail row uses
+// seed 20261020 and -30 + (s mod 1792) / 64, in [-30, -2), then sets position 0
+// to 0 and positions 37, 71, 109 and 127 to -88, -90, -95 and -100. The wide
+// row uses seed 20261021 and -20 + (s mod 2560) / 64, in [-20, 20).
 //
 // The allowance is the existing softmax entry in utils.js, 3 * N + 3 ULP for
 // the selected axis length N, and the ULP distance of a subnormal result from

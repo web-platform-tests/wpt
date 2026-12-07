@@ -3,7 +3,7 @@
 <title>focusreset event: document.open()</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#document-open-steps">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
-<link rel="help" href="https://dom.spec.whatwg.org/#notify-mutation-observers">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="support/focusreset-helpers.js"></script>
@@ -12,10 +12,10 @@
 "use strict";
 
 // document.open() replaces all of the document's children with null, which
-// removes the focused element and so runs the focus fixup. Note that it also
-// erases all event listeners on the document before doing so, so listeners
-// have to be added after document.open() returns (which is still before the
-// mutation observer microtask that fires focusreset).
+// removes the focused element and so runs the focus fixup with oldAncestor
+// equal to the document itself. Note that it also erases all event listeners
+// on the document before doing so, so listeners have to be added after
+// document.open() returns (before the next rendering update).
 
 function createIframe(t) {
   return new Promise(resolve => {
@@ -48,9 +48,10 @@ promise_test(async t => {
   assert_true(childDocument.hasFocus(), "child document still has focus");
 
   const childEvents = recordFocusResets(t, childDocument);
-  await nextTask(t);
+  await afterNextRenderingUpdate();
   assert_equals(childEvents.length, 1, "focusreset fired at the child document");
   assert_equals(childEvents[0].target, childDocument);
+  assert_equals(childEvents[0].relatedTarget, button);
   assert_equals(parentEvents.length, 0,
                 "focusreset isn't fired at the parent document");
 }, "document.open() on a document whose focused element is a descendant fires focusreset");
@@ -68,7 +69,7 @@ promise_test(async t => {
   t.add_cleanup(() => childDocument.close());
   const childEvents = recordFocusResets(t, childDocument);
   const parentEvents = recordFocusResets(t, document);
-  await nextTask(t);
+  await afterNextRenderingUpdateAndTask(t);
   assert_equals(childEvents.length, 0, "no focusreset in the child document");
   assert_equals(parentEvents.length, 0, "no focusreset in the parent document");
   assert_equals(document.activeElement, parentButton, "parent focus is unaffected");

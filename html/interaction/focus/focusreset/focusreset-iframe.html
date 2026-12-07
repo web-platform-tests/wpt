@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>focusreset event: nested browsing contexts</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
-<link rel="help" href="https://dom.spec.whatwg.org/#notify-mutation-observers">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="support/focusreset-helpers.js"></script>
@@ -53,11 +53,12 @@ promise_test(async t => {
                 "iframe is still the parent's active element");
 
   await afterNextRenderingUpdateInBoth(t, iframe);
-  assert_equals(childEvents.length, 1, "focusreset fired at the child document");
-  assert_equals(childEvents[0].target, childDocument);
+  assert_equals(childEvents.length, 1, "focusreset fired in the child document");
+  assert_equals(childEvents[0].target, childDocument.body);
+  assert_equals(childEvents[0].relatedTarget, button);
   assert_equals(parentEvents.length, 0,
-                "focusreset isn't fired at the parent document");
-}, "Removing the focused element inside an iframe fires focusreset only at the iframe's document");
+                "focusreset isn't fired in the parent document");
+}, "Removing the focused element inside an iframe fires focusreset only in the iframe's document");
 
 promise_test(async t => {
   await settle(t);
@@ -75,9 +76,10 @@ promise_test(async t => {
 
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(parentEvents.length, 1,
-                "focusreset fired at the parent document");
-  assert_equals(parentEvents[0].target, document);
-}, "Removing an iframe which contains the focused element fires focusreset at the parent document");
+                "focusreset fired in the parent document");
+  assert_equals(parentEvents[0].target, document.body);
+  assert_equals(parentEvents[0].relatedTarget, iframe);
+}, "Removing an iframe which contains the focused element fires focusreset in the parent document");
 
 promise_test(async t => {
   await settle(t);
@@ -93,8 +95,10 @@ promise_test(async t => {
   iframe.remove();
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(parentEvents.length, 1,
-                "focusreset fired at the parent document");
-}, "Removing a focused iframe (with its viewport focused) fires focusreset at the parent document");
+                "focusreset fired in the parent document");
+  assert_equals(parentEvents[0].target, document.body);
+  assert_equals(parentEvents[0].relatedTarget, iframe);
+}, "Removing a focused iframe (with its viewport focused) fires focusreset in the parent document");
 
 promise_test(async t => {
   await settle(t);
@@ -158,6 +162,24 @@ promise_test(async t => {
   const parentEvents = recordFocusResets(t, document);
   const childEvents = recordFocusResets(t, childDocument);
 
+  const button = childDocument.getElementById("b");
+  button.focus();
+  button.remove();
+  iframe.focus();
+
+  await afterNextRenderingUpdateInBoth(t, iframe);
+  assert_equals(childEvents.length, 0,
+                "explicit iframe.focus() cancels child's pending focusreset");
+  assert_equals(parentEvents.length, 0, "no focusreset in the parent");
+}, "Calling iframe.focus() after a removal in the iframe cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const iframe = await createIframe(t);
+  const childDocument = iframe.contentDocument;
+  const parentEvents = recordFocusResets(t, document);
+  const childEvents = recordFocusResets(t, childDocument);
+
   const parentButton = createFocusable(t);
   parentButton.focus();
   parentButton.remove();
@@ -198,10 +220,6 @@ promise_test(async t => {
   assert_equals(document.activeElement, iframe,
                 "sanity: iframe is still the parent's active element");
 
-  // Focusing an element in the parent runs the focus update steps with an old
-  // chain that contains the iframe (and the child document) and a new chain
-  // that doesn't. Since blur events are fired for the old chain, focusreset is
-  // cancelled.
   const parentButton = createFocusable(t);
   parentButton.focus();
   assert_equals(document.activeElement, parentButton,
@@ -253,16 +271,19 @@ promise_test(async t => {
   assert_false(childDocument.hasFocus(),
                "sanity: child document doesn't have focus");
 
-  // |button| already received blur when focus left the iframe. Regardless of
-  // whether it is still the child document's focused area, removing it isn't a
-  // focus reset of a document that has focus, so no focusreset is fired.
   button.remove();
   await afterNextRenderingUpdateInBoth(t, iframe);
   assert_equals(childEvents.length, 0, "no focusreset in the child");
   assert_equals(parentEvents.length, 0, "no focusreset in the parent");
   assert_equals(document.activeElement, parentButton,
                 "parent focus is unaffected");
-}, "Removing the focused element of an iframe that doesn't have focus doesn't fire focusreset");
+
+  // Returning focus to the iframe later must not fire a stale focusreset.
+  iframe.focus();
+  await afterNextRenderingUpdateInBoth(t, iframe);
+  assert_equals(childEvents.length, 0,
+                "no stale focusreset when iframe later regains focus");
+}, "Removing the focused element of an unfocused iframe clears pending state and never fires focusreset");
 
 promise_test(async t => {
   await settle(t);
@@ -274,19 +295,16 @@ promise_test(async t => {
   const button = childDocument.getElementById("b");
   button.focus();
   button.remove();
-  // The child document has a pending focus reset at this point. Removing the
-  // iframe resets the parent's focus, so by the time the focusreset microtask
-  // runs, the child document no longer has focus.
   iframe.remove();
   assert_equals(document.activeElement, document.body,
                 "parent focus is reset synchronously");
 
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(parentEvents.length, 1,
-                "focusreset fired at the parent, whose focused iframe was removed");
+                "focusreset fired in the parent, whose focused iframe was removed");
   assert_equals(childEvents.length, 0,
-                "no focusreset at the child document, which no longer has focus");
-}, "Removing the iframe after a removal in it fires focusreset only at the parent document");
+                "no focusreset in the child document, which no longer has focus");
+}, "Removing the iframe after a removal in it fires focusreset only in the parent document");
 
 promise_test(async t => {
   await settle(t);
@@ -302,7 +320,6 @@ promise_test(async t => {
   assert_equals(parentEvents.length, 1,
                 "sanity: focusreset in the parent for the iframe removal");
 
-  // The iframe was removed, so the child document is no longer in the focus chain.
   assert_false(childDocument.hasFocus(),
                "a document whose iframe was removed doesn't have focus");
   button.remove();
@@ -332,29 +349,8 @@ promise_test(async t => {
   assert_true(childDocument.hasFocus(), "child document still has focus");
 
   await afterNextRenderingUpdateInBoth(t, iframe);
-  assert_equals(childEvents.length, 1, "focusreset fired at the child document");
-  assert_equals(childEvents[0].target, childDocument);
+  assert_equals(childEvents.length, 1, "focusreset fired in the child document");
+  assert_equals(childEvents[0].target, childDocument.body);
   assert_equals(parentEvents.length, 0, "no focusreset in the parent");
 }, "moveBefore() of the iframe after a removal in it doesn't cancel focusreset");
-
-promise_test(async t => {
-  await settle(t);
-  const iframe = await createIframe(t);
-  const childDocument = iframe.contentDocument;
-  const order = [];
-  const div = createFocusable(t, "div");
-  const mo = new MutationObserver(() => order.push("parent mutationobserver"));
-  mo.observe(div, { childList: true });
-  t.add_cleanup(() => mo.disconnect());
-  childDocument.addEventListener("focusreset",
-                                 () => order.push("child focusreset"),
-                                 { once: true });
-
-  const button = childDocument.getElementById("b");
-  button.focus();
-  button.remove();
-  div.append("x");
-  await nextTask(t);
-  assert_array_equals(order, ["parent mutationobserver", "child focusreset"]);
-}, "focusreset in an iframe is fired after MutationObserver callbacks in its same-origin parent");
 </script>

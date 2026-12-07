@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>focusreset event: microtask timing</title>
-<link rel="help" href="https://dom.spec.whatwg.org/#notify-mutation-observers">
+<title>focusreset event: rendering update timing</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -10,46 +10,28 @@
 <script>
 "use strict";
 
-// focusreset is fired from the mutation observer microtask that is queued when
-// the focused element is removed, similar to slotchange.
+// focusreset is fired during "update the rendering", after animation frame
+// callbacks, ResizeObserver callbacks, and the focus fixup rule, and before
+// IntersectionObserver / the next frame.
 
 promise_test(async t => {
   await settle(t);
-  const order = [];
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
-  const button = createFocusable(t);
-  button.focus();
-
-  queueMicrotask(() => order.push("microtask queued before removal"));
-  button.remove();
-  queueMicrotask(() => order.push("microtask queued after removal"));
-  order.push("sync");
-
-  await nextTask(t);
-  assert_array_equals(order, [
-    "sync",
-    "microtask queued before removal",
-    "focusreset",
-    "microtask queued after removal",
-  ]);
-}, "focusreset is fired from a microtask queued at the time of removal");
-
-promise_test(async t => {
-  await settle(t);
-  const order = [];
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
+  const events = recordFocusResets(t);
   const button = createFocusable(t);
   button.focus();
   button.remove();
 
-  t.step_timeout(() => order.push("task"), 0);
-  requestAnimationFrame(() => order.push("raf"));
-  await afterNextRenderingUpdateAndTask(t);
-  assert_equals(order[0], "focusreset",
-                "fired before any subsequent task or rendering update");
-}, "focusreset is fired before the next task and the next rendering update");
+  // Forcing style/layout synchronously doesn't fire the event.
+  document.body.offsetWidth;
+  getComputedStyle(document.body).color;
+  assert_equals(events.length, 0, "not fired synchronously");
+
+  await Promise.resolve();
+  assert_equals(events.length, 0, "not fired in a microtask");
+
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "fired during update the rendering");
+}, "focusreset is not fired synchronously or in a microtask");
 
 promise_test(async t => {
   await settle(t);
@@ -60,122 +42,29 @@ promise_test(async t => {
   const mo = new MutationObserver(() => order.push("mutationobserver"));
   mo.observe(document.body, { childList: true });
   t.add_cleanup(() => mo.disconnect());
+
   document.addEventListener("focusreset", () => order.push("focusreset"),
                             { once: true });
 
   button.remove();
-  await nextTask(t);
-  assert_array_equals(order, ["mutationobserver", "focusreset"]);
-}, "focusreset is fired after MutationObserver callbacks");
-
-promise_test(async t => {
-  await settle(t);
-  const order = [];
-  const host = createFocusable(t, "div");
-  const root = host.attachShadow({ mode: "open" });
-  const slot = document.createElement("slot");
-  root.append(slot);
-  const button = createFocusable(t, "button", host);
-  button.focus();
-  // Let the slotchange from the initial assignment fire.
-  await nextTask(t);
-
-  const mo = new MutationObserver(() => order.push("mutationobserver"));
-  mo.observe(host, { childList: true });
-  t.add_cleanup(() => mo.disconnect());
-  slot.addEventListener("slotchange", () => order.push("slotchange"));
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
-
-  button.remove();
-  await nextTask(t);
-  assert_array_equals(order, ["mutationobserver", "slotchange", "focusreset"]);
-}, "focusreset is fired after slotchange events");
-
-promise_test(async t => {
-  await settle(t);
-  const order = [];
-  const button = createFocusable(t);
-  const div = createFocusable(t, "div");
-  const host = createFocusable(t, "div");
-  const root = host.attachShadow({ mode: "open" });
-  const slot = document.createElement("slot");
-  root.append(slot);
-  button.focus();
-
-  const mo = new MutationObserver(() => order.push("mutationobserver"));
-  mo.observe(div, { childList: true });
-  t.add_cleanup(() => mo.disconnect());
-  slot.addEventListener("slotchange", () => order.push("slotchange"),
-                        { once: true });
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
-
-  // The focus reset is signalled first, but focusreset is still fired after
-  // the MutationObserver callbacks and slotchange events that are queued
-  // later in the same task.
-  button.remove();
-  div.append("x");
-  host.append(document.createElement("span"));
-  await nextTask(t);
-  assert_array_equals(order, ["mutationobserver", "slotchange", "focusreset"]);
-}, "focusreset is fired after MutationObserver callbacks and slotchange events queued after the removal");
-
-promise_test(async t => {
-  await settle(t);
-  const order = [];
-  const button = createFocusable(t);
-  const div = createFocusable(t, "div");
-  button.focus();
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
-
-  const mo = new MutationObserver(() => {
-    order.push("mutationobserver");
-    button.remove();
-    queueMicrotask(() => order.push("microtask queued from the callback"));
+  queueMicrotask(() => order.push("microtask"));
+  await new Promise(resolve => {
+    requestAnimationFrame(() => {
+      order.push("raf1");
+      requestAnimationFrame(() => {
+        order.push("raf2");
+        resolve();
+      });
+    });
   });
-  mo.observe(div, { childList: true });
-  t.add_cleanup(() => mo.disconnect());
-  div.append("x");
-
-  await nextTask(t);
-  // The pending focus resets are collected after the MutationObserver
-  // callbacks have been invoked, so the reset from the callback is picked up
-  // by the same "notify mutation observers" run.
   assert_array_equals(order, [
+    "microtask",
     "mutationobserver",
+    "raf1",
     "focusreset",
-    "microtask queued from the callback",
+    "raf2",
   ]);
-}, "Removal from a MutationObserver callback fires focusreset at the end of the same mutation observer microtask");
-
-promise_test(async t => {
-  await settle(t);
-  const order = [];
-  const button = createFocusable(t);
-  const host = createFocusable(t, "div");
-  const root = host.attachShadow({ mode: "open" });
-  const slot = document.createElement("slot");
-  root.append(slot);
-  button.focus();
-  document.addEventListener("focusreset", () => order.push("focusreset"),
-                            { once: true });
-
-  slot.addEventListener("slotchange", () => {
-    order.push("slotchange");
-    button.remove();
-    queueMicrotask(() => order.push("microtask queued from the handler"));
-  }, { once: true });
-  host.append(document.createElement("span"));
-
-  await nextTask(t);
-  assert_array_equals(order, [
-    "slotchange",
-    "focusreset",
-    "microtask queued from the handler",
-  ]);
-}, "Removal from a slotchange handler fires focusreset at the end of the same mutation observer microtask");
+}, "focusreset is fired after microtasks, MutationObserver, and rAF, before the next frame");
 
 promise_test(async t => {
   await settle(t);
@@ -189,14 +78,14 @@ promise_test(async t => {
     requestAnimationFrame(() => {
       order.push("raf1");
       button.remove();
-    });
-    requestAnimationFrame(() => {
-      order.push("raf2");
-      resolve();
+      requestAnimationFrame(() => {
+        order.push("raf2");
+        resolve();
+      });
     });
   });
   assert_array_equals(order, ["raf1", "focusreset", "raf2"]);
-}, "Removal during a rAF callback fires focusreset right after that callback");
+}, "Removal during a rAF callback fires focusreset in the same rendering update");
 
 promise_test(async t => {
   await settle(t);
@@ -228,37 +117,7 @@ promise_test(async t => {
   });
   assert_array_equals(order,
                       ["raf1", "resizeobserver", "focusreset", "raf2"]);
-}, "Removal during a ResizeObserver callback fires focusreset before the next frame");
-
-promise_test(async t => {
-  await settle(t);
-  const events = recordFocusResets(t);
-  const button = createFocusable(t);
-  button.focus();
-  await new Promise(resolve => {
-    queueMicrotask(() => {
-      button.remove();
-      resolve();
-    });
-  });
-  assert_equals(events.length, 1);
-}, "Removal during a microtask fires focusreset in the same microtask checkpoint");
-
-promise_test(async t => {
-  await settle(t);
-  const events = recordFocusResets(t);
-  const button = createFocusable(t);
-  button.focus();
-  button.remove();
-
-  // Forcing style/layout synchronously doesn't fire the event.
-  document.body.offsetWidth;
-  getComputedStyle(document.body).color;
-  assert_equals(events.length, 0, "not fired synchronously");
-
-  await nextTask(t);
-  assert_equals(events.length, 1, "fired from the microtask");
-}, "focusreset is not fired synchronously");
+}, "Removal during a ResizeObserver callback fires focusreset in the same rendering update");
 
 promise_test(async t => {
   await settle(t);

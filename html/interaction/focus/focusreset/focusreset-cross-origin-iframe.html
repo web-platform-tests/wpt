@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>focusreset event: cross-origin iframes</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
-<link rel="help" href="https://dom.spec.whatwg.org/#notify-mutation-observers">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -15,8 +15,6 @@
 const CHILD_PATH =
     new URL("support/focusreset-cross-origin-child.html", location.href).pathname;
 
-// Resolves with the next message posted by |iframe|'s window whose command is
-// |command|.
 function nextMessage(t, iframe, command) {
   return new Promise(resolve => {
     const listener = t.step_func(e => {
@@ -33,8 +31,6 @@ function nextMessage(t, iframe, command) {
 
 async function createCrossOriginIframe(t) {
   const iframe = document.createElement("iframe");
-  // Without this, the cross-origin child's focus() calls are blocked by the
-  // allow focus steps, as there is no user activation.
   iframe.allow = "focus-without-user-activation";
   iframe.src = get_host_info().HTTP_REMOTE_ORIGIN + CHILD_PATH;
   const ready = nextMessage(t, iframe, "ready");
@@ -60,13 +56,13 @@ promise_test(async t => {
   assert_true(result.hadFocus, "sanity: child document had focus");
   assert_equals(result.resetsAfterRemoval, 0, "focusreset isn't fired synchronously");
   assert_true(result.activeElementIsBody, "child focus was reset to the body");
-  assert_equals(result.focusResets, 1, "focusreset fired at the child document");
+  assert_equals(result.focusResets, 1, "focusreset fired in the child document");
 
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(parentEvents.length, 0,
-                "focusreset isn't fired at the parent document");
+                "focusreset isn't fired in the parent document");
   assert_equals(document.activeElement, iframe, "iframe is still active");
-}, "Removing the focused element inside a cross-origin iframe fires focusreset only at the iframe's document");
+}, "Removing the focused element inside a cross-origin iframe fires focusreset only in the iframe's document");
 
 promise_test(async t => {
   await settle(t);
@@ -76,8 +72,6 @@ promise_test(async t => {
   const result = await sendCommand(t, iframe, "focus");
   assert_true(result.buttonFocused, "sanity: child button is focused");
   assert_true(result.hasFocus, "sanity: child document has focus");
-  // The parent's focused area is updated by the child's focus() call, which
-  // might be observed asynchronously when the child is in another process.
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(document.activeElement, iframe, "sanity: iframe is active");
 
@@ -87,7 +81,8 @@ promise_test(async t => {
 
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(parentEvents.length, 1,
-                "focusreset fired at the parent document");
-  assert_equals(parentEvents[0].target, document);
-}, "Removing a cross-origin iframe which contains the focused element fires focusreset at the parent document");
+                "focusreset fired in the parent document");
+  assert_equals(parentEvents[0].target, document.body);
+  assert_equals(parentEvents[0].relatedTarget, iframe);
+}, "Removing a cross-origin iframe which contains the focused element fires focusreset in the parent document");
 </script>

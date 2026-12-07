@@ -1,13 +1,11 @@
 // Helpers for the focusreset event tests.
 // https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup
-// https://dom.spec.whatwg.org/#notify-mutation-observers
+// https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule
 
-// focusreset is fired from the mutation observer microtask (after
-// MutationObserver callbacks and slotchange events) that is queued when the
-// focused element is removed.
+// focusreset is fired during "update the rendering", right after the focus
+// fixup rule.
 
-// Resolves in a new task, i.e. after all pending microtasks (including the one
-// that fires focusreset) have run.
+// Resolves in a new task.
 function nextTask(t) {
   return new Promise(resolve => t.step_timeout(resolve, 0));
 }
@@ -39,8 +37,8 @@ function settle(t) {
   });
 }
 
-// Records focusreset events dispatched at |target| for the duration of the
-// test |t|. Returns the array that the events are pushed into.
+// Records focusreset events dispatched at or bubbling to |target| for the
+// duration of the test |t|. Returns the array that the events are pushed into.
 function recordFocusResets(t, target = document) {
   const events = [];
   const listener = e => events.push(e);

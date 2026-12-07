@@ -5,30 +5,55 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 
-<svg><?marker name="svg-slot"><g><?start name="svg-range"><text>old</text><?end></g></svg>
-<template for="svg-slot"><circle id="patched-circle" cx="5" cy="5" r="2" /><text id="patched-cdata"><![CDATA[<raw>&text</raw>]]></text></template>
+<svg id="svg-host"><?marker name="svg-slot"><text id="svg-direct-cdata-host"><?marker name="svg-cdata-slot"></text><g id="svg-range-host"><?start name="svg-range"><text id="svg-range-old">old</text><?end></g></svg>
+<template for="svg-slot"><circle id="patched-circle" cx="5" cy="5" r="2" /><svg id="patched-svg-attrs" viewbox="0 0 10 10"></svg><a id="patched-xlink" xlink:href="#x"></a><foreignObject id="fo-table-mode"><td>ignored-in-body</td></foreignObject></template>
+<template for="svg-cdata-slot"><![CDATA[<raw>&text</raw>]]></template>
 <template for="svg-range"><rect id="patched-rect" width="5" height="5" /><clippath id="patched-cp" /></template>
 
-<math><?marker name="math-slot"></math>
-<template for="math-slot"><msup id="patched-msup"><mi>x</mi><mn>2</mn></msup><csymbol id="patched-csymbol" definitionurl="http://example.com"></csymbol></template>
+<div id="html-cdata-host"><?marker name="html-cdata-slot"></div>
+<template for="html-cdata-slot"><![CDATA[<not-cdata>]]></template>
 
-<svg><foreignObject id="fo-patch-host"><?marker name="fo-slot"></foreignObject></svg>
+<math id="math-host"><?marker name="math-slot"><ms id="math-cdata-host"><?marker name="math-cdata-slot"></ms></math>
+<template for="math-slot"><msup id="patched-msup"><mi>x</mi><mn>2</mn></msup><csymbol id="patched-csymbol" definitionurl="http://example.com"></csymbol><ms id="math-direct-cdata-holder"></ms></template>
+<math id="math-direct-cdata-target"><?marker name="math-direct-cdata-slot"></math>
+<template for="math-direct-cdata-slot"><![CDATA[a<b]]></template>
+
+<svg>
+  <foreignObject id="fo-patch-host"><?marker name="fo-slot"></foreignObject>
+  <desc id="desc-patch-host"><?marker name="desc-slot"></desc>
+  <title id="title-patch-host"><?marker name="title-slot"></title>
+</svg>
 <template for="fo-slot"><a id="patched-in-fo" href="#">fo-html</a></template>
+<template for="desc-slot"><a id="patched-in-desc" href="#">desc-html</a></template>
+<template for="title-slot"><a id="patched-in-title" href="#">title-html</a></template>
 
 <math>
   <mtext><?marker name="mtext-slot"></mtext>
+  <mi><?marker name="mi-slot"></mi>
   <annotation-xml encoding="text/html"><?marker name="ax-html-slot"></annotation-xml>
   <annotation-xml encoding="application/xhtml+xml"><?marker name="ax-xhtml-slot"></annotation-xml>
+  <annotation-xml encoding="TEXT/HTML"><?marker name="ax-upper-slot"></annotation-xml>
   <annotation-xml encoding="application/mathml-presentation+xml"><?marker name="ax-mathml-slot"></annotation-xml>
 </math>
 <template for="mtext-slot"><a id="patched-in-mtext" href="#">mtext-html</a></template>
+<template for="mi-slot"><a id="patched-in-mi" href="#">mi-html</a></template>
 <template for="ax-html-slot"><a id="patched-in-ax-html" href="#">ax-html</a></template>
 <template for="ax-xhtml-slot"><a id="patched-in-ax-xhtml" href="#">ax-xhtml</a></template>
+<template for="ax-upper-slot"><a id="patched-in-ax-upper" href="#">ax-upper</a></template>
 <template for="ax-mathml-slot"><mrow id="patched-in-ax-mathml"><mi>z</mi></mrow></template>
 
-<div id="outer-div-for-stray-end-tag"><svg><?marker name="stray-svg-slot"></svg><template for="stray-svg-slot"><g id="stray-g"></div><circle id="circle-after-stray-div-end" /></g></template><span id="sibling-after-stray-div-end"></span></div>
+<div id="outer-div-for-stray-end-tag"><svg id="stray-svg-host"><?marker name="stray-svg-slot"></svg><template for="stray-svg-slot"></p></br><g id="stray-g"></p></br></div><circle id="circle-after-stray-end" /></g></template><span id="sibling-after-stray-end"></span></div>
+
+<svg id="other-svg-host"><?marker name="other-svg-slot"></svg>
+<svg id="outer-svg-not-popped"><foreignObject id="outer-fo"><template for="other-svg-slot"></svg><circle id="circle-after-stray-svg-end" /></template><span id="after-inner-template"></span></foreignObject></svg>
 
 <svg><?marker name="unclosed-svg-slot"></svg><template for="unclosed-svg-slot"><g id="unclosed-g"><circle id="unclosed-circle" r="5"></template><div id="after-unclosed-foreign"></div>
+
+<svg id="breakout-svg-host"><?marker name="breakout-svg-slot"></svg>
+<template for="breakout-svg-slot"><div id="breakout-div">hi</div><circle id="circle-after-breakout" /></template>
+
+<svg id="table-mode-svg-host"><?marker name="table-mode-svg-slot"></svg>
+<table id="table-mode-host"><template for="table-mode-svg-slot"></template><tr><td id="table-cell-after-template">ok</td></tr></table>
 
 <template id="failed-for-in-body" for="nonexistent-slot"><circle /></template>
 
@@ -36,20 +61,28 @@
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 test(() => {
   const circle = document.getElementById("patched-circle");
   assert_not_equals(circle, null);
   assert_equals(circle.namespaceURI, SVG_NS);
 
-  const cdataText = document.getElementById("patched-cdata");
-  assert_not_equals(cdataText, null);
-  assert_equals(cdataText.namespaceURI, SVG_NS);
-  assert_equals(cdataText.textContent, "<raw>&text</raw>");
+  const svgAttrs = document.getElementById("patched-svg-attrs");
+  assert_not_equals(svgAttrs, null);
+  assert_equals(svgAttrs.namespaceURI, SVG_NS);
+  assert_equals(svgAttrs.getAttribute("viewBox"), "0 0 10 10");
+
+  const xlink = document.getElementById("patched-xlink");
+  assert_not_equals(xlink, null);
+  assert_equals(xlink.getAttributeNS(XLINK_NS, "href"), "#x");
 
   const rect = document.getElementById("patched-rect");
   assert_not_equals(rect, null);
   assert_equals(rect.namespaceURI, SVG_NS);
+  assert_equals(rect.parentElement, document.getElementById("svg-range-host"));
+  assert_equals(document.getElementById("svg-range-old"), null,
+    "range patching must remove old nodes between <?start> and <?end>");
 
   const cp = document.getElementById("patched-cp");
   assert_not_equals(cp, null);
@@ -64,25 +97,69 @@ test(() => {
   assert_not_equals(csymbol, null);
   assert_equals(csymbol.namespaceURI, MATHML_NS);
   assert_equals(csymbol.getAttribute("definitionURL"), "http://example.com");
-}, "<template for> inherits SVG and MathML namespaces from its patch target");
+}, "<template for> inherits SVG and MathML namespaces and case adjustments from its patch target");
+
+test(() => {
+  const svgCdataHost = document.getElementById("svg-direct-cdata-host");
+  assert_equals(svgCdataHost.textContent, "<raw>&text</raw>");
+  assert_equals(svgCdataHost.firstChild.nodeType, Node.TEXT_NODE);
+
+  const mathCdataHost = document.getElementById("math-direct-cdata-target");
+  assert_equals(mathCdataHost.textContent, "a<b");
+  assert_equals(mathCdataHost.firstChild.nodeType, Node.TEXT_NODE);
+
+  const htmlCdataHost = document.getElementById("html-cdata-host");
+  assert_equals(htmlCdataHost.childNodes.length, 1);
+  assert_equals(htmlCdataHost.firstChild.nodeType, Node.COMMENT_NODE);
+}, "Direct-child CDATA sections inside <template for> follow target parser namespace");
+
+test(() => {
+  const fo = document.getElementById("fo-table-mode");
+  assert_not_equals(fo, null);
+  assert_equals(fo.querySelector("td"), null,
+    "SVG <template for> uses 'in body' template insertion mode, ignoring stray <td>");
+  assert_equals(fo.textContent, "ignored-in-body");
+
+  const cell = document.getElementById("table-cell-after-template");
+  assert_equals(cell.parentElement.parentElement.parentElement,
+    document.getElementById("table-mode-host"),
+    "empty </template> inside <table> restores table insertion mode");
+}, "SVG <template for> pushes 'in body' template insertion mode and restores outer mode on </template>");
 
 test(() => {
   assert_equals(document.getElementById("patched-in-fo").namespaceURI, HTML_NS);
+  assert_equals(document.getElementById("patched-in-desc").namespaceURI, HTML_NS);
+  assert_equals(document.getElementById("patched-in-title").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-mtext").namespaceURI, HTML_NS);
+  assert_equals(document.getElementById("patched-in-mi").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-ax-html").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-ax-xhtml").namespaceURI, HTML_NS);
+  assert_equals(document.getElementById("patched-in-ax-upper").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-ax-mathml").namespaceURI, MATHML_NS);
 }, "<template for> respects HTML integration points and MathML text integration points");
 
 test(() => {
   const outerDiv = document.getElementById("outer-div-for-stray-end-tag");
-  const sibling = document.getElementById("sibling-after-stray-div-end");
+  const sibling = document.getElementById("sibling-after-stray-end");
   assert_equals(sibling.parentElement, outerDiv);
 
-  const circleAfterStray = document.getElementById("circle-after-stray-div-end");
+  const straySvgHost = document.getElementById("stray-svg-host");
+  assert_equals(straySvgHost.querySelector("p"), null,
+    "stray </p> must not fall through to 'in body' and create <p>");
+  assert_equals(straySvgHost.querySelector("br"), null,
+    "stray </br> must not fall through to 'in body' and create <br>");
+
+  const circleAfterStray = document.getElementById("circle-after-stray-end");
   assert_not_equals(circleAfterStray, null);
   assert_equals(circleAfterStray.namespaceURI, SVG_NS);
   assert_equals(circleAfterStray.parentElement, document.getElementById("stray-g"));
+
+  const circleAfterStraySvg = document.getElementById("circle-after-stray-svg-end");
+  assert_not_equals(circleAfterStraySvg, null);
+  assert_equals(circleAfterStraySvg.namespaceURI, SVG_NS);
+  assert_equals(document.getElementById("after-inner-template").parentElement,
+    document.getElementById("outer-fo"),
+    "stray </svg> inside <template for> must not pop outer <svg>");
 
   const unclosedCircle = document.getElementById("unclosed-circle");
   assert_not_equals(unclosedCircle, null);
@@ -90,6 +167,18 @@ test(() => {
   assert_equals(unclosedCircle.parentElement, document.getElementById("unclosed-g"));
   assert_equals(document.getElementById("after-unclosed-foreign").namespaceURI, HTML_NS);
 }, "Stray end tags and unclosed foreign elements inside <template for> stop at the <template> boundary");
+
+test(() => {
+  const breakoutDiv = document.getElementById("breakout-div");
+  assert_not_equals(breakoutDiv, null);
+  assert_equals(breakoutDiv.namespaceURI, HTML_NS);
+  assert_equals(breakoutDiv.parentElement, document.getElementById("breakout-svg-host"));
+
+  const circleAfter = document.getElementById("circle-after-breakout");
+  assert_not_equals(circleAfter, null);
+  assert_equals(circleAfter.namespaceURI, SVG_NS);
+  assert_equals(circleAfter.parentElement, document.getElementById("breakout-svg-host"));
+}, "HTML-breakout start tags inside SVG <template for> do not pop <template>");
 
 test(() => {
   const failedTemplate = document.getElementById("failed-for-in-body");
@@ -107,11 +196,68 @@ test(t => {
   t.add_cleanup(() => iframe.remove());
   const doc = iframe.contentDocument;
   doc.open();
-  doc.write("<!doctype html><body><math><annotation-xml id='ax'><?marker name='live-ax'></annotation-xml></math>");
-  const ax = doc.getElementById("ax");
-  ax.setAttribute("encoding", "text/html");
+  doc.write("<!doctype html><body><math><annotation-xml id='ax-closed'><?marker name='live-ax'></annotation-xml>");
+  doc.write("<annotation-xml id='ax-ns'><?marker name='ns-ax'></annotation-xml></math>");
+  const axClosed = doc.getElementById("ax-closed");
+  axClosed.setAttribute("encoding", "text/html");
+  const axNs = doc.getElementById("ax-ns");
+  axNs.setAttributeNS("http://example.com/ns", "encoding", "text/html");
   doc.write("<template for='live-ax'><a id='live-ax-link' href='#'>html</a></template>");
+  doc.write("<template for='ns-ax'><mrow id='ns-ax-mrow'><mi>x</mi></mrow></template>");
   doc.close();
   assert_equals(doc.getElementById("live-ax-link").namespaceURI, HTML_NS);
+  assert_equals(doc.getElementById("ns-ax-mrow").namespaceURI, MATHML_NS);
 }, "<template for> targeting closed <annotation-xml> checks live no-namespace encoding attribute");
+
+test(t => {
+  const iframe = document.createElement("iframe");
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  const doc = iframe.contentDocument;
+  doc.open();
+  doc.write("<!doctype html><body><math><annotation-xml id='ax-open' encoding='text/html'><?marker name='open-ax'>");
+  doc.getElementById("ax-open").removeAttribute("encoding");
+  doc.write("<template for='open-ax'><a id='open-ax-link' href='#'>html</a></template></annotation-xml></math>");
+  doc.close();
+  assert_equals(doc.getElementById("open-ax-link").namespaceURI, HTML_NS,
+    "open <annotation-xml> on stack uses parse-time HTML integration point, ignoring live encoding removal");
+}, "<template for> targeting open <annotation-xml> uses parse-time HTML integration point");
+
+test(t => {
+  const iframe = document.createElement("iframe");
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  const doc = iframe.contentDocument;
+  doc.open();
+  doc.write("<!doctype html><body>");
+  const custom = doc.createElementNS("http://example.com/ns", "custom-host");
+  custom.appendChild(doc.createProcessingInstruction("marker", 'name="custom-ns-slot"'));
+  doc.body.appendChild(custom);
+  doc.write("<template for='custom-ns-slot'><span id='custom-ns-child'>hi</span></template>");
+  doc.close();
+  assert_equals(doc.getElementById("custom-ns-child").namespaceURI, HTML_NS);
+}, "<template for> targeting custom XML namespace element clamps to HTML namespace");
+
+test(t => {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  t.add_cleanup(() => {
+    delete window.mxssTriggered;
+    host.remove();
+  });
+  host.innerHTML =
+    `<svg id="mxss-svg"><?marker name="mxss-m"></svg>` +
+    `<template for="mxss-m"><style>p[class="<img id=mxss-img src=x onerror=window.mxssTriggered=true>"] {}</style></template>`;
+  const svg = host.querySelector("#mxss-svg");
+  const style = svg.querySelector("style");
+  assert_not_equals(style, null);
+  assert_equals(style.namespaceURI, SVG_NS);
+
+  const reparse = document.createElement("div");
+  document.body.appendChild(reparse);
+  t.add_cleanup(() => reparse.remove());
+  reparse.innerHTML = svg.outerHTML;
+  assert_equals(window.mxssTriggered, undefined);
+  assert_equals(reparse.querySelector("#mxss-img"), null);
+}, "SVG <template for> parses <style> as SVG <style> without mXSS on serialize-and-reparse");
 </script>

@@ -49,11 +49,10 @@
 // inexact operations are softmax, the probability-weighted sum, and the
 // RMSNorm statistics, root, quotient and product.
 //
-// References: the composed graph evaluated in binary64 (numpy float64) without
-// rounding any intermediate, rounded once to the output dtype with round to
-// nearest even; cross-checked with mpmath at 50 digits (both roundings agree
-// element for element). See derive_references.py next to this file's
-// submission notes.
+// References: the composed graph evaluated in binary64 without rounding any
+// intermediate to the output dtype, then rounded once to the output dtype with
+// round to nearest even. Evaluating at 50 significant decimal digits instead
+// gives the same rounded values for every element.
 //
 // Tolerance: the shared getPrecisionTolerance sums one allowance per operator
 // (matmul 2 * K, softmax 3 * N + 3, reduceMean R + 2, add and mul 1, data

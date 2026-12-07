@@ -157,13 +157,14 @@ for (const { name, setup, trigger, waitForCommit } of [
     const transition = w.navigation.transition;
     assert_not_equals(transition, null);
 
+    const committedEntry = w.navigation.currentEntry;
     openAndWrite(w.document);
 
     assert_true(abortSignal.aborted);
     assert_true(navigateerrorCalled);
     await promise_rejects_dom(t, "AbortError", w.DOMException, transition.finished);
     if (result) {
-      await assertCommittedFulfillsFinishedRejectsDOM(t, result, result.committed ? await result.committed : w.navigation.currentEntry, "AbortError", w);
+      await assertCommittedFulfillsFinishedRejectsDOM(t, result, committedEntry, "AbortError", w);
     }
     assert_equals(w.document.body.textContent, "opened");
     await new Promise(resolve => t.step_timeout(resolve, 30));

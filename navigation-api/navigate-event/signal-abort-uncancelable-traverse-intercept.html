@@ -1,0 +1,53 @@
+<!doctype html>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+for (const [name, abort] of [
+  ["window.stop()", w => w.stop()],
+  ["document.open()", w => { w.document.open(); w.document.close(); }],
+]) {
+  promise_test(async t => {
+    const iframe = document.createElement("iframe");
+    iframe.src = "/common/blank.html";
+    document.body.appendChild(iframe);
+    t.add_cleanup(() => iframe.remove());
+    await new Promise(resolve => iframe.addEventListener("load", () => t.step_timeout(resolve, 0), { once: true }));
+    const w = iframe.contentWindow;
+
+    await w.navigation.navigate("#a").finished;
+    await w.navigation.navigate("#b").finished;
+
+    let abortSignal;
+    let navigateerrorCalled = false;
+    let handlerCalled = false;
+
+    let hashchangePromise;
+    w.navigation.onnavigatesuccess = t.unreached_func("navigatesuccess must not fire");
+    w.navigation.onnavigateerror = t.step_func(() => {
+      navigateerrorCalled = true;
+    });
+    w.navigation.onnavigate = t.step_func(e => {
+      assert_false(e.cancelable);
+      assert_true(e.canIntercept);
+      abortSignal = e.signal;
+      e.intercept({ handler: () => { handlerCalled = true; } });
+      abort(w);
+      // Register after abort(w) because document.open() erases existing
+      // event listeners on w.
+      hashchangePromise = new Promise(resolve => w.addEventListener("hashchange", resolve, { once: true }));
+    });
+
+    const result = w.navigation.back();
+    await promise_rejects_dom(t, "AbortError", w.DOMException, result.finished);
+    await hashchangePromise;
+
+    assert_true(abortSignal.aborted);
+    assert_true(navigateerrorCalled);
+    assert_false(handlerCalled, "intercept handler must not run after abort");
+    assert_equals(w.navigation.transition, null, "navigation.transition must not be created after abort");
+    assert_equals(w.location.hash, "#a", "uncancelable traversal must still proceed");
+  }, `${name} after intercept() in an uncancelable same-document traverse navigate listener does not cancel traversal or leak transition`);
+}
+</script>
+</body>

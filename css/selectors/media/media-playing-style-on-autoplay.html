@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<title>CSS style for :playing pseudo-class on videos with autoplay</title>
+<link rel="help" href="https://drafts.csswg.org/selectors/#video-state">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/media.js"></script>
+<style>
+  #playing:playing { outline-color: green; }
+</style>
+<body>
+  <video id="playing" width="300" height="300" muted autoplay loop></video>
+  <script>
+    const GREEN = "rgb(0, 128, 0)";
+
+    promise_test(async (t) => {
+      const video = document.querySelector("#playing");
+      t.add_cleanup(() => { video.pause(); video.removeAttribute("src"); });
+      await new Promise((r) => {
+        video.addEventListener("play", r, { once: true });
+        video.src = getVideoURI("/media/counting");
+      });
+      assert_equals(getComputedStyle(video).outlineColor, GREEN,
+                    ":playing rule must apply on video with autoplay");
+    }, "CSS fires for :playing when autoplay is triggered");
+  </script>
+</body>

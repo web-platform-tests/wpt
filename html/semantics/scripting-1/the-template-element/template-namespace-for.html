@@ -241,4 +241,39 @@ test(t => {
     "SVG <style> is not HTML raw text, so <b> parses as an element during the initial parse");
   assert_equals(breakout.namespaceURI, HTML_NS);
 }, "SVG <template for> parses <style> as foreign SVG <style> rather than HTML raw text");
+
+test(t => {
+  const iframe = document.createElement("iframe");
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  const win = iframe.contentWindow;
+  const doc = iframe.contentDocument;
+  let captured = null;
+  class CapturedTemplate extends win.HTMLTemplateElement {
+    constructor() {
+      super();
+      captured = this;
+      this.removeAttribute("is");
+    }
+  }
+  win.customElements.define("captured-template", CapturedTemplate, { extends: "template" });
+  doc.open();
+  doc.write("<!doctype html><body><svg id='is-svg'><?marker name='is-slot'></svg>");
+  doc.write("<template id='is-tpl' is='captured-template' for='is-slot'><circle id='is-circle'/></template>");
+  doc.write("<svg id='is-unknown-svg'><?marker name='is-unknown-slot'></svg>");
+  doc.write("<template id='is-unknown-tpl' is='unregistered-template' for='is-unknown-slot'><circle id='is-unknown-circle'/></template>");
+  doc.close();
+  assert_not_equals(captured, null);
+  assert_equals(doc.getElementById("is-tpl"), captured,
+    "<template for> with an 'is' attribute must not patch and must remain in the DOM");
+  assert_equals(doc.getElementById("is-circle"), null);
+  assert_equals(captured.content.firstElementChild.namespaceURI, HTML_NS);
+  captured.innerHTML = "<circle/>";
+  assert_equals(captured.content.firstElementChild.namespaceURI, HTML_NS);
+
+  const unknownCircle = doc.getElementById("is-unknown-circle");
+  assert_not_equals(unknownCircle, null,
+    "unregistered 'is' attribute does not apply as a custom element, so patching succeeds");
+  assert_equals(unknownCircle.namespaceURI, SVG_NS);
+}, "<template for> does not patch when 'is' applies as a custom element");
 </script>

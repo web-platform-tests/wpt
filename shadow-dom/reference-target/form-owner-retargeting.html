@@ -71,5 +71,45 @@ for (const mode of ["open", "closed"]) {
     assert_equals(label.control, host, "label.control");
     assert_equals(label.form, host, "label.form");
   }, `label.form returns the shadow host (${mode})`);
+
+  test(t => {
+    const host = document.createElement("x-form");
+    host.id = "scope-host";
+    host.hostMarker = "host";
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    host.attachShadow({ mode, referenceTarget: "f" }).innerHTML =
+        '<form id="f"><input name="secret"></form>';
+    const input = document.createElement("input");
+    input.setAttribute("form", "scope-host");
+    input.setAttribute("onclick", "window.scopeResult = [typeof secret, typeof hostMarker]");
+    document.body.append(input);
+    t.add_cleanup(() => {
+      input.remove();
+      delete window.scopeResult;
+    });
+    assert_equals(input.form, host, "input.form");
+    input.click();
+    assert_array_equals(window.scopeResult, ["undefined", "undefined"],
+                        "neither the form in the shadow tree nor the host is in scope");
+  }, `A form owner in a shadow tree is not in the scope of event handlers (${mode})`);
 }
+
+test(t => {
+  const form = document.createElement("form");
+  form.id = "scope-form";
+  form.innerHTML = '<input name="visible">';
+  document.body.append(form);
+  t.add_cleanup(() => form.remove());
+  const input = document.createElement("input");
+  input.setAttribute("form", "scope-form");
+  input.setAttribute("onclick", "window.scopeResult = typeof visible");
+  document.body.append(input);
+  t.add_cleanup(() => {
+    input.remove();
+    delete window.scopeResult;
+  });
+  input.click();
+  assert_equals(window.scopeResult, "object");
+}, "A form owner in the same tree is in the scope of event handlers");
 </script>

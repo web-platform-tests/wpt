@@ -343,7 +343,7 @@ promise_test(async t => {
   document.body.appendChild(picture);
   await loaded;
   assert_equals(getSelectedCandidate(img.currentSrc), 'source-ar');
-}, '<picture><source> with width/height attributes overrides <img> aspect ratio for normative 2D selection');
+}, '<picture><source> with width/height attributes overrides <img> aspect ratio');
 
 promise_test(async t => {
   const token = ++nextId;
@@ -361,7 +361,7 @@ promise_test(async t => {
   document.body.appendChild(picture);
   await loaded;
   assert_equals(getSelectedCandidate(img.currentSrc), 'img-ar');
-}, '<picture><source> without width/height attributes inherits <img> aspect ratio for normative 2D selection');
+}, '<picture><source> without width/height attributes inherits <img> aspect ratio');
 
 promise_test(async t => {
   const token = ++nextId;
@@ -389,7 +389,7 @@ promise_test(async t => {
   source.media = '(max-width: 0px)';
   await reloaded;
   assert_equals(getSelectedCandidate(img.currentSrc), 'img-1024');
-}, '<picture> falling back from <source> with width/height resets dimension attribute source to <img> for normative 2D selection');
+}, '<picture> falling back from <source> with width/height resets dimension attribute source to <img>');
 
 promise_test(async t => {
   const token = ++nextId;
@@ -725,7 +725,7 @@ for (const tc of [
     document.body.appendChild(img);
     await loaded;
     assert_equals(getSelectedCandidate(img.currentSrc), dpr <= 1 ? 'a' : 'b');
-  }, `<img>: cover 100px 100px with a 6:5 aspect ratio from ${tc.label} (concreteWidth=120px) selects the exact density match`);
+  }, `<img>: cover 100px 100px with a 6:5 aspect ratio from ${tc.label} (concreteWidth=120px, densities 1x and 2x) selects 1x if DPR <= 1 and 2x otherwise`);
 }
 
 // The content box isn't rounded: a 1px x 1.25px box with object-fit: cover gives concreteWidth=125px

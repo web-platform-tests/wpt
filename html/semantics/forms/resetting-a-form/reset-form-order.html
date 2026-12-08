@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Resetting a form resets controls in tree order</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/#concept-form-reset">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="container"></div>
+<script>
+"use strict";
+
+const log = [];
+customElements.define("reset-logger", class extends HTMLElement {
+  static formAssociated = true;
+  constructor() {
+    super();
+    this.elementInternals = this.attachInternals();
+  }
+  formResetCallback() {
+    log.push(this.id);
+  }
+});
+
+function logger(id) {
+  const el = document.createElement("reset-logger");
+  el.id = id;
+  return el;
+}
+
+function radio(id) {
+  const el = document.createElement("input");
+  el.type = "radio";
+  el.name = "r";
+  el.id = id;
+  el.defaultChecked = true;
+  return el;
+}
+
+test(t => {
+  const container = document.getElementById("container");
+  t.add_cleanup(() => {
+    container.textContent = "";
+    log.length = 0;
+  });
+  const form = document.createElement("form");
+  form.id = "f";
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(logger);
+  container.append(form);
+  form.append(c);
+  container.append(d);
+  container.prepend(a);
+  form.prepend(b);
+  form.append(e);
+  d.setAttribute("form", "f");
+  a.setAttribute("form", "f");
+  assert_array_equals([a, b, c, d, e].map(el => el.elementInternals.form),
+                      [form, form, form, form, form], "form owners");
+
+  form.reset();
+  assert_array_equals(log, ["a", "b", "c", "e", "d"]);
+}, "formResetCallback is called in tree order, not association order");
+
+test(t => {
+  const container = document.getElementById("container");
+  t.add_cleanup(() => {
+    container.textContent = "";
+  });
+  const form = document.createElement("form");
+  form.id = "f";
+  const r1 = radio("r1");
+  const r2 = radio("r2");
+  container.append(r1, form);
+  form.append(r2);
+  r1.setAttribute("form", "f");
+  assert_equals(r1.form, form, "r1 form owner");
+  assert_equals(r2.form, form, "r2 form owner");
+  r1.checked = true;
+  assert_false(r2.checked, "r2 is unchecked before reset");
+
+  form.reset();
+  assert_false(r1.checked, "r1 is unchecked after reset");
+  assert_true(r2.checked, "r2 is checked after reset");
+}, "Radio buttons in the same group with the checked attribute: the last in tree order ends up " +
+   "checked");
+
+test(t => {
+  const container = document.getElementById("container");
+  t.add_cleanup(() => {
+    container.textContent = "";
+  });
+  const form = document.createElement("form");
+  form.id = "f";
+  const r1 = radio("r1");
+  const r2 = radio("r2");
+  container.append(form, r2);
+  form.append(r1);
+  r2.setAttribute("form", "f");
+  r1.checked = true;
+  assert_false(r2.checked, "r2 is unchecked before reset");
+
+  form.reset();
+  assert_false(r1.checked, "r1 is unchecked after reset");
+  assert_true(r2.checked, "r2 is checked after reset");
+}, "Radio buttons in the same group with the checked attribute, one associated through the " +
+   "form attribute after the form: the last in tree order ends up checked");
+</script>

@@ -99,7 +99,7 @@ function check(imgOrPicture, img, refId) {
 }
 
 // `h` holds the height descriptors (if any) of the 50w and 51w candidates.
-// The concrete object size of each img is 10px x 100px.
+// Unless overridden by `style`, each img's content box is 10px x 100px.
 const tests = [
   {loading: 'lazy', sizes: 'auto', width: '1', height: '1', h: ['', ''], ref: 'ref1'},
   {loading: 'lazy', sizes: 'auto', width: '1', height: '1', style: 'object-fit: fill', h: ['', ''], ref: 'ref1'},
@@ -401,8 +401,8 @@ onload = () => {
     await initialLoaded;
     assert_equals(baseUrl(img.currentSrc), ref1);
 
-    // Changing a dimension attribute without changing the selected candidate
-    // URL should not trigger a reload or other side effects.
+    // Changing a dimension attribute isn't a relevant mutation, and CSS fixes
+    // the content box, so this fires no events.
     let unexpectedEvent = false;
     img.onload = img.onerror = () => { unexpectedEvent = true; };
     img.height = 50;
@@ -410,7 +410,7 @@ onload = () => {
     assert_false(unexpectedEvent);
     assert_equals(baseUrl(img.currentSrc), ref1);
 
-    let reloaded = waitForLoad(t, img);
+    const reloaded = waitForLoad(t, img);
     img.height = 1;
     img.sizes = 'auto, 1px';
     await reloaded;

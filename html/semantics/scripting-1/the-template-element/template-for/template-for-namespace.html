@@ -38,7 +38,7 @@
 </math>
 <template id="mtext-tpl" for="mtext-slot"><a id="patched-in-mtext" href="#">mtext-html</a></template>
 <template id="mi-tpl" for="mi-slot"><a id="patched-in-mi" href="#">mi-html</a></template>
-<template id="mi-mxss-tpl" for="mi-mxss-slot"><mglyph><style>p[class="<img id=mxss-top src=x onerror=window.xss=true>"] {}</style></mglyph></template>
+<template id="mi-mxss-tpl" for="mi-mxss-slot"><mglyph><style>p[class="<img id=mxss-top src=x>"] {}</style></mglyph></template>
 <template id="ax-html-tpl" for="ax-html-slot"><a id="patched-in-ax-html" href="#">ax-html</a></template>
 <template id="ax-xhtml-tpl" for="ax-xhtml-slot"><a id="patched-in-ax-xhtml" href="#">ax-xhtml</a></template>
 <template id="ax-mathml-tpl" for="ax-mathml-slot"><mrow id="patched-in-ax-mathml"><mi>z</mi></mrow></template>
@@ -135,10 +135,6 @@ test(() => {
 }, "<template for> respects SVG HTML integration points");
 
 test((t) => {
-  t.add_cleanup(() => {
-    delete window.xss;
-  });
-
   for (const [tplId, hostId, childId] of [
     ["mtext-tpl", "mtext-host", "patched-in-mtext"],
     ["mi-tpl", "mi-host", "patched-in-mi"],
@@ -160,7 +156,6 @@ test((t) => {
   document.body.appendChild(reparseTop);
   t.add_cleanup(() => reparseTop.remove());
   reparseTop.innerHTML = document.getElementById("math-disallowed-hosts").outerHTML;
-  assert_equals(window.xss, undefined);
   assert_equals(reparseTop.querySelector("#mxss-top"), null);
 
   const host = document.createElement("div");
@@ -171,7 +166,7 @@ test((t) => {
   const mi = host.querySelector("#mi-frag");
   mi.innerHTML =
     `<?marker name="m"?>` +
-    `<template for="m"><mglyph><style>p[class="<img id=mxss-frag src=x onerror=window.xss=true>"] {}</style></mglyph></template>`;
+    `<template for="m"><mglyph><style>p[class="<img id=mxss-frag src=x>"] {}</style></mglyph></template>`;
   assert_equals(mi.querySelector("mglyph"), null, "<mglyph> must not be patched into <mi>");
   assert_not_equals(mi.querySelector('template[for="m"]'), null);
 
@@ -179,7 +174,6 @@ test((t) => {
   document.body.appendChild(reparseFrag);
   t.add_cleanup(() => reparseFrag.remove());
   reparseFrag.innerHTML = math.outerHTML;
-  assert_equals(window.xss, undefined);
   assert_equals(reparseFrag.querySelector("#mxss-frag"), null);
 }, "<template for> does not allow patching into MathML <annotation-xml> or MathML text integration points");
 

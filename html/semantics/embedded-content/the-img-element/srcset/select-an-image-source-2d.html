@@ -560,7 +560,7 @@ promise_test(async t => {
   const c = label => candidateUrl(label, token);
   // With contain 1024px 128px and width=128 height=128 (1:1), concreteWidth=128px so 'small' (1x*dpr) is selected.
   // Removing `height` clears the dimension attribute aspect ratio so concreteWidth falls back to 1024px,
-  // re-normalizing 'small' below DPR and selecting 'large' (1x*dpr at 1024px) without mutating srcset.
+  // re-normalizing 'small' below DPR and selecting 'large' (1x*dpr at 1024px) on the next relevant mutation.
   const img = document.createElement('img');
   t.add_cleanup(() => img.remove());
   img.width = 128;
@@ -574,9 +574,10 @@ promise_test(async t => {
 
   const reloaded = waitForLoad(t, img, 'img after removeAttribute');
   img.removeAttribute('height');
+  img.sizes = 'contain 1024px 128px, 2049px';
   await reloaded;
   assert_equals(getSelectedCandidate(img.currentSrc), 'large');
-}, 'removing height attribute on img with contain 2D sizes clears aspect ratio and re-selects wider DPR-matching candidate');
+}, 'removing height attribute on img with contain 2D sizes clears aspect ratio and re-selects wider DPR-matching candidate on subsequent sizes mutation');
 
 promise_test(async t => {
   const token = ++nextId;
@@ -701,4 +702,44 @@ for (const tc of auto2DTests) {
     }
   }, `<picture><source>: ${tc.desc}`);
 }
+
+// A 6:5 aspect ratio isn't exactly representable in binary floating point, but the concrete
+// width (100 * 6 / 5 = 120) and the resulting densities (1 and 2) are exact.
+for (const tc of [
+  {label: 'h descriptors', attrs: {}, srcset: c => `${c('a')} 120w 100h, ${c('b')} 240w 200h`},
+  {label: 'width and height attributes', attrs: {width: '6', height: '5'}, srcset: c => `${c('a')} 120w, ${c('b')} 240w`},
+]) {
+  promise_test(async t => {
+    const token = ++nextId;
+    const c = label => candidateUrl(label, token);
+    const img = document.createElement('img');
+    t.add_cleanup(() => img.remove());
+    for (const [name, value] of Object.entries(tc.attrs)) {
+      img.setAttribute(name, value);
+    }
+    img.sizes = 'cover 100px 100px';
+    img.srcset = tc.srcset(c);
+    const loaded = waitForLoad(t, img, 'img');
+    document.body.appendChild(img);
+    await loaded;
+    assert_equals(getSelectedCandidate(img.currentSrc), dpr <= 1 ? 'a' : 'b');
+  }, `<img>: cover 100px 100px with a 6:5 aspect ratio from ${tc.label} (concreteWidth=120px) selects the exact density match`);
+}
+
+// The content box isn't rounded: a 1px x 1.25px box with object-fit: cover gives concreteWidth=125px
+// (densities 0.8 and 8), not 100px. Without 2D sizes, the 1px width (or fallback) selects 'a'.
+promise_test(async t => {
+  const token = ++nextId;
+  const c = label => candidateUrl(label, token);
+  const img = document.createElement('img');
+  t.add_cleanup(() => img.remove());
+  img.loading = 'lazy';
+  img.sizes = 'auto, 1px';
+  img.style.cssText = 'width: 1px; height: 1.25px; object-fit: cover';
+  img.srcset = `${c('a')} 100w 1h, ${c('b')} 1000w 10h`;
+  const loaded = waitForLoad(t, img, 'auto img');
+  document.body.appendChild(img);
+  await loaded;
+  assert_equals(getSelectedCandidate(img.currentSrc), dpr <= 0.8 ? 'a' : 'b');
+}, '<img>: sizes="auto" with object-fit: cover uses the unrounded content box height');
 </script>

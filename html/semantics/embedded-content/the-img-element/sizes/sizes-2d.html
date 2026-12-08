@@ -451,7 +451,7 @@ onload = () => {
     await loaded;
     assert_equals(img.width, 10);
     assert_equals(img.height, 10);
-  }, '2D sizes scales density-corrected natural dimensions and updates on dynamic sizes mutation');
+  }, '2D sizes scale density-corrected natural dimensions, which update on dynamic sizes mutation');
 
   // Dynamically mutating 2D sizes on <source> re-selects the image candidate.
   async_promise_test(async (t) => {
@@ -498,7 +498,7 @@ onload = () => {
     img.sizes = 'cover 10px 1000px, 2px';
     await loaded;
     assert_equals(img.currentSrc.split('?')[0], ref2);
-  }, 'Dynamically mutating width/height on eager <img> with explicit 2D sizes updates currentSrc on subsequent sizes mutation');
+  }, 'Dynamically mutating height on eager <img> with explicit 2D sizes updates currentSrc on subsequent sizes mutation');
 
   async_promise_test(async (t) => {
     const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];
@@ -755,7 +755,7 @@ onload = () => {
     tallIframe.contentDocument.body.appendChild(tallImg);
     await tallImgLoaded;
     assert_equals(tallImg.currentSrc.split('?')[0], ref2);
-  }, '2D sizes in an <iframe> resolves vw and vh against the iframe viewport');
+  }, '2D sizes in an <iframe> resolve vw and vh against the iframe viewport');
 
   done();
 }

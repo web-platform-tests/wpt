@@ -84,7 +84,9 @@ promise_test(async t => {
 
   await collect(t);
 
-  assert_equals(labels.length, 0, "length after GC");
-  assert_equals(labels[0], undefined, "item after GC");
+  // Labeled controls don't depend on being connected, so the label still labels
+  // the input in the disconnected tree, as without reference targets.
+  assert_equals(labels.length, 1, "length after GC");
+  assert_true(labels[0] instanceof HTMLLabelElement, "item after GC");
 }, ".labels keeps working after its whole tree is removed from the document and only the list is referenced");
 </script>

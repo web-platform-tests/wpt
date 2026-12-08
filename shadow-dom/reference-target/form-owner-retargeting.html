@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Form owner getters retarget a form reached through a reference target</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+function makeHost(t, mode) {
+  const host = document.createElement("x-form");
+  host.id = "host";
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  const shadow = host.attachShadow({ mode, referenceTarget: "f" });
+  shadow.innerHTML = '<form id="f"></form>';
+  return host;
+}
+
+customElements.define("x-face", class extends HTMLElement {
+  static formAssociated = true;
+  constructor() {
+    super();
+    this.elementInternals = this.attachInternals();
+  }
+});
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const host = makeHost(t, mode);
+    const face = document.createElement("x-face");
+    face.setAttribute("form", "host");
+    document.body.append(face);
+    t.add_cleanup(() => face.remove());
+    assert_equals(face.elementInternals.form, host);
+  }, `ElementInternals.form returns the shadow host (${mode})`);
+}
+
+customElements.define("x-face-callback", class extends HTMLElement {
+  static formAssociated = true;
+  constructor() {
+    super();
+    this.forms = [];
+  }
+  formAssociatedCallback(form) {
+    this.forms.push(form);
+  }
+});
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const host = makeHost(t, mode);
+    const face = document.createElement("x-face-callback");
+    face.setAttribute("form", "host");
+    document.body.append(face);
+    t.add_cleanup(() => face.remove());
+    assert_array_equals(face.forms, [host]);
+  }, `formAssociatedCallback is given the shadow host (${mode})`);
+
+  test(t => {
+    const host = document.createElement("x-input");
+    host.id = "label-host";
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    host.attachShadow({ mode, referenceTarget: "input" }).innerHTML =
+        '<form><input id="input"></form>';
+    const label = document.createElement("label");
+    label.htmlFor = "label-host";
+    document.body.append(label);
+    t.add_cleanup(() => label.remove());
+    assert_equals(label.control, host, "label.control");
+    assert_equals(label.form, host, "label.form");
+  }, `label.form returns the shadow host (${mode})`);
+}
+</script>

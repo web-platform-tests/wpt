@@ -23,6 +23,12 @@
       return host;
     }
 
+    test(() => {
+      assert_true("anchorElement" in HTMLElement.prototype ||
+                  "interestForElement" in HTMLButtonElement.prototype,
+                  "anchorElement or interestForElement is supported");
+    }, "A nonstandard reflecting property with an IDL setter is supported");
+
     run_test_for_nonstandard_reflecting_properties(append_test_declaratively_with_invalid_ref_target, test_idl_setter, "");
   </script>
 </body>

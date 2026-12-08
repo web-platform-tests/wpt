@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Controls associated with a form across shadow trees are in shadow-including tree order</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-form-elements">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+function makeInput(name, value) {
+  const input = document.createElement("input");
+  input.name = name;
+  input.value = value;
+  input.setAttribute("form", "host");
+  return input;
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const container = document.createElement("div");
+    t.add_cleanup(() => container.remove());
+
+    // Shadow-including tree order is a, the shadow tree of host (b), host's
+    // children (d), and then c.
+    const a = makeInput("a", "1");
+    const host = document.createElement("x-form");
+    host.id = "host";
+    const shadow = host.attachShadow({ mode, referenceTarget: "f" });
+    shadow.innerHTML = '<form id="f"><input name="b" value="2"></form>';
+    const form = shadow.getElementById("f");
+    const b = form.firstElementChild;
+    const d = makeInput("d", "4");
+    host.append(d);
+    const c = makeInput("c", "3");
+    container.append(a, host, c);
+    document.body.append(container);
+
+    for (const input of [a, c, d]) {
+      assert_equals(input.form, host, `${input.name}.form`);
+    }
+    assert_array_equals(Array.from(form.elements), [a, b, d, c], "form.elements");
+    assert_array_equals(Array.from(new FormData(form)), [["a", "1"], ["b", "2"], ["d", "4"], ["c", "3"]],
+                        "FormData entries");
+  }, `form.elements and FormData use shadow-including tree order (${mode})`);
+}
+</script>

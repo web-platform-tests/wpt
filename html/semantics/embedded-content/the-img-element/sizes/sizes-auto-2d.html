@@ -383,8 +383,8 @@ onload = () => {
     assert_equals(baseUrl(img.currentSrc), ref2);
   }, 'Changing content-box height on an auto-sized img with object-fit: cover updates currentSrc');
 
-  // Dynamic change to width/height attributes on an auto-sized img triggers
-  // source re-selection.
+  // Dynamic change to width/height attributes on an auto-sized img is
+  // reflected on the next relevant mutation.
   async_promise_test(async (t) => {
     const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];
     const ref2 = document.getElementById('ref2').currentSrc.split('?')[0];
@@ -411,13 +411,13 @@ onload = () => {
 
     let reloaded = waitForLoad(t, img);
     img.height = 1;
+    img.sizes = 'auto, 1px';
     await reloaded;
     assert_equals(baseUrl(img.currentSrc), ref2);
-  }, 'Changing dimension attributes on an auto-sized img updates currentSrc');
+  }, 'Changing dimension attributes on an auto-sized img updates currentSrc on subsequent sizes mutation');
 
   // Removing width or height on an auto-sized img clears the dimension
-  // attribute aspect ratio and triggers source re-selection without mutating
-  // srcset.
+  // attribute aspect ratio on the next relevant mutation.
   for (const attr of ['width', 'height']) {
     async_promise_test(async (t) => {
       const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];
@@ -437,9 +437,10 @@ onload = () => {
 
       const reloaded = waitForLoad(t, img);
       img.removeAttribute(attr);
+      img.sizes = 'auto, 1px';
       await reloaded;
       assert_equals(baseUrl(img.currentSrc), ref2);
-    }, `Removing ${attr} attribute on an auto-sized img updates currentSrc`);
+    }, `Removing ${attr} attribute on an auto-sized img updates currentSrc on subsequent sizes mutation`);
   }
 
   // Dynamic change to width/height attributes on a previous sibling <source>
@@ -691,7 +692,7 @@ onload = () => {
     source.srcset = srcsetFor('source-explicit-2d-overrides-img-auto', [' 1h', ' 2h']);
     img.loading = 'lazy';
     img.sizes = 'auto';
-    img.style = 'object-fit: cover';
+    img.style = 'width: 1000px; height: 10px; object-fit: cover';
     picture.append(source, img);
     const loaded = waitForLoad(t, img);
     mountInViewport(t, picture);

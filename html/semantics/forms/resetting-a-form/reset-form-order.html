@@ -35,7 +35,7 @@ function radio(id) {
   return el;
 }
 
-test(t => {
+function setUpLoggers(t) {
   const container = document.getElementById("container");
   t.add_cleanup(() => {
     container.textContent = "";
@@ -54,10 +54,24 @@ test(t => {
   a.setAttribute("form", "f");
   assert_array_equals([a, b, c, d, e].map(el => el.elementInternals.form),
                       [form, form, form, form, form], "form owners");
+  return form;
+}
 
+test(t => {
+  const form = setUpLoggers(t);
   form.reset();
   assert_array_equals(log, ["a", "b", "c", "e", "d"]);
 }, "formResetCallback is called in tree order, not association order");
+
+promise_test(async t => {
+  const form = setUpLoggers(t);
+  const button = document.createElement("button");
+  button.type = "reset";
+  form.append(button);
+  button.click();
+  await Promise.resolve();
+  assert_array_equals(log, ["a", "b", "c", "e", "d"]);
+}, "formResetCallback is called in tree order when a reset button is activated");
 
 test(t => {
   const container = document.getElementById("container");

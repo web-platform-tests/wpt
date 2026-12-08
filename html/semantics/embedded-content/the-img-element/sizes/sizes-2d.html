@@ -194,8 +194,8 @@ const tests = [
   {sizes: 'cover 10px 1000px, 1000px', width: '.5', height: '0.005', h: ['', ''], ref: 'ref1'},
   {sizes: 'cover 10px 1000px, 1000px', width: '1e3', height: '100', h: ['', ''], ref: 'ref1'},
   // Zero, percentage, negative, or non-numeric dimension attributes give a null
-  // dimension attribute aspect ratio, so the box width is used rather than 0,
-  // negative, or +1 (-1/-1).
+  // dimension attribute aspect ratio, so the source size width is used rather
+  // than 0, negative, or +1 (-1/-1).
   {sizes: 'contain 1000px 10px, 1px', width: '0', height: '1', h: ['', ''], ref: 'ref2'},
   {sizes: 'contain 1000px 10px, 1px', width: '1', height: '0', h: ['', ''], ref: 'ref2'},
   {sizes: 'cover 10px 1000px, 1000px', width: '100%', height: '1', h: ['', ''], ref: 'ref1'},
@@ -213,7 +213,8 @@ const tests = [
   // 1) In `contain 100px 10px, 100px`, candidate 1 (50w 500h -> ar 0.1 ->
   //    concreteWidth 1px -> 50x) uses its 'h' descriptor while candidate 2
   //    (51w -> no aspect ratio -> concreteWidth 100px -> 0.51x) falls back to
-  //    box width, so candidate 1 (ref1) wins if and only if candidate 1 uses 'h'.
+  //    the source size width, so candidate 1 (ref1) wins if and only if
+  //    candidate 1 uses 'h'.
   // 2) In `cover 10px 1000px, 1px` with width=100 height=1, candidate 1 (50w ->
   //    default ar 100 -> concreteWidth 100000px -> 0.0005x) uses default ar while
   //    candidate 2 (51w 5100h -> ar 0.01 -> concreteWidth 10px -> 5.1x) uses 'h'.
@@ -310,8 +311,8 @@ onload = () => {
     test_link_preload(obj, i);
   }
 
-  // Non-first 'auto' on a lazy <img> does not satisfy allows auto-sizes and is
-  // skipped in favor of the subsequent 2D source size.
+  // On a lazy <img>, a non-first 'auto' doesn't make the img allow auto-sizes,
+  // so it is skipped in favor of the subsequent 2D source size.
   {
     const img = document.createElement('img');
     img.loading = 'lazy';
@@ -335,7 +336,8 @@ onload = () => {
     check(picture, img, 'ref2');
   }
 
-  // A source with a width or height attribute does not use the img's.
+  // A source with only a width or only a height attribute has no dimension
+  // attribute aspect ratio and does not use the img's.
   {
     const picture = document.createElement('picture');
     const source = document.createElement('source');
@@ -451,8 +453,7 @@ onload = () => {
     assert_equals(img.height, 10);
   }, '2D sizes scales density-corrected natural dimensions and updates on dynamic sizes mutation');
 
-  // Dynamically mutating sizes between 2D values on <img> and <source>
-  // re-selects the image candidate.
+  // Dynamically mutating 2D sizes on <source> re-selects the image candidate.
   async_promise_test(async (t) => {
     const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];
     const ref2 = document.getElementById('ref2').currentSrc.split('?')[0];
@@ -523,7 +524,6 @@ onload = () => {
   // Dynamically mutating width/height attributes on a <source> with explicit
   // 2D sizes and no 'h' descriptors updates the dimension attribute aspect
   // ratio and re-selects the candidate.
-
   async_promise_test(async (t) => {
     const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];
     const ref2 = document.getElementById('ref2').currentSrc.split('?')[0];
@@ -704,7 +704,7 @@ onload = () => {
     assert_equals(img.currentSrc.split('?')[0], ref2);
   }, 'A preceding <source> with an unsupported type does not override <img> dimension attribute aspect ratio');
 
-  // 2D sizes inside an <iframe> resolves vw and vh against the iframe's own
+  // 2D sizes inside an <iframe> resolve vw and vh against the iframe's own
   // viewport width and height rather than the outer browsing context.
   async_promise_test(async (t) => {
     const ref1 = document.getElementById('ref1').currentSrc.split('?')[0];

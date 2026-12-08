@@ -27,15 +27,17 @@
 <template for="desc-slot"><a id="patched-in-desc" href="#">desc-html</a></template>
 <template for="title-slot"><a id="patched-in-title" href="#">title-html</a></template>
 
-<math>
-  <mtext><?marker name="mtext-slot"></mtext>
-  <mi><?marker name="mi-slot"></mi>
+<math id="math-disallowed-hosts">
+  <mtext id="mtext-host"><?marker name="mtext-slot"></mtext>
+  <mi id="mi-host"><?marker name="mi-slot"></mi>
+  <mi id="mi-mxss-host"><?marker name="mi-mxss-slot"></mi>
   <annotation-xml id="ax-html-host" encoding="text/html"><?marker name="ax-html-slot"></annotation-xml>
   <annotation-xml id="ax-xhtml-host" encoding="application/xhtml+xml"><?marker name="ax-xhtml-slot"></annotation-xml>
   <annotation-xml id="ax-mathml-host" encoding="application/mathml-presentation+xml"><?marker name="ax-mathml-slot"></annotation-xml>
 </math>
-<template for="mtext-slot"><a id="patched-in-mtext" href="#">mtext-html</a></template>
-<template for="mi-slot"><a id="patched-in-mi" href="#">mi-html</a></template>
+<template id="mtext-tpl" for="mtext-slot"><a id="patched-in-mtext" href="#">mtext-html</a></template>
+<template id="mi-tpl" for="mi-slot"><a id="patched-in-mi" href="#">mi-html</a></template>
+<template id="mi-mxss-tpl" for="mi-mxss-slot"><mglyph><style>p[class="<img id=mxss-top src=x onerror=window.xss=true>"] {}</style></mglyph></template>
 <template id="ax-html-tpl" for="ax-html-slot"><a id="patched-in-ax-html" href="#">ax-html</a></template>
 <template id="ax-xhtml-tpl" for="ax-xhtml-slot"><a id="patched-in-ax-xhtml" href="#">ax-xhtml</a></template>
 <template id="ax-mathml-tpl" for="ax-mathml-slot"><mrow id="patched-in-ax-mathml"><mi>z</mi></mrow></template>
@@ -128,22 +130,56 @@ test(() => {
   assert_equals(document.getElementById("patched-in-fo").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-desc").namespaceURI, HTML_NS);
   assert_equals(document.getElementById("patched-in-title").namespaceURI, HTML_NS);
-  assert_equals(document.getElementById("patched-in-mtext").namespaceURI, HTML_NS);
-  assert_equals(document.getElementById("patched-in-mi").namespaceURI, HTML_NS);
-}, "<template for> respects HTML integration points and MathML text integration points");
+}, "<template for> respects SVG HTML integration points");
 
-test(() => {
+test((t) => {
+  t.add_cleanup(() => {
+    delete window.xss;
+  });
+
   for (const [tplId, hostId, childId] of [
+    ["mtext-tpl", "mtext-host", "patched-in-mtext"],
+    ["mi-tpl", "mi-host", "patched-in-mi"],
     ["ax-html-tpl", "ax-html-host", "patched-in-ax-html"],
     ["ax-xhtml-tpl", "ax-xhtml-host", "patched-in-ax-xhtml"],
     ["ax-mathml-tpl", "ax-mathml-host", "patched-in-ax-mathml"],
   ]) {
     const tpl = document.getElementById(tplId);
-    assert_not_equals(tpl, null, `${tplId} must remain in the DOM when targeting <annotation-xml>`);
-    assert_equals(document.getElementById(childId), null, `${childId} must not be patched into <annotation-xml>`);
+    assert_not_equals(tpl, null, `${tplId} must remain in the DOM`);
+    assert_equals(document.getElementById(childId), null, `${childId} must not be patched`);
     assert_equals(document.getElementById(hostId).firstChild.nodeType, Node.PROCESSING_INSTRUCTION_NODE);
   }
-}, "<template for> does not allow patching into MathML <annotation-xml>");
+
+  const miMxssTpl = document.getElementById("mi-mxss-tpl");
+  assert_not_equals(miMxssTpl, null, "mi-mxss-tpl must remain in the DOM");
+  assert_equals(document.getElementById("mi-mxss-host").querySelector("mglyph"), null);
+
+  const reparseTop = document.createElement("div");
+  document.body.appendChild(reparseTop);
+  t.add_cleanup(() => reparseTop.remove());
+  reparseTop.innerHTML = document.getElementById("math-disallowed-hosts").outerHTML;
+  assert_equals(window.xss, undefined);
+  assert_equals(reparseTop.querySelector("#mxss-top"), null);
+
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  t.add_cleanup(() => host.remove());
+  host.innerHTML = `<math id="mi-frag-math"><mi id="mi-frag"></mi></math>`;
+  const math = host.querySelector("#mi-frag-math");
+  const mi = host.querySelector("#mi-frag");
+  mi.innerHTML =
+    `<?marker name="m"?>` +
+    `<template for="m"><mglyph><style>p[class="<img id=mxss-frag src=x onerror=window.xss=true>"] {}</style></mglyph></template>`;
+  assert_equals(mi.querySelector("mglyph"), null, "<mglyph> must not be patched into <mi>");
+  assert_not_equals(mi.querySelector('template[for="m"]'), null);
+
+  const reparseFrag = document.createElement("div");
+  document.body.appendChild(reparseFrag);
+  t.add_cleanup(() => reparseFrag.remove());
+  reparseFrag.innerHTML = math.outerHTML;
+  assert_equals(window.xss, undefined);
+  assert_equals(reparseFrag.querySelector("#mxss-frag"), null);
+}, "<template for> does not allow patching into MathML <annotation-xml> or MathML text integration points");
 
 test(() => {
   const outerDiv = document.getElementById("outer-div-for-stray-end-tag");

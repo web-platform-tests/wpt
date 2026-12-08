@@ -116,4 +116,28 @@ test(t => {
   assert_true(r2.checked, "r2 is checked after reset");
 }, "Radio buttons in the same group with the checked attribute, one associated through the " +
    "form attribute after the form: the last in tree order ends up checked");
+test(t => {
+  const container = document.getElementById("container");
+  t.add_cleanup(() => {
+    container.textContent = "";
+    log.length = 0;
+  });
+  const form = document.createElement("form");
+  const output = document.createElement("output");
+  output.value = "v";
+  const input = document.createElement("input");
+  input.defaultValue = "d";
+  const x = logger("x");
+  container.append(form);
+  form.append(output);
+  output.append(input, x);
+  input.value = "changed";
+  assert_equals(input.form, form, "input form owner");
+  assert_equals(x.elementInternals.form, form, "x form owner");
+
+  form.reset();
+  assert_equals(input.parentNode, null, "input is removed by the output's reset");
+  assert_equals(input.value, "d", "input value");
+  assert_array_equals(log, ["x"], "formResetCallback calls");
+}, "Controls removed by an earlier control's reset are still reset");
 </script>

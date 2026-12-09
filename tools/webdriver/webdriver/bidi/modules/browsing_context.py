@@ -1,10 +1,10 @@
 import base64
 from enum import Enum
-from typing import Any, Dict, List, Mapping, MutableMapping, Optional, Union
+from typing import Any, Dict, List, Literal, Mapping, MutableMapping, Optional, Union
 
-from ._module import BidiModule, command
+from ._module import BidiModule, command, remove_undefined
 from .script import SerializationOptions
-from ..undefined import UNDEFINED, Undefined
+from ..undefined import UNDEFINED, Maybe, Nullable, Undefined
 
 
 class ElementOptions(Dict[str, Any]):
@@ -266,6 +266,23 @@ class BrowsingContext(BidiModule):
         assert isinstance(result["url"], str)
 
         return result
+
+    async def set_bypass_csp(
+            self,
+            bypass: Maybe[Nullable[Literal[True]]],
+            contexts: Maybe[List[str]] = UNDEFINED,
+            user_contexts: Maybe[List[str]] = UNDEFINED,
+    ) -> Mapping[str, Any]:
+        # Not a @command: it would derive the name "setBypassCsp" from the
+        # method name, but the command is "setBypassCSP".
+        params = remove_undefined({
+            "bypass": bypass,
+            "contexts": contexts,
+            "userContexts": user_contexts,
+        })
+        future = await self.session.send_command(
+            "browsingContext.setBypassCSP", params)
+        return await future
 
     @command
     def set_viewport(self,

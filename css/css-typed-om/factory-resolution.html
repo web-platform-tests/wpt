@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CSSOM Test: Numeric Factory Functions for resolution</title>
+    <link rel="help" href="https://drafts.css-houdini.org/css-typed-om-1/#numeric-factory">
+    <link rel="help" href="https://drafts.csswg.org/css-values-4/#resolution">
+    <meta name="assert" content="CSS factory functions produce expected CSSUnitValue, including the x alias of dppx">
+    <script src="/resources/testharness.js"></script>
+    <script src="/resources/testharnessreport.js"></script>
+</head>
+<body>
+    <script>
+        "use strict";
+
+        const units = ["dpi", "dpcm", "dppx", "x"];
+
+        for (const unit of units) {
+            test(() => {
+                assert_equals(typeof CSS[unit], "function", `CSS.${unit} exists`);
+                const resolution = CSS[unit](2);
+                assert_true(resolution instanceof CSSUnitValue);
+                assert_equals(resolution.value, 2);
+                assert_equals(resolution.unit, unit);
+                assert_object_equals(resolution.type(), { resolution: 1 });
+            }, `CSS.${unit}() produces ${unit} resolution`);
+        }
+    </script>
+</body>
+</html>

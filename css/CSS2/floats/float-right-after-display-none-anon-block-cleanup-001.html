@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<meta charset="utf-8">
+<title>CSS2 floats: right float after display:none anonymous block cleanup</title>
+<link rel="match" href="float-right-after-display-none-anon-block-cleanup-001-ref.html">
+<link rel="help" href="https://www.w3.org/TR/CSS22/visuren.html#float-position">
+<link rel="help" href="https://www.w3.org/TR/CSS22/visuren.html#anonymous-block-level">
+<meta name="assert" content="Applying display:none to an intermediate block must leave the right float correctly positioned after anonymous block cleanup.">
+
+<style>
+  .floating {
+    float: right;
+  }
+</style>
+
+<span>foo</span>
+<div id="middle" style="border: 1px solid red;"></div>
+<div class="floating">
+  <span>bar</span>
+</div>
+
+<script>
+  const middle = document.getElementById("middle");
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      middle.style.display = "none";
+      document.documentElement.classList.remove("reftest-wait");
+    });
+  });
+</script>
+</html>

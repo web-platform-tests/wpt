@@ -30,6 +30,22 @@ async def test_params_delta_invalid_type(bidi_session, top_context, value):
         )
 
 
+@pytest.mark.parametrize("value", [False, 42, {}, []])
+async def test_params_wait_invalid_type(bidi_session, top_context, value):
+    with pytest.raises(error.InvalidArgumentException):
+        await bidi_session.browsing_context.traverse_history(
+            context=top_context["context"], delta=0, wait=value
+        )
+
+
+@pytest.mark.parametrize("value", ["", "somestring"])
+async def test_params_wait_invalid_value(bidi_session, top_context, value):
+    with pytest.raises(error.InvalidArgumentException):
+        await bidi_session.browsing_context.traverse_history(
+            context=top_context["context"], delta=0, wait=value
+        )
+
+
 @pytest.mark.parametrize("value", [-2, 1])
 async def test_delta_invalid_value(bidi_session, current_url, new_tab, inline, value):
     page = inline("<div>page 1</div>")

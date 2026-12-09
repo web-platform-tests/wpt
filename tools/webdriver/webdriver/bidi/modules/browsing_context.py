@@ -327,8 +327,14 @@ class BrowsingContext(BidiModule):
         return result
 
     @command
-    def traverse_history(self, context: str, delta: int) -> Mapping[str, Any]:
-        return {"context": context, "delta": delta}
+    def traverse_history(self,
+                         context: str,
+                         delta: int,
+                         wait: Optional[str] = None) -> Mapping[str, Any]:
+        params: MutableMapping[str, Any] = {"context": context, "delta": delta}
+        if wait is not None:
+            params["wait"] = wait
+        return params
 
     def _assert_browsing_context_info(self, info: Mapping[str, Any]) -> Any:
         assert isinstance(info["clientWindow"], str)

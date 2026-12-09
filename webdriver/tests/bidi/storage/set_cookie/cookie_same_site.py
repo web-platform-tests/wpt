@@ -20,3 +20,15 @@ async def test_cookie_secure(bidi_session, set_cookie, test_page, domain_value, 
     await assert_partition_key(bidi_session, actual=set_cookie_result["partitionKey"])
 
     await assert_cookie_is_set(bidi_session, domain=domain_value(), same_site=same_site)
+
+
+async def test_cookie_same_site_unset_not_secure(bidi_session, set_cookie, domain_value):
+    # A minimal cookie: no sameSite and not secure.
+    set_cookie_result = await set_cookie(
+        cookie=create_cookie(domain=domain_value(), same_site=None, secure=False))
+
+    await assert_partition_key(bidi_session, actual=set_cookie_result["partitionKey"])
+
+    # An omitted `sameSite` leaves the same site policy unset, which is serialized as "default".
+    await assert_cookie_is_set(
+        bidi_session, domain=domain_value(), same_site="default", secure=False)

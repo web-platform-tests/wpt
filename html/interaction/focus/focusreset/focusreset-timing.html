@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>focusreset event: rendering update timing</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="support/focusreset-helpers.js"></script>
+
+<script>
+"use strict";
+
+// focusreset is fired during "update the rendering", after animation frame
+// callbacks, ResizeObserver callbacks, and the focus fixup rule, and before
+// IntersectionObserver / the next frame.
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+  button.remove();
+
+  // Forcing style/layout synchronously doesn't fire the event.
+  document.body.offsetWidth;
+  getComputedStyle(document.body).color;
+  assert_equals(events.length, 0, "not fired synchronously");
+
+  await Promise.resolve();
+  assert_equals(events.length, 0, "not fired in a microtask");
+
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "fired during update the rendering");
+}, "focusreset is not fired synchronously or in a microtask");
+
+promise_test(async t => {
+  await settle(t);
+  const order = [];
+  const button = createFocusable(t);
+  button.focus();
+
+  const mo = new MutationObserver(() => order.push("mutationobserver"));
+  mo.observe(document.body, { childList: true });
+  t.add_cleanup(() => mo.disconnect());
+
+  document.addEventListener("focusreset", () => order.push("focusreset"),
+                            { once: true });
+
+  button.remove();
+  queueMicrotask(() => order.push("microtask"));
+  await new Promise(resolve => {
+    requestAnimationFrame(() => {
+      order.push("raf1");
+      requestAnimationFrame(() => {
+        order.push("raf2");
+        resolve();
+      });
+    });
+  });
+  assert_array_equals(order, [
+    "microtask",
+    "mutationobserver",
+    "raf1",
+    "focusreset",
+    "raf2",
+  ]);
+}, "focusreset is fired after microtasks, MutationObserver, and rAF, before the next frame");
+
+promise_test(async t => {
+  await settle(t);
+  const order = [];
+  document.addEventListener("focusreset", () => order.push("focusreset"),
+                            { once: true });
+  const button = createFocusable(t);
+  button.focus();
+
+  await new Promise(resolve => {
+    requestAnimationFrame(() => {
+      order.push("raf1");
+      button.remove();
+      requestAnimationFrame(() => {
+        order.push("raf2");
+        resolve();
+      });
+    });
+  });
+  assert_array_equals(order, ["raf1", "focusreset", "raf2"]);
+}, "Removal during a rAF callback fires focusreset in the same rendering update");
+
+promise_test(async t => {
+  await settle(t);
+  const order = [];
+  document.addEventListener("focusreset", () => order.push("focusreset"),
+                            { once: true });
+  const button = createFocusable(t);
+  button.focus();
+
+  const div = createFocusable(t, "div");
+  const ro = new ResizeObserver(() => {
+    if (order.includes("resizeobserver")) {
+      return;
+    }
+    order.push("resizeobserver");
+    button.remove();
+  });
+  t.add_cleanup(() => ro.disconnect());
+  ro.observe(div);
+
+  await new Promise(resolve => {
+    requestAnimationFrame(() => {
+      order.push("raf1");
+      requestAnimationFrame(() => {
+        order.push("raf2");
+        resolve();
+      });
+    });
+  });
+  assert_array_equals(order,
+                      ["raf1", "resizeobserver", "focusreset", "raf2"]);
+}, "Removal during a ResizeObserver callback fires focusreset in the same rendering update");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+  button.remove();
+
+  // Dirty style and layout from the focusreset handler. The event must still
+  // only be fired once, and the document must end up rendered consistently.
+  const div = createFocusable(t, "div");
+  document.addEventListener("focusreset", t.step_func(() => {
+    div.style.height = "100px";
+    assert_equals(div.offsetHeight, 100);
+  }), { once: true });
+
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 1, "fired once");
+  assert_equals(div.getBoundingClientRect().height, 100);
+}, "Dirtying layout from a focusreset handler is handled gracefully");
+</script>

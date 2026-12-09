@@ -87,5 +87,26 @@ for (const type of NON_BLOCKING_DATETIME_INPUT_TYPES) {
   }, `Submit event is not blocked with no submit button when second input is type=${type}`);
 }
 
+promise_test(async (test) => {
+  let form = populateForm('<input name=first type=date><input name=second type=date>');
+  form.first.focus();
+  form.addEventListener('submit', test.unreached_func('submit event should not be dispatched'));
+  await test_driver.send_keys(form.first, ENTER);
+}, 'No submit event with two date inputs and no submit button');
+
+promise_test(async (test) => {
+  let form = populateForm('<input name=text value=abc><input name=date type=date>');
+  form.date.focus();
+  form.addEventListener('submit', test.unreached_func('submit event should not be dispatched'));
+  await test_driver.send_keys(form.date, ENTER);
+}, 'No submit event when pressing Enter in date input with a text input and no submit button');
+
+promise_test(async (test) => {
+  let form = populateForm('<input name=text value=abc><input name=checkbox type=checkbox>');
+  form.checkbox.focus();
+  form.addEventListener('submit', test.unreached_func('submit event should not be dispatched'));
+  await test_driver.send_keys(form.checkbox, ENTER);
+}, 'No submit event when pressing Enter in checkbox input with a text input and no submit button');
+
 </script>
 </body>

@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>img loading=lazy below the viewport isn't loaded when the viewport changes</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
+<link rel="help" href="https://github.com/whatwg/html/issues/7255">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<body>
+<script>
+const id = token();
+const url = name => `/images/green.png?${name}-${id}`;
+const srcset = prefix => `${url(prefix + '-narrow')} 100w, ${url(prefix + '-wide')} 1000w`;
+
+const iframe = document.createElement('iframe');
+iframe.width = 50;
+iframe.height = 100;
+iframe.srcdoc = `<!doctype html>
+<body style="margin: 0">
+<img id="eager" sizes="100vw" srcset="${srcset('eager')}">
+<div style="height: 10000px"></div>
+<img id="lazy" loading="lazy" sizes="100vw" srcset="${srcset('lazy')}">`;
+document.body.append(iframe);
+
+const fetched = prefix =>
+  iframe.contentWindow.performance.getEntriesByType('resource')
+    .map(entry => new URL(entry.name).search)
+    .filter(search => search.startsWith(`?${prefix}-`));
+const frame = () => new Promise(resolve => iframe.contentWindow.requestAnimationFrame(resolve));
+
+promise_test(async t => {
+  await new Promise(resolve => window.addEventListener('load', resolve));
+  const doc = iframe.contentDocument;
+  const eager = doc.getElementById('eager');
+  const lazy = doc.getElementById('lazy');
+  assert_equals(eager.currentSrc, new URL(url('eager-narrow'), location).href,
+                'eager image before resize');
+  assert_array_equals(fetched('lazy'), [], 'lazy image fetches before resize');
+
+  lazy.onload = t.unreached_func('lazy image loaded before it was scrolled into view');
+  lazy.onerror = t.unreached_func('lazy image errored');
+  const eagerLoaded = new Promise((resolve, reject) => {
+    eager.onload = resolve;
+    eager.onerror = reject;
+  });
+  iframe.width = 1000;
+  await eagerLoaded;
+  assert_equals(eager.currentSrc, new URL(url('eager-wide'), location).href,
+                'eager image after resize');
+  await frame();
+  await frame();
+  assert_array_equals(fetched('lazy'), [], 'lazy image fetches after resize');
+  assert_equals(lazy.currentSrc, '', 'lazy image currentSrc after resize');
+
+  const lazyLoaded = new Promise((resolve, reject) => {
+    lazy.onload = resolve;
+    lazy.onerror = reject;
+  });
+  lazy.scrollIntoView();
+  await lazyLoaded;
+  assert_equals(lazy.currentSrc, new URL(url('lazy-wide'), location).href,
+                'lazy image after scrolling into view');
+}, 'Changing the viewport does not load a lazy image below the viewport');
+</script>

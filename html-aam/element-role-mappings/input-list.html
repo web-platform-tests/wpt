@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <title>HTML-AAM Role Verification Tests: input list="IDREF"</title>
+  <link rel="help" href="https://www.w3.org/TR/html-aam-1.0/#el-input-textetc-autocomplete">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests the computedrole mappings defined in <a href="https://w3c.github.io/html-aam/">HTML-AAM</a>. Most test names correspond to a unique ID defined in the spec.</p>
+
+<input id="planet" type="text" list="superhero" data-testname="el-input-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="superhero">
+  <option value="Azarath"></option>
+  <option value="Krypton"></option>
+  <option value="Tamaran"></option>
+</datalist>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

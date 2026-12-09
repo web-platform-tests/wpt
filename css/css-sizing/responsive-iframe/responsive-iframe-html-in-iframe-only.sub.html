@@ -1,0 +1,89 @@
+<!doctype HTML>
+<title>Test that only iframe elements with HTML documents are responsively sized.</title>
+<link rel="help" href="https://drafts.csswg.org/css-sizing-4/#iframe-frame-sizing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/rendering-utils.js"></script>
+<style>
+iframe {
+  border: 0;
+}
+</style>
+<body>
+<script>
+const RESOURCES = '/css/css-sizing/responsive-iframe/resources/';
+const DOCUMENTS = {
+  // An HTML document with responsive embedded sizing and a 400px tall body.
+  'html': 'iframe-contents-notify-parent.html',
+  // A 100x400 SVG document.
+  'svg': 'iframe-contents-notify-parent.svg',
+};
+const ORIGINS = {
+  'same-origin': '',
+  'cross-origin': 'http://{{hosts[alt][]}}:{{ports[http][0]}}',
+};
+
+// Inserts an element that embeds a document and waits until that document has
+// loaded and rendered. Then sets frame-sizing, so that the element is laid out
+// again after its document has loaded.
+async function insertElement(t, tag, origin, type, frame_sizing) {
+  const id = `${tag}-${origin}-${type}-${frame_sizing}`;
+  const url = `${ORIGINS[origin]}${RESOURCES}${DOCUMENTS[type]}?${id}`;
+  const element = document.createElement(tag);
+  if (tag === 'object') {
+    element.data = url;
+  } else {
+    element.src = url;
+  }
+  const notified = new Promise(resolve => {
+    window.addEventListener('message', function listener(event) {
+      if (event.data === id) {
+        window.removeEventListener('message', listener);
+        resolve();
+      }
+    });
+  });
+  document.body.append(element);
+  t.add_cleanup(() => element.remove());
+  await notified;
+  element.style.setProperty('frame-sizing', frame_sizing);
+  await waitForAtLeastOneFrame();
+  return element;
+}
+
+for (const origin of Object.keys(ORIGINS)) {
+  promise_test(async t => {
+    const iframe =
+        await insertElement(t, 'iframe', origin, 'html', 'content-height');
+    assert_equals(iframe.offsetWidth, 300, 'width');
+    assert_equals(iframe.offsetHeight, 400, 'height');
+  }, `A ${origin} iframe with frame-sizing: content-height takes the height of a responsive HTML document`);
+
+  for (const tag of ['object', 'embed']) {
+    for (const frame_sizing of ['auto', 'content-height']) {
+      promise_test(async t => {
+        const element =
+            await insertElement(t, tag, origin, 'html', frame_sizing);
+        assert_equals(element.offsetWidth, 300, 'width');
+        assert_equals(element.offsetHeight, 150, 'height');
+      }, `A ${origin} ${tag} with frame-sizing: ${frame_sizing} ignores the size of a responsive HTML document`);
+    }
+  }
+
+  promise_test(async t => {
+    const object = await insertElement(t, 'object', origin, 'svg', 'auto');
+    assert_equals(object.offsetWidth, 100, 'width');
+    assert_equals(object.offsetHeight, 400, 'height');
+  }, `A ${origin} object takes the natural size of an SVG document`);
+
+  for (const frame_sizing of ['content-width', 'content-height']) {
+    promise_test(async t => {
+      const iframe =
+          await insertElement(t, 'iframe', origin, 'svg', frame_sizing);
+      assert_equals(iframe.offsetWidth, 300, 'width');
+      assert_equals(iframe.offsetHeight, 150, 'height');
+    }, `A ${origin} iframe with frame-sizing: ${frame_sizing} ignores the natural size of an SVG document`);
+  }
+}
+</script>

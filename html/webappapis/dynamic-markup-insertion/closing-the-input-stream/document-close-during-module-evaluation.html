@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>document.close() while a module that imports itself is evaluating</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/#dom-document-close">
+<link rel=help href="https://html.spec.whatwg.org/multipage/#the-end">
+<link rel=help href="https://github.com/whatwg/html/pull/13361">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script>
+promise_test(async t => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  t.add_cleanup(() => frame.remove());
+  await new Promise(resolve => {
+    frame.addEventListener("load", resolve, { once: true });
+    frame.src = "/common/blank.html";
+  });
+
+  // The module imports resources/document-close-during-module-evaluation.js, which calls
+  // closeTarget.open(), import(import.meta.url), and closeTarget.close(), and reports back.
+  window.closeTarget = frame.contentDocument;
+  const result = new Promise(resolve => { window.reportResult = resolve; });
+  const script = document.createElement("script");
+  script.type = "module";
+  script.src = "resources/document-close-during-module-evaluation-root.js";
+  document.body.append(script);
+
+  const { error, evaluations, microtaskRanDuringClose, value } = await result;
+  assert_equals(error, undefined, "import() should not reject");
+  assert_equals(evaluations, 1, "number of times the module was evaluated");
+  assert_false(microtaskRanDuringClose, "a microtask ran during document.close()");
+  assert_equals(value, "exported", "value exported by the imported module");
+}, "import() of a module that is still evaluating does not evaluate it again when " +
+   "document.close() is called");
+</script>

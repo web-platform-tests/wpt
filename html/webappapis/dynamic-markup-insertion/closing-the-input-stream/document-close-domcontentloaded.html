@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>document.close() called from a timer: DOMContentLoaded and microtasks</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/#dom-document-close">
+<link rel=help href="https://html.spec.whatwg.org/multipage/#the-end">
+<link rel=help href="https://github.com/whatwg/html/pull/13361">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script>
+function loadFrame(t) {
+  return new Promise(resolve => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    t.add_cleanup(() => frame.remove());
+    frame.addEventListener("load", () => resolve(frame), { once: true });
+    frame.src = "/common/blank.html";
+  });
+}
+
+// Runs callback from a timer task rather than from a microtask, as a microtask checkpoint is a
+// no-op while a microtask is running.
+function fromTimer(t, callback) {
+  return new Promise(resolve => t.step_timeout(() => resolve(callback()), 0));
+}
+
+promise_test(async t => {
+  const frame = await loadFrame(t);
+  const log = await fromTimer(t, () => {
+    const doc = frame.contentDocument;
+    const log = [];
+    doc.open();
+    doc.addEventListener("DOMContentLoaded", () => log.push("DOMContentLoaded"));
+    log.push("before close");
+    doc.close();
+    log.push("after close");
+    return log;
+  });
+  assert_array_equals(log, ["before close", "DOMContentLoaded", "after close"]);
+}, "DOMContentLoaded is dispatched during document.close()");
+
+promise_test(async t => {
+  const frame = await loadFrame(t);
+  const log = await fromTimer(t, () => {
+    const doc = frame.contentDocument;
+    const log = [];
+    doc.open();
+    Promise.resolve().then(() => log.push("microtask"));
+    log.push("before close");
+    doc.close();
+    log.push("after close");
+    return log;
+  });
+  assert_array_equals(log, ["before close", "after close", "microtask"]);
+}, "Microtasks do not run during document.close()");
+</script>

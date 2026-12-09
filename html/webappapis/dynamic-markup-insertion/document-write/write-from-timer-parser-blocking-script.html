@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>document.write() of a parser-blocking script called from a timer</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/#scriptTagParserResumes">
+<link rel=help href="https://github.com/whatwg/html/pull/13361">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script>
+promise_test(async t => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  t.add_cleanup(() => frame.remove());
+  await new Promise(resolve => {
+    frame.addEventListener("load", resolve, { once: true });
+    frame.src = "/common/blank.html";
+  });
+
+  const log = [];
+  window.log = log;
+  const doc = frame.contentDocument;
+  const paragraphState = () => doc.getElementById("after") ? "parsed" : "not parsed";
+
+  // Called from a timer task, so that this script is on the stack when the parser encounters the
+  // parser-blocking script.
+  await new Promise(resolve => t.step_timeout(() => {
+    doc.open();
+    doc.addEventListener("DOMContentLoaded", () => {
+      log.push(`DOMContentLoaded, paragraph ${paragraphState()}`);
+      resolve();
+    });
+    log.push("before write");
+    doc.write("<script src=resources/write-from-timer-parser-blocking-script.js><\/script>" +
+              "<p id=after></p>");
+    log.push(`after write, paragraph ${paragraphState()}`);
+    doc.close();
+    log.push("after close");
+  }, 0));
+
+  assert_array_equals(log, [
+    "before write",
+    "after write, paragraph not parsed",
+    "after close",
+    "script, paragraph not parsed",
+    "DOMContentLoaded, paragraph parsed"
+  ]);
+}, "document.write() returns before a parser-blocking script it inserted runs, and parsing " +
+   "resumes after the script runs");
+</script>

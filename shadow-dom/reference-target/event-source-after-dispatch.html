@@ -144,7 +144,7 @@ for (const mode of ["open", "closed"]) {
   }
 
   function listenForToggleEvents(t, host, dialog, button, newState) {
-    const events = { dialogBeforetoggle: null, hostBeforetoggle: null };
+    const events = { dialogBeforetoggle: null, hostBeforetoggle: null, hostToggle: null };
     dialog.addEventListener("beforetoggle", t.step_func(e => {
       events.dialogBeforetoggle = e;
       assert_true(e.composed, "composed");
@@ -156,13 +156,14 @@ for (const mode of ["open", "closed"]) {
       assert_equals(e.target, host, "beforetoggle target on the host");
       assert_equals(e.source, button, "beforetoggle source on the host");
     }), { signal: t.get_signal() });
+    host.addEventListener("toggle", t.step_func(e => {
+      events.hostToggle = e;
+      assert_equals(e.target, host, "toggle target on the host");
+      assert_equals(e.newState, newState, "toggle newState");
+      assert_equals(e.source, button, "toggle source on the host");
+    }), { once: true, signal: t.get_signal() });
     events.toggle = new Promise(resolve => {
-      host.addEventListener("toggle", t.step_func(e => {
-        assert_equals(e.target, host, "toggle target on the host");
-        assert_equals(e.newState, newState, "toggle newState");
-        assert_equals(e.source, button, "toggle source on the host");
-        resolve(e);
-      }), { once: true, signal: t.get_signal() });
+      dialog.addEventListener("toggle", resolve, { once: true, signal: t.get_signal() });
     });
     return events;
   }
@@ -177,9 +178,10 @@ for (const mode of ["open", "closed"]) {
     assert_not_equals(events.dialogBeforetoggle, null, "the dialog gets beforetoggle");
     assert_equals(events.hostBeforetoggle, events.dialogBeforetoggle, "the host gets beforetoggle");
     assert_equals(events.dialogBeforetoggle.source, button, "beforetoggle source after dispatch");
-    const toggleEvent = await events.toggle;
+    await events.toggle;
     await afterDispatch(t);
-    assert_equals(toggleEvent.source, button, "toggle source after dispatch");
+    assert_not_equals(events.hostToggle, null, "the host gets toggle");
+    assert_equals(events.hostToggle.source, button, "toggle source after dispatch");
   }, `dialog beforetoggle and toggle reach the host's tree when commandfor shows it across shadow trees (${mode})`);
 
   promise_test(async t => {
@@ -198,9 +200,10 @@ for (const mode of ["open", "closed"]) {
     assert_not_equals(events.dialogBeforetoggle, null, "the dialog gets beforetoggle");
     assert_equals(events.hostBeforetoggle, events.dialogBeforetoggle, "the host gets beforetoggle");
     assert_equals(events.dialogBeforetoggle.source, button, "beforetoggle source after dispatch");
-    const toggleEvent = await events.toggle;
+    await events.toggle;
     await afterDispatch(t);
-    assert_equals(toggleEvent.source, button, "toggle source after dispatch");
+    assert_not_equals(events.hostToggle, null, "the host gets toggle");
+    assert_equals(events.hostToggle.source, button, "toggle source after dispatch");
   }, `dialog beforetoggle and toggle reach the host's tree when commandfor closes it across shadow trees (${mode})`);
 }
 </script>

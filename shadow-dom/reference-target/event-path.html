@@ -571,27 +571,24 @@ promise_test(async (t) => {
         }), {once: true});
     });
 
-    const middleHToggleFired = new Promise((resolve) => {
-        middleH.addEventListener("toggle", t.step_func((e) => {
-            assert_true(e instanceof ToggleEvent);
-            assert_equals(e.target, middleH,
-                    "target for event listener on middleH is middleH");
-            assert_equals(e.source, button,
-                    "source for event listener on middleH is button");
-            resolve();
-        }), {once: true});
-    });
+    const received = [];
+    middleH.addEventListener("toggle", t.step_func((e) => {
+        assert_true(e instanceof ToggleEvent);
+        assert_equals(e.target, middleH,
+                "target for event listener on middleH is middleH");
+        assert_equals(e.source, button,
+                "source for event listener on middleH is button");
+        received.push(middleH);
+    }), {once: true});
 
-    const innerHToggleFired = new Promise((resolve) => {
-        innerH.addEventListener("toggle", t.step_func((e) => {
-            assert_true(e instanceof ToggleEvent);
-            assert_equals(e.target, innerH,
-                    "target for event listener on innerH is innerH");
-            assert_equals(e.source, button,
-                    "source for event listener on innerH is button");
-            resolve();
-        }), {once: true});
-    });
+    innerH.addEventListener("toggle", t.step_func((e) => {
+        assert_true(e instanceof ToggleEvent);
+        assert_equals(e.target, innerH,
+                "target for event listener on innerH is innerH");
+        assert_equals(e.source, button,
+                "source for event listener on innerH is button");
+        received.push(innerH);
+    }), {once: true});
 
     outerH.addEventListener("toggle", t.step_func((e) => {
         assert_unreached("toggle event should not fire on outer component.");
@@ -602,7 +599,11 @@ promise_test(async (t) => {
         if (targetDiv.matches(':popover-open')) targetDiv.hidePopover();
     });
     button.click();
-    await Promise.all([targetDivToggleFired, innerHToggleFired, middleHToggleFired]);
+    assert_true(targetDiv.matches(':popover-open'), "targetDiv is shown");
+    await targetDivToggleFired;
+    await new Promise(resolve => t.step_timeout(resolve, 0));
+    assert_array_equals(received, [innerH, middleH],
+            "Expected shadow hosts to receive the toggle event");
 }, "toggle event propagates to source's shadow tree only; target in deeper shadow root");
 </script>
 

@@ -8,6 +8,8 @@
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/html/semantics/popovers/resources/popover-utils.js"></script>
 <body>
 <script>
 "use strict";
@@ -87,6 +89,26 @@ for (const mode of ["open", "closed"]) {
 
     await assertToggleEventsNotComposed(
         t, popover, () => test_driver.send_keys(document.documentElement, ESCAPE), "closed");
+    assert_false(popover.matches(":popover-open"), "the popover is closed");
+  }, `A close request fires events that aren't composed (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<div id="popover" popover>Popover</div>');
+    const popover = shadow.getElementById("popover");
+    const outside = document.createElement("div");
+    outside.style = "position: fixed; top: 0; left: 0; width: 20px; height: 20px;";
+    document.body.append(outside);
+    t.add_cleanup(() => {
+      outside.remove();
+      if (popover.matches(":popover-open")) popover.hidePopover();
+    });
+    const shown = nextEvent(t, popover, "toggle");
+    popover.showPopover();
+    await shown;
+    await afterDispatch(t);
+    assertStaysInShadowTree(t, host, ["beforetoggle", "toggle"]);
+
+    await assertToggleEventsNotComposed(t, popover, () => clickOn(outside), "closed");
     assert_false(popover.matches(":popover-open"), "the popover is light dismissed");
   }, `Light dismiss fires events that aren't composed (${mode})`);
 
@@ -135,7 +157,8 @@ promise_test(async t => {
   });
 
   input.focus();
-  await test_driver.send_keys(input, ENTER);
+  assert_equals(shadow.activeElement, input, "input is focused");
+  await new test_driver.Actions().keyDown(ENTER).keyUp(ENTER).send();
 
   const e = await submit;
   assert_false(e.composed, "submit is not composed");

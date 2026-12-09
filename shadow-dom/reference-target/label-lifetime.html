@@ -54,7 +54,7 @@ promise_test(async t => {
   assert_equals(labels.length, 1, "length after GC");
   const label = labels[0];
   assert_true(label instanceof HTMLLabelElement, "item after GC");
-  label.remove();
+  label.htmlFor = "missing";
   assert_equals(labels.length, 0, "labels is still live after GC");
 }, ".labels across shadow roots keeps working across GC");
 

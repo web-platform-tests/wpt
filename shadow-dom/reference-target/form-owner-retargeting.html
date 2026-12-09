@@ -58,6 +58,23 @@ for (const mode of ["open", "closed"]) {
   }, `formAssociatedCallback is given the shadow host (${mode})`);
 
   test(t => {
+    const host = makeHost(t, mode);
+    const name = `x-face-upgrade-${mode}`;
+    const face = document.createElement(name);
+    face.setAttribute("form", "host");
+    document.body.append(face);
+    t.add_cleanup(() => face.remove());
+    const forms = [];
+    customElements.define(name, class extends HTMLElement {
+      static formAssociated = true;
+      formAssociatedCallback(form) {
+        forms.push(form);
+      }
+    });
+    assert_array_equals(forms, [host]);
+  }, `formAssociatedCallback is given the shadow host when upgrading (${mode})`);
+
+  test(t => {
     const host = document.createElement("x-input");
     host.id = "label-host";
     document.body.append(host);

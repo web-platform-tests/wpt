@@ -57,9 +57,13 @@ self.onmessage = function(e) {
     promise_test(function(t) {
       this.add_cleanup(function() { port.postMessage(pass(test, "")); });
       return self.clients.get(clientId)
-                 .then(client => promise_rejects_js(t, TypeError, client.navigate("about:blank")))
+                 .then(client => client.navigate("about:blank"))
+                 .then(client => {
+                   assert_equals(client, null,
+                                 'about:blank navigate resolves with null');
+                 })
                  .catch(unreached_rejection(t));
-    }, "Navigating to about:blank should reject with TypeError");
+    }, "Navigating to about:blank should resolve with null");
     done();
   } else if (test === "test_client_navigate_mixed_content") {
     promise_test(function(t) {
@@ -69,9 +73,13 @@ self.onmessage = function(e) {
       // and navigating to http:// would create a mixed-content violation.
       var url = get_host_info()['HTTP_REMOTE_ORIGIN'] + path;
       return self.clients.get(clientId)
-                 .then(client => promise_rejects_js(t, TypeError, client.navigate(url)))
+                 .then(client => client.navigate(url))
+                 .then(client => {
+                   assert_equals(client, null,
+                                 'mixed-content navigate resolves with null');
+                 })
                  .catch(unreached_rejection(t));
-    }, "Navigating to mixed-content iframe should reject with TypeError");
+    }, "Navigating to mixed-content iframe should resolve with null");
     done();
   } else if (test === "test_client_navigate_redirect") {
     var host_info = get_host_info();
@@ -87,6 +95,26 @@ self.onmessage = function(e) {
                  })
                  .catch(unreached_rejection(t));
     }, "Redirecting to another origin should resolve with null");
+    done();
+  } else if (test === "test_client_navigate_redirect_cross_origin_and_back") {
+    var host_info = get_host_info();
+    var path = new URL("client-navigated-frame.html", location).pathname;
+    var final_url = host_info['HTTPS_ORIGIN'] + path;
+    var cross_origin_redirect =
+        host_info['HTTPS_REMOTE_ORIGIN'] +
+        new URL("redirect.py", location).pathname +
+        "?Redirect=" + encodeURIComponent(final_url);
+    var url = "redirect.py?Redirect=" + encodeURIComponent(cross_origin_redirect);
+    promise_test(function(t) {
+      this.add_cleanup(() => port.postMessage(pass(test, clientUrl)));
+      return self.clients.get(clientId)
+                 .then(client => client.navigate(url))
+                 .then(client => {
+                   clientUrl = (client && client.url) || "";
+                   assert_equals(client, null);
+                 })
+                 .catch(unreached_rejection(t));
+    }, "Redirecting to another origin and back to the same origin should resolve with null");
     done();
   }
 };

@@ -25,6 +25,14 @@ test_valid_value("transition", "1s -3s, cubic-bezier(0, -2, 1, 3) top", "1s -3s,
 test_valid_value("transition", "all");
 test_valid_value("transition", "all 1s", "1s");
 
+// A 0s duration followed by a delay must be serialized: without it, the
+// delay would be the first <time> and be read back as the duration.
+test_valid_value("transition", "0s 1s");
+test_valid_value("transition", "top 0s 1s");
+test_valid_value("transition", "top 0s linear 1s");
+test_valid_value("transition", "all 0s 1s", "0s 1s");
+test_valid_value("transition", "top 0s 1s, left 0s 2s");
+
 test_valid_value("transition", "initial", "initial");
 
 // TODO: Add test with a single negative time.

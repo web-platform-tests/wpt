@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a top-level page the user did not bring up draws on the lookup budget of the page that navigated to it</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#budget-site
+//
+// A top-level page gets its own site's cross-site lookup budget when the user
+// brought it up from the user agent's UI or through user activation, or once
+// the user interacts with it. Any other top-level page draws on the budget of
+// the page that navigated to it, so a chain of sites that navigate the tab to
+// each other on load shares the budget of the page where it began.
+//
+// Every test here first uses up the alt site's budget, the same way
+// lookup-budget-exhaustion.tentative.optional.https.html does, and then reads
+// an entry that this document wrote with a list naming an alt-site origin. Such
+// a read by that origin, top-level on its own site, is charged. Whether it is
+// disclosed then tells which budget paid for it: the alt site's, which is used
+// up, or this document's site's, which this file leaves almost untouched.
+//
+// The file is optional for the same reason as the exhaustion test: the alt
+// site's budget stays used up for the rest of the user agent's lookup window,
+// so it should run last or in a fresh profile. It also expects this document's
+// site to have budget left, and spends two lookups of it.
+//
+// Not covered: a shared worker or service worker uses its site's budget only
+// once a page of that site has had one of its own. No test can take that
+// state back once a site has it, and earlier tests in a run give it to both
+// sites.
+//
+// The list-scoped writes rely on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
+
+const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const ALT = HTTPS_NOTSAMESITE_ORIGIN;
+
+// Well above the 8 to 16 lookups per window the README suggests, so a budget
+// of any plausible size runs out before this.
+const MAX_LOOKUPS = 64;
+
+async function storeForAlt(label) {
+  const content = cosUniqueContent(label);
+  const {hash} = await cosStore(content, {origins: [ALT]});
+  return {hash, content};
+}
+
+// Uses up the alt site's budget from an alt-site page that has a budget of its
+// own. Once the budget is used up, the first read is already refused.
+async function exhaustAltBudget(t, hash) {
+  const spender = await cosOpenTopLevel(t, ALT);
+  for (let i = 1; i <= MAX_LOOKUPS; ++i) {
+    const result = await cosRemoteRead(spender, hash);
+    if (!result.ok) {
+      assert_equals(result.name, 'NotFoundError',
+        `read ${i}: a read refused over budget must reject exactly as a miss`);
+      return;
+    }
+  }
+  assert_unreached(`${MAX_LOOKUPS} charged reads of one entry were all disclosed, ` +
+    'so the alt site has no cross-site lookup budget');
+}
+
+function assertNoTransientActivation() {
+  assert_false(navigator.userActivation.isActive,
+    'this document must open the page without user activation');
+}
+
+promise_test(async t => {
+  const {hash, content} = await storeForAlt('budget-site-opener');
+  await exhaustAltBudget(t, hash);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'an alt-site page opened without user activation draws on the budget of this ' +
+    'document\'s site, which has lookups left, so the read is disclosed while the ' +
+    'alt site\'s own budget is used up');
+}, 'a page opened by script without user activation draws on the opener\'s budget');
+
+promise_test(async t => {
+  const {hash, content} = await storeForAlt('budget-site-activation');
+  await exhaustAltBudget(t, hash);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'before user activation, the page draws on this document\'s site\'s budget');
+
+  await cosActivateRemote(page);
+  cosAssertNotDisclosed(await cosRemoteRead(page, hash),
+    'after user activation, the page draws on the alt site\'s used-up budget');
+}, 'user activation moves such a page to its own site\'s budget');
+
+promise_test(async t => {
+  const {hash} = await storeForAlt('budget-site-chain');
+  await exhaustAltBudget(t, hash);
+
+  // The chain starts on an alt-site page with a budget of its own, which is
+  // the used-up one. Its navigations must not count as user-triggered, so the
+  // activation that gave it that budget has to expire first.
+  const start = await cosOpenTopLevel(t, ALT);
+  await cosWaitForTransientActivationToExpire(start);
+
+  const middle = await cosNavigateRemote(start, HTTPS_ORIGIN);
+  assert_false(await middle.execute_script(() => navigator.userActivation.hasBeenActive),
+    'the page in the middle of the chain has no user activation');
+
+  const end = await cosNavigateRemote(middle, ALT);
+  cosAssertNotDisclosed(await cosRemoteRead(end, hash),
+    'the last page draws on the budget of the page where the chain began, the alt ' +
+    'site\'s used-up one, which the page on this document\'s site passed along');
+}, 'a chain of navigations without user activation shares the budget of the page where it began');
+
+// This test gives this document user activation, so it runs last.
+promise_test(async t => {
+  const {hash} = await storeForAlt('budget-site-redirect');
+  await exhaustAltBudget(t, hash);
+
+  const uuid = token();
+  const target = remoteExecutorUrl(uuid, {host: new URL(ALT).host}).href;
+  const url = `/common/redirect.py?location=${encodeURIComponent(target)}`;
+  let win;
+  await test_driver.bless('open a page through a server-side redirect', () => {
+    win = window.open(url, '_blank');
+  });
+  t.add_cleanup(() => win.close());
+  const page = new RemoteContext(uuid);
+  await page.execute_script(() => true);
+
+  cosAssertNotDisclosed(await cosRemoteRead(page, hash),
+    'a server-side redirect continues the activated navigation, so the page it ' +
+    'lands on draws on the alt site\'s own, used-up budget');
+}, 'a server-side redirect keeps the user activation of the navigation it continues');
+</script>
+</body>

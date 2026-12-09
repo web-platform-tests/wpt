@@ -40,13 +40,84 @@ async function cosOpenRemoteContext(origin, {allow = 'cross-origin-storage', pip
 // returns a RemoteContext in it, closing the window when `t` finishes. Reads
 // from it run under `origin`'s site as the top-level site, which is how a test
 // reaches a COS partition other than this document's.
-async function cosOpenTopLevel(t, origin) {
+//
+// A top-level page that the user neither brought up from the user agent's UI
+// nor reached through user activation draws on the cross-site lookup budget of
+// the page that navigated to it, until the user interacts with it
+// (https://wicg.github.io/cross-origin-storage/#budget-site). This document
+// opens the window without activation, so by default the helper then gives the
+// opened page user activation of its own, which makes its charged lookups draw
+// on `origin`'s site's budget. That leaves this document without activation,
+// which the user activation gate tests rely on. Pass `activate: false` to keep
+// the opened page drawing on this document's budget. Pages that call this with
+// the default load testdriver.js and testdriver-vendor.js.
+async function cosOpenTopLevel(t, origin, {activate = true} = {}) {
   const uuid = token();
-  window.open(remoteExecutorUrl(uuid, {host: new URL(origin).host}), '_blank');
+  const win = window.open(remoteExecutorUrl(uuid, {host: new URL(origin).host}), '_blank');
+  // Closing through the WindowProxy also works once the window has navigated
+  // away from the executor that `ctx` names (see cosNavigateRemote()).
+  t.add_cleanup(() => win.close());
   const ctx = new RemoteContext(uuid);
   await ctx.execute_script(() => true);
-  t.add_cleanup(() => ctx.execute_script(() => window.close()).catch(() => {}));
+  if (activate) {
+    await cosActivateRemote(ctx);
+  }
   return ctx;
+}
+
+// Gives the top-level page behind the RemoteContext `ctx` user activation, by
+// loading testdriver into it and routing its commands through the window that
+// opened it. The page must have been opened from this document with
+// window.open(), possibly followed by navigations of its own, which keep the
+// opener.
+async function cosActivateRemote(ctx) {
+  const active = await ctx.execute_script(async () => {
+    const sources = self.test_driver ? [] :
+      ['/resources/testdriver.js', '/resources/testdriver-vendor.js'];
+    for (const src of sources) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error(`could not load ${src}`));
+        document.head.append(script);
+      });
+    }
+    test_driver.set_test_context(window.opener);
+    await test_driver.bless('give this top-level page a lookup budget of its own');
+    return navigator.userActivation.hasBeenActive;
+  });
+  assert_true(active, 'test_driver.bless() activated the remote top-level page');
+}
+
+// Navigates the top-level page behind the RemoteContext `ctx` to the remote
+// executor page on `origin`, by script and without user activation, and
+// returns a RemoteContext in the page it lands on, in the same window. The
+// caller makes sure `ctx` has no transient activation left, for example with
+// cosWaitForTransientActivationToExpire(), since a navigation made while it
+// lasts counts as one the user triggered.
+async function cosNavigateRemote(ctx, origin) {
+  const uuid = token();
+  const url = remoteExecutorUrl(uuid, {host: new URL(origin).host}).href;
+  // Navigate after returning, so the reply leaves before the page unloads.
+  await ctx.execute_script((url) => {
+    setTimeout(() => { location.href = url; }, 0);
+  }, [url]);
+  const next = new RemoteContext(uuid);
+  await next.execute_script(() => true);
+  return next;
+}
+
+// Waits until the page behind the RemoteContext `ctx` no longer has transient
+// activation. Its duration is implementation-defined, so this polls with many
+// short calls in place of one long one.
+async function cosWaitForTransientActivationToExpire(ctx, {timeoutMs = 30000} = {}) {
+  const deadline = performance.now() + timeoutMs;
+  while (await ctx.execute_script(() => navigator.userActivation.isActive)) {
+    assert_less_than(performance.now(), deadline,
+      'transient activation expires within an implementation-defined duration');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
 }
 
 // Runs `navigator.crossOriginStorage.getFileHandle(hash)` inside a

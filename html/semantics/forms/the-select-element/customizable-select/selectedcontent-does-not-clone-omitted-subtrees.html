@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>selectedcontent does not clone the contents of the elements it omits</title>
 <link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#is-excluded-from-a-selectedcontent">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script>
@@ -33,6 +34,8 @@ function constructedWithId(id) {
 promise_test(async () => {
   await new Promise(resolve => step_timeout(resolve, 0));
   const option = document.querySelector("option");
+  assert_not_equals(document.querySelector("selectedcontent div"), null,
+                    "The option's children should be cloned into selectedcontent");
   assert_array_equals(constructedWithId("in-object"), [option.querySelector("#in-object")],
                       "Only the original should be constructed");
 }, "Cloning an option into selectedcontent does not clone the contents of omitted elements");
@@ -40,9 +43,13 @@ promise_test(async () => {
 promise_test(async () => {
   await new Promise(resolve => step_timeout(resolve, 0));
   const option = document.querySelector("option");
-  assert_array_equals(constructedWithId("in-shadow-tree"), [option.querySelector("div").shadowRoot.querySelector("#in-shadow-tree")],
+  assert_not_equals(document.querySelector("selectedcontent div")?.shadowRoot ?? null, null,
+                    "The option's clonable shadow tree should be cloned into selectedcontent");
+  const original = option.querySelector("div").shadowRoot.querySelector("#in-shadow-tree");
+  assert_array_equals(constructedWithId("in-shadow-tree"), [original],
                       "Only the original should be constructed");
-}, "Cloning an option into selectedcontent does not clone the contents of omitted elements in a shadow tree");
+}, "Cloning an option into selectedcontent does not clone the contents of omitted elements in " +
+   "a shadow tree");
 
 promise_test(async () => {
   const select = document.querySelector("select");
@@ -53,6 +60,101 @@ promise_test(async () => {
   select.options[1].append(object);
   select.selectedIndex = 1;
   await new Promise(resolve => step_timeout(resolve, 0));
-  assert_array_equals(constructedWithId("dynamic"), [tracked], "Only the original should be constructed");
+  assert_equals(document.querySelector("selectedcontent").textContent.trim(), "two",
+                "The selected option's children should be cloned into selectedcontent");
+  assert_array_equals(constructedWithId("dynamic"), [tracked],
+                      "Only the original should be constructed");
 }, "Selecting an option does not clone the contents of its omitted elements into selectedcontent");
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const omitted = "script, frame, iframe, embed, object";
+
+// Appends each omitted element, with a custom element inside it, to option twice: as a child,
+// and nested in a div > span (in an svg for SVG script).
+function appendOmittedElements(option) {
+  const makers = [
+    () => document.createElement("script"),
+    () => document.createElementNS(SVG_NS, "script"),
+    () => document.createElement("frame"),
+    () => document.createElement("iframe"),
+    () => document.createElement("embed"),
+    () => document.createElement("object"),
+  ];
+  const nested = document.createElement("div");
+  const span = document.createElement("span");
+  nested.append(span);
+  for (const make of makers) {
+    const direct = make();
+    direct.append(document.createElement("x-tracked"));
+    option.append(direct);
+    const inner = make();
+    inner.append(document.createElement("x-tracked"));
+    if (inner.namespaceURI === SVG_NS) {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.append(inner);
+      span.append(svg);
+    } else {
+      span.append(inner);
+    }
+  }
+  option.append(nested);
+}
+
+function createSelect(t, { multiple = false } = {}) {
+  const select = document.createElement("select");
+  select.multiple = multiple;
+  const button = document.createElement("button");
+  const selectedcontent = document.createElement("selectedcontent");
+  button.append(selectedcontent);
+  const other = document.createElement("option");
+  other.textContent = "other";
+  const option = document.createElement("option");
+  select.append(button, other, option);
+  t.add_cleanup(() => select.remove());
+  return { select, selectedcontent, option };
+}
+
+promise_test(async t => {
+  const { select, selectedcontent, option } = createSelect(t);
+  appendOmittedElements(option);
+  const before = constructed.length;
+  document.body.append(select);
+  select.selectedIndex = 1;
+  await new Promise(resolve => step_timeout(resolve, 0));
+  assert_not_equals(selectedcontent.querySelector("div > span"), null,
+                    "The option's other descendants should be cloned into selectedcontent");
+  assert_array_equals(constructed.slice(before), [], "No custom element should be constructed");
+  assert_equals(selectedcontent.querySelectorAll(omitted).length, 0,
+                "No omitted element should be cloned");
+}, "Selecting an option omits script, SVG script, frame, iframe, embed, and object elements and " +
+   "their contents, whether children of the option or nested deeper");
+
+promise_test(async t => {
+  const { select, selectedcontent, option } = createSelect(t, { multiple: true });
+  appendOmittedElements(option);
+  const before = constructed.length;
+  document.body.append(select);
+  option.selected = true;
+  await new Promise(resolve => step_timeout(resolve, 0));
+  assert_not_equals(selectedcontent.querySelector("option div > span"), null,
+                    "The option's other descendants should be cloned into selectedcontent");
+  assert_array_equals(constructed.slice(before), [], "No custom element should be constructed");
+  assert_equals(selectedcontent.querySelectorAll(omitted).length, 0,
+                "No omitted element should be cloned");
+}, "Cloning the options of a select with the multiple attribute into selectedcontent omits " +
+   "script, SVG script, frame, iframe, embed, and object elements and their contents");
+
+promise_test(async t => {
+  const { select, selectedcontent, option } = createSelect(t);
+  const template = document.createElement("template");
+  template.innerHTML = "<object><x-tracked></x-tracked></object>";
+  option.append(template);
+  document.body.append(select);
+  select.selectedIndex = 1;
+  await new Promise(resolve => step_timeout(resolve, 0));
+  const clone = selectedcontent.querySelector("template");
+  assert_not_equals(clone, null, "The template element should be cloned into selectedcontent");
+  assert_not_equals(clone.content.querySelector("object > x-tracked"), null,
+                    "The template contents should be cloned, including the object element");
+}, "Cloning an option into selectedcontent keeps omitted elements in template contents");
 </script>

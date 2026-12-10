@@ -25,6 +25,15 @@ fi
 LATEST_SHA=$(git -C "$SPEC_DIR" rev-parse HEAD)
 echo "Latest remote Test262 SHA: $LATEST_SHA"
 
+# Download the web-features manifest Test262 publishes for this commit before
+# changing anything, so a commit without a published manifest leaves the tree as it is.
+# The release asset is a gzipped tar archive containing WEB_FEATURES_MANIFEST.json.
+DOWNLOAD_DIR=$(mktemp -d)
+trap 'rm -rf "$DOWNLOAD_DIR"' EXIT
+curl -fsSL --retry 3 -o "$DOWNLOAD_DIR/manifest.tar.gz" \
+    "https://github.com/tc39/test262/releases/download/web-features-manifest-for-${LATEST_SHA}/WEB_FEATURES_MANIFEST.json.gz"
+tar -xzf "$DOWNLOAD_DIR/manifest.tar.gz" -C "$DOWNLOAD_DIR" WEB_FEATURES_MANIFEST.json
+
 # Base destination directory
 TEST262_DEST="$WPT_ROOT/third_party/test262"
 TEST_DEST="$TEST262_DEST/test"
@@ -44,6 +53,11 @@ rsync "${RSYNC_OPTS[@]}" "$SPEC_DIR/harness/" "$HARNESS_DEST/"
 
 # Sync all tests
 rsync "${RSYNC_OPTS[@]}" "$SPEC_DIR/test/" "$TEST_DEST/"
+
+# Validate and normalize the web-features manifest against the synced tests
+WEB_FEATURES_MANIFEST="$TEST262_DEST/WEB_FEATURES_MANIFEST.json"
+python3 tools/ci/test262_web_features.py "$DOWNLOAD_DIR/WEB_FEATURES_MANIFEST.json"
+mv "$DOWNLOAD_DIR/WEB_FEATURES_MANIFEST.json" "$WEB_FEATURES_MANIFEST"
 
 # Write the version info
 printf "[test262]\nsource = \"https://github.com/tc39/test262\"\nrev = \"${LATEST_SHA}\"\n" > "$TEST262_DEST/vendored.toml"

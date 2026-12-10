@@ -268,6 +268,12 @@ addPromiseTest(async function(win, test_obj) {
     var otherObj = win[objName];
 
     for (var prop in localObj) {
+      // Skip properties added by the test harness (wptrunner), which are not
+      // part of the web platform.
+      if (prop.startsWith("__wptrunner")) {
+        continue;
+      }
+
       let desc;
       for (let obj = localObj; !desc; obj = Object.getPrototypeOf(obj)) {
         desc = Object.getOwnPropertyDescriptor(obj, prop);

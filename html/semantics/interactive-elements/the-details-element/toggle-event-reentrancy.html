@@ -21,6 +21,7 @@ for (const initiallyOpen of [false, true]) {
       const opened = watcher.wait_for("toggle");
       details.open = true;
       await opened;
+      await new Promise(resolve => t.step_timeout(resolve, 0));
     }
 
     details.addEventListener("toggle", () => {

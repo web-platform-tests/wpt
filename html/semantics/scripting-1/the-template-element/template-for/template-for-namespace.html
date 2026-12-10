@@ -73,9 +73,6 @@
 <div id="html-svg-breakout-host"><?marker name="html-svg-breakout-slot"></div>
 <template for="html-svg-breakout-slot"><svg id="inner-svg-in-html-patch"><p id="breakout-in-html-patch">hi</p></svg></template>
 
-<svg id="breakout-ns-reset-host"><?marker name="breakout-ns-reset-slot"></svg>
-<template for="breakout-ns-reset-slot"><div></div><style></template></style><span id="inside-after-breakout-reset"></span></template><span id="outside-after-breakout-reset"></span>
-
 <svg id="breakout-fo-svg-host"><?marker name="breakout-fo-svg-slot"></svg>
 <template for="breakout-fo-svg-slot"><foreignObject id="breakout-fo"><svg id="breakout-fo-inner-svg"><div id="breakout-fo-div">hi</div></svg></foreignObject><circle id="circle-after-fo-breakout" /></template>
 
@@ -244,12 +241,15 @@ test((t) => {
   assert_equals(circleBefore.parentElement, host);
 
   assert_equals(document.getElementById("breakout-div"), null,
-    "HTML breakout tag must finish content patching and not be inserted into SVG");
-  assert_equals(document.getElementById("circle-after-breakout"), null,
-    "subsequent elements after breakout must also be dropped into inert template contents");
+    "HTML breakout tag must be ignored and not inserted into SVG");
+  const circleAfter = document.getElementById("circle-after-breakout");
+  assert_not_equals(circleAfter, null,
+    "subsequent foreign elements after ignored breakout tag must still be patched");
+  assert_equals(circleAfter.namespaceURI, SVG_NS);
+  assert_equals(circleAfter.parentElement, host);
   assert_false(
     Array.from(host.childNodes).some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE),
-    "marker must be removed when breakout finishes content patching");
+    "marker must be removed when patching finishes");
 
   const reparse = document.createElement("div");
   document.body.appendChild(reparse);
@@ -269,11 +269,14 @@ test((t) => {
     assert_equals(before.parentElement, endHost);
     assert_equals(endHost.querySelector(tag), null,
       `</${tag}> breakout must not insert HTML <${tag}> into SVG`);
-    assert_equals(document.getElementById(afterId), null,
-      `elements after </${tag}> breakout must be dropped`);
+    const after = document.getElementById(afterId);
+    assert_not_equals(after, null,
+      `foreign elements after ignored </${tag}> breakout must still be patched`);
+    assert_equals(after.namespaceURI, SVG_NS);
+    assert_equals(after.parentElement, endHost);
     assert_false(
       Array.from(endHost.childNodes).some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE),
-      `marker must be removed on </${tag}> breakout`);
+      `marker must be removed after </${tag}> breakout`);
   }
 
   const mathHost = document.getElementById("breakout-math-host");
@@ -282,11 +285,15 @@ test((t) => {
   assert_equals(mrowBefore.namespaceURI, MATHML_NS);
   assert_equals(mrowBefore.parentElement, mathHost);
   assert_equals(document.getElementById("math-breakout-p"), null,
-    "HTML breakout tag must finish content patching and not be inserted into MathML");
-  assert_equals(document.getElementById("mrow-after-breakout"), null);
+    "HTML breakout tag must be ignored and not inserted into MathML");
+  const mrowAfter = document.getElementById("mrow-after-breakout");
+  assert_not_equals(mrowAfter, null,
+    "subsequent MathML elements after ignored breakout tag must still be patched");
+  assert_equals(mrowAfter.namespaceURI, MATHML_NS);
+  assert_equals(mrowAfter.parentElement, mathHost);
   assert_false(
     Array.from(mathHost.childNodes).some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE),
-    "marker must be removed on MathML breakout");
+    "marker must be removed after MathML breakout");
 
   const mathReparse = document.createElement("div");
   document.body.appendChild(mathReparse);
@@ -301,18 +308,14 @@ test((t) => {
     "HTML-namespace <template for> still patches breakout elements from nested <svg>");
   assert_equals(breakoutInHtml.namespaceURI, HTML_NS);
   assert_equals(breakoutInHtml.parentElement, htmlHost);
-}, "HTML-breakout tags inside SVG and MathML <template for> finish patching and drop remaining content");
+}, "HTML-breakout tags inside SVG and MathML <template for> are ignored without aborting patching");
 
 test(() => {
-  assert_equals(document.getElementById("inside-after-breakout-reset"), null,
-    "resetting template content namespace to HTML must parse subsequent <style> as HTML RAWTEXT so </template> inside it does not close the template early");
-  assert_not_equals(document.getElementById("outside-after-breakout-reset"), null);
-
   const foHost = document.getElementById("breakout-fo-svg-host");
   const fo = document.getElementById("breakout-fo");
   const foDiv = document.getElementById("breakout-fo-div");
   assert_not_equals(foDiv, null,
-    "breakout inside <foreignObject><svg> must stop at <foreignObject> rather than finishing patching");
+    "breakout inside <foreignObject><svg> must stop at <foreignObject> and insert HTML");
   assert_equals(foDiv.namespaceURI, HTML_NS);
   assert_equals(foDiv.parentElement, fo);
   const circleAfterFo = document.getElementById("circle-after-fo-breakout");
@@ -328,12 +331,16 @@ test(() => {
   assert_equals(circleBefore.namespaceURI, SVG_NS);
   assert_equals(circleBefore.parentElement, tableSvgHost);
   assert_equals(document.getElementById("table-breakout-div"), null,
-    "breakout tag inside <template for> in <table> must go into inert template contents without foster parenting");
-  assert_equals(document.getElementById("table-breakout-circle-after"), null);
+    "breakout tag inside <template for> in <table> must be ignored without foster parenting");
+  const circleAfter = document.getElementById("table-breakout-circle-after");
+  assert_not_equals(circleAfter, null,
+    "foreign elements after ignored breakout tag inside <table> must still be patched");
+  assert_equals(circleAfter.namespaceURI, SVG_NS);
+  assert_equals(circleAfter.parentElement, tableSvgHost);
   const cellAfter = document.getElementById("table-cell-after-breakout");
   assert_not_equals(cellAfter, null);
   assert_equals(cellAfter.closest("table"), tableHost);
-}, "Breakout resets template content namespace to HTML, stops at <foreignObject>, and restores table mode");
+}, "Breakout stops at <foreignObject> and restores table mode when ignored in SVG <template for>");
 
 test(() => {
   const host = document.getElementById("breakout-mi-math-host");
@@ -362,10 +369,16 @@ test(() => {
   assert_equals(before.namespaceURI, SVG_NS);
   assert_equals(before.parentElement, host);
   assert_equals(document.getElementById("breakout-range-div"), null);
-  assert_equals(document.getElementById("breakout-range-after"), null);
-  assert_array_equals(Array.from(host.childNodes), [before],
-    "breakout must remove both <?start> and <?end> markers");
-}, "Breakout inside SVG <template for> with a <?start>/<?end> range removes both markers");
+  const after = document.getElementById("breakout-range-after");
+  assert_not_equals(after, null,
+    "SVG elements after ignored breakout tag must still be patched");
+  assert_equals(after.namespaceURI, SVG_NS);
+  assert_equals(after.parentElement, host);
+  assert_array_equals(Array.from(host.children), [before, after]);
+  assert_false(
+    Array.from(host.childNodes).some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE),
+    "both <?start> and <?end> markers must be removed");
+}, "Breakout inside SVG <template for> with a <?start>/<?end> range ignores the breakout tag and removes both markers");
 
 test(() => {
   const host = document.getElementById("font-breakout-svg-host");
@@ -376,15 +389,19 @@ test(() => {
   assert_equals(svgFont.parentElement, host);
 
   assert_equals(document.getElementById("html-font-face"), null,
-    "<font face> must finish patching and not be inserted into SVG");
-  assert_equals(document.getElementById("circle-after-font-breakout"), null);
+    "<font face> must be ignored and not inserted into SVG");
+  const circleAfter = document.getElementById("circle-after-font-breakout");
+  assert_not_equals(circleAfter, null,
+    "SVG elements after ignored <font face> must still be patched");
+  assert_equals(circleAfter.namespaceURI, SVG_NS);
+  assert_equals(circleAfter.parentElement, host);
 
   assert_not_equals(document.getElementById("font-breakout-g"), null);
   assert_equals(document.getElementById("html-font-color"), null,
-    "<font color> inside <g> must pop <g>, finish patching, and not be inserted into SVG");
+    "<font color> inside <g> must pop <g> and be ignored rather than inserted into SVG");
   assert_equals(document.getElementById("html-font-size"), null,
-    "<font size> must finish patching and not be inserted into SVG");
-}, "<font> inside SVG <template for> stays SVG, while face, color, or size finishes patching");
+    "<font size> must be ignored and not inserted into SVG");
+}, "<font> inside SVG <template for> stays SVG, while face, color, or size is ignored");
 
 test(() => {
   const failedTemplate = document.getElementById("failed-for-in-body");

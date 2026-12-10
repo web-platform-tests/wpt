@@ -79,6 +79,12 @@
 <svg id="breakout-fo-svg-host"><?marker name="breakout-fo-svg-slot"></svg>
 <template for="breakout-fo-svg-slot"><foreignObject id="breakout-fo"><svg id="breakout-fo-inner-svg"><div id="breakout-fo-div">hi</div></svg></foreignObject><circle id="circle-after-fo-breakout" /></template>
 
+<math id="breakout-mi-math-host"><?marker name="breakout-mi-math-slot"></math>
+<template for="breakout-mi-math-slot"><mi id="breakout-mi"><svg id="breakout-mi-inner-svg"><p id="breakout-mi-p">hi</p></svg></mi><mrow id="mrow-after-mi-breakout"></mrow></template>
+
+<svg id="breakout-range-host"><?start name="breakout-range"><circle id="breakout-range-old" /><?end></svg>
+<template for="breakout-range"><circle id="breakout-range-before" /><div id="breakout-range-div">hi</div><circle id="breakout-range-after" /></template>
+
 <table id="table-mode-host"><caption><svg id="table-mode-svg-host"><?marker name="table-mode-svg-slot"></svg></caption><template for="table-mode-svg-slot"></template><tr><td id="table-cell-after-template">ok</td></tr></table>
 
 <table id="table-breakout-host"><caption><svg id="table-breakout-svg-host"><?marker name="table-breakout-svg-slot"></svg></caption><template for="table-breakout-svg-slot"><circle id="table-breakout-circle-before" /><div id="table-breakout-div">hi</div><circle id="table-breakout-circle-after" /></template><tr><td id="table-cell-after-breakout">ok</td></tr></table>
@@ -328,6 +334,38 @@ test(() => {
   assert_not_equals(cellAfter, null);
   assert_equals(cellAfter.closest("table"), tableHost);
 }, "Breakout resets template content namespace to HTML, stops at <foreignObject>, and restores table mode");
+
+test(() => {
+  const host = document.getElementById("breakout-mi-math-host");
+  const mi = document.getElementById("breakout-mi");
+  assert_not_equals(mi, null);
+  assert_equals(mi.namespaceURI, MATHML_NS);
+  assert_equals(mi.parentElement, host);
+  const p = document.getElementById("breakout-mi-p");
+  assert_not_equals(p, null,
+    "breakout inside <mi><svg> must stop at <mi> rather than finishing patching");
+  assert_equals(p.namespaceURI, HTML_NS);
+  assert_equals(p.parentElement, mi);
+  const mrowAfter = document.getElementById("mrow-after-mi-breakout");
+  assert_not_equals(mrowAfter, null,
+    "patching must continue after a breakout contained by a MathML text integration point");
+  assert_equals(mrowAfter.namespaceURI, MATHML_NS);
+  assert_equals(mrowAfter.parentElement, host);
+}, "Breakout inside a MathML text integration point in MathML <template for> stops there and does not finish patching");
+
+test(() => {
+  const host = document.getElementById("breakout-range-host");
+  assert_equals(document.getElementById("breakout-range-old"), null,
+    "old content between <?start> and <?end> must be removed");
+  const before = document.getElementById("breakout-range-before");
+  assert_not_equals(before, null);
+  assert_equals(before.namespaceURI, SVG_NS);
+  assert_equals(before.parentElement, host);
+  assert_equals(document.getElementById("breakout-range-div"), null);
+  assert_equals(document.getElementById("breakout-range-after"), null);
+  assert_array_equals(Array.from(host.childNodes), [before],
+    "breakout must remove both <?start> and <?end> markers");
+}, "Breakout inside SVG <template for> with a <?start>/<?end> range removes both markers");
 
 test(() => {
   const host = document.getElementById("font-breakout-svg-host");

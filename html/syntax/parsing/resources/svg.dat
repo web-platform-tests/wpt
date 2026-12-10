@@ -242,7 +242,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</title>--></title></svg>
 #errors
-(1:32) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:42) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -255,7 +255,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--<</title>--></title></svg>
 #errors
-(1:33) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:43) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -268,7 +268,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</TiTlE>--></title></svg>
 #errors
-(1:32) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:42) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -281,7 +281,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</title/>--></title></svg>
 #errors
-(1:32) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:43) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -294,7 +294,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</title	>--></title></svg>
 #errors
-(1:32) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:43) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -308,7 +308,7 @@ tbody
 <!DOCTYPE html><svg><title><!x</title></title></svg>
 #errors
 (1:1) Incorrectly opened comment.
-(1:31) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:38) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -321,7 +321,7 @@ tbody
 #data
 <!DOCTYPE html><svg><style><?a b</style></style></svg>
 #errors
-(1:33) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:40) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -334,7 +334,7 @@ tbody
 #data
 <!DOCTYPE html><svg><style><?a b</style ></style></svg>
 #errors
-(1:33) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:41) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -347,7 +347,7 @@ tbody
 #data
 <!DOCTYPE html><svg><style><![CDATA[a</style>]]></style></svg>
 #errors
-(1:38) End tag of the enclosing SVG or MathML element inside a comment, processing instruction, or CDATA section.
+(1:38) End tag of the enclosing SVG or MathML element inside a CDATA section.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -360,6 +360,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</title--></title></svg>
 #errors
+(1:41) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -372,6 +373,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><!--</titlex>--></title></svg>
 #errors
+(1:43) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -385,6 +387,7 @@ tbody
 <!DOCTYPE html><svg><title><!x</titlex></title></svg>
 #errors
 (1:1) Incorrectly opened comment.
+(1:39) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -397,6 +400,7 @@ tbody
 #data
 <!DOCTYPE html><svg><title><?x </title?></title></svg>
 #errors
+(1:40) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
 #document
 | <!DOCTYPE html>
 | <html>
@@ -454,3 +458,31 @@ tbody
 |     <svg svg>
 |       <svg title>
 |       <svg style>
+
+#data
+<!DOCTYPE html><svg><title>a<?php x ?>b</title></svg>
+#errors
+(1:38) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+|         "a"
+|         <?php x ?>
+|         "b"
+
+#data
+<!DOCTYPE html><svg><style><!-- .a{} --></style></svg>
+#errors
+(1:40) Comment or processing instruction in an SVG or MathML “title”, “style”, “script”, or “noscript” element.
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg style>
+|         <!--  .a{}  -->

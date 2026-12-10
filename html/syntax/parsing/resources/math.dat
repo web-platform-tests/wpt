@@ -132,7 +132,7 @@ tbody
 #data
 <!DOCTYPE html><math><script><!--</script>--></script></math>
 #errors
-(1,34): end-tag-in-comment-cdata-or-processing-instruction
+(1,45): comment-or-processing-instruction-in-foreign-rcdata-element
 #document
 | <!DOCTYPE html>
 | <html>
@@ -145,7 +145,7 @@ tbody
 #data
 <!DOCTYPE html><math><style><![CDATA[a</style>]]></style></math>
 #errors
-(1,39): end-tag-in-comment-cdata-or-processing-instruction
+(1,39): end-tag-in-cdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -158,6 +158,7 @@ tbody
 #data
 <!DOCTYPE html><math><title><!--</title--></title></math>
 #errors
+(1,42): comment-or-processing-instruction-in-foreign-rcdata-element
 #document
 | <!DOCTYPE html>
 | <html>

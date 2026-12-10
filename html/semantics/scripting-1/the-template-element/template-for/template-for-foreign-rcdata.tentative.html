@@ -7,6 +7,7 @@
 <body>
 <script>
 const NS = {
+  html: "http://www.w3.org/1999/xhtml",
   svg: "http://www.w3.org/2000/svg",
   math: "http://www.w3.org/1998/Math/MathML",
 };
@@ -20,8 +21,9 @@ const targets = [
   ["math", "script"],
   ["math", "noscript"],
 ];
-// Patching into other SVG and MathML elements works.
+// Patching into other elements works.
 const controls = [
+  ["html", "div"],
   ["svg", "g"],
   ["svg", "desc"],
   ["math", "mi"],
@@ -40,11 +42,14 @@ function kinds(node) {
 }
 
 // The parser doesn't create processing instructions in these elements, so the markers are
-// created with DOM APIs, and the templates are parsed after them.
+// created with DOM APIs, and the templates are parsed in a later script.
 for (const [i, [ns, name]] of [...targets, ...controls].entries()) {
-  const root = document.createElementNS(NS[ns], ns);
+  const root = ns === "html" ? document.createElement("div") : document.createElementNS(NS[ns], ns);
   const el = document.createElementNS(NS[ns], name);
   el.id = `target${i}`;
+  if (name === "script") {
+    el.setAttribute("type", "text/x-not-script");
+  }
   el.append("old",
     document.createProcessingInstruction("start", `name="s${i}"`),
     "between",
@@ -52,6 +57,10 @@ for (const [i, [ns, name]] of [...targets, ...controls].entries()) {
     document.createProcessingInstruction("marker", `name="m${i}"`));
   root.append(el);
   document.body.append(root);
+}
+</script>
+<script>
+for (const i of [...targets, ...controls].keys()) {
   document.write(`<template id="ts${i}" for="s${i}">new</template>` +
                  `<template id="tm${i}" for="m${i}">x<!-- c --><b>y</b></template>`);
 }

@@ -25,7 +25,7 @@ function kinds(node) {
 }
 
 // The parser doesn't create processing instructions in these elements, so the markers are
-// created with DOM APIs, and the templates are parsed after them.
+// created with DOM APIs, and the templates are parsed in a later script.
 for (const [i, name] of [...targets, ...controls].entries()) {
   const el = document.createElement(name);
   el.id = `target${i}`;
@@ -38,6 +38,10 @@ for (const [i, name] of [...targets, ...controls].entries()) {
     document.createProcessingInstruction("end", ""),
     document.createProcessingInstruction("marker", `name="m${i}"`));
   document.body.append(el);
+}
+</script>
+<script>
+for (const i of [...targets, ...controls].keys()) {
   document.write(`<template id="ts${i}" for="s${i}">new</template>` +
                  `<template id="tm${i}" for="m${i}">x<!-- c --><b>y</b></template>`);
 }

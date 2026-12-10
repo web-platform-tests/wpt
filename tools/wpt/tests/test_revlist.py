@@ -1,6 +1,10 @@
 # mypy: allow-untyped-defs
 
+import argparse
+from datetime import datetime, timedelta, timezone
 from unittest import mock
+
+import pytest
 
 from tools.wpt import revlist
 
@@ -18,9 +22,24 @@ def test_parse_epoch():
     assert revlist.parse_epoch("10d") == 864000
     assert revlist.parse_epoch("10w") == 6048000
 
+
+def test_parse_rfc3339():
+    expected = datetime(2026, 12, 8, 18, 30, tzinfo=timezone.utc)
+    assert revlist.parse_rfc3339("2026-12-08T18:30:00Z") == expected
+    assert revlist.parse_rfc3339("2026-12-08T19:30:00+01:00") == expected
+    with pytest.raises(argparse.ArgumentTypeError):
+        revlist.parse_rfc3339("2026-12-08T18:30:00")
+
+
+def test_until_default_is_ten_minutes_ago():
+    args = revlist.get_parser().parse_args([])
+    expected = datetime.now(timezone.utc) - timedelta(seconds=600)
+    assert abs((expected - args.until).total_seconds()) < 60
+
+
 def check_revisions(tagged_revisions, expected_revisions):
-    for tagged, expected in zip(tagged_revisions, expected_revisions):
-        assert tagged == expected
+    for (commit, _), expected in zip(tagged_revisions, expected_revisions):
+        assert commit == expected
 
 @mock.patch('subprocess.check_output')
 def test_get_epoch_revisions(mocked_check_output):
@@ -154,3 +173,28 @@ merge_pr_F F 921600 _sud_
     tagged_revisions = revlist.get_epoch_revisions(epoch, until, 1)
     check_revisions(tagged_revisions, ['F'])
     assert len(list(tagged_revisions)) == 0  # generator exhausted
+
+
+@mock.patch('subprocess.check_output')
+def test_run_rev_list_json(mocked_check_output, capsys):
+    # Weekly epoch, until Thursday 15 January 1970: the revision is picked for
+    # the Monday 12 January 1970 boundary.
+    mocked_check_output.return_value = b'''
+merge_pr_F 0123456789abcdef0123456789abcdef01234567 921600 +0000
+'''
+    args = revlist.get_parser().parse_args(["--epoch", "1w", "--until", "1970-01-15T00:00:00Z", "--json"])
+    revlist.run_rev_list(**vars(args))
+    assert capsys.readouterr().out == (
+        '{"commit": "0123456789abcdef0123456789abcdef01234567", '
+        '"boundary": "1970-01-12T00:00:00Z"}\n'
+    )
+
+
+@mock.patch('subprocess.check_output')
+def test_run_rev_list_plain(mocked_check_output, capsys):
+    mocked_check_output.return_value = b'''
+merge_pr_F 0123456789abcdef0123456789abcdef01234567 921600 +0000
+'''
+    args = revlist.get_parser().parse_args(["--epoch", "1w", "--until", "1970-01-15T00:00:00Z"])
+    revlist.run_rev_list(**vars(args))
+    assert capsys.readouterr().out == '0123456789abcdef0123456789abcdef01234567\n'

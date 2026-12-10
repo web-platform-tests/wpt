@@ -73,7 +73,15 @@
 <div id="html-svg-breakout-host"><?marker name="html-svg-breakout-slot"></div>
 <template for="html-svg-breakout-slot"><svg id="inner-svg-in-html-patch"><p id="breakout-in-html-patch">hi</p></svg></template>
 
+<svg id="breakout-ns-reset-host"><?marker name="breakout-ns-reset-slot"></svg>
+<template for="breakout-ns-reset-slot"><div></div><style></template></style><span id="inside-after-breakout-reset"></span></template><span id="outside-after-breakout-reset"></span>
+
+<svg id="breakout-fo-svg-host"><?marker name="breakout-fo-svg-slot"></svg>
+<template for="breakout-fo-svg-slot"><foreignObject id="breakout-fo"><svg id="breakout-fo-inner-svg"><div id="breakout-fo-div">hi</div></svg></foreignObject><circle id="circle-after-fo-breakout" /></template>
+
 <table id="table-mode-host"><caption><svg id="table-mode-svg-host"><?marker name="table-mode-svg-slot"></svg></caption><template for="table-mode-svg-slot"></template><tr><td id="table-cell-after-template">ok</td></tr></table>
+
+<table id="table-breakout-host"><caption><svg id="table-breakout-svg-host"><?marker name="table-breakout-svg-slot"></svg></caption><template for="table-breakout-svg-slot"><circle id="table-breakout-circle-before" /><div id="table-breakout-div">hi</div><circle id="table-breakout-circle-after" /></template><tr><td id="table-cell-after-breakout">ok</td></tr></table>
 
 <template id="failed-for-in-body" for="nonexistent-slot"><circle /></template>
 
@@ -288,6 +296,38 @@ test((t) => {
   assert_equals(breakoutInHtml.namespaceURI, HTML_NS);
   assert_equals(breakoutInHtml.parentElement, htmlHost);
 }, "HTML-breakout tags inside SVG and MathML <template for> finish patching and drop remaining content");
+
+test(() => {
+  assert_equals(document.getElementById("inside-after-breakout-reset"), null,
+    "resetting template content namespace to HTML must parse subsequent <style> as HTML RAWTEXT so </template> inside it does not close the template early");
+  assert_not_equals(document.getElementById("outside-after-breakout-reset"), null);
+
+  const foHost = document.getElementById("breakout-fo-svg-host");
+  const fo = document.getElementById("breakout-fo");
+  const foDiv = document.getElementById("breakout-fo-div");
+  assert_not_equals(foDiv, null,
+    "breakout inside <foreignObject><svg> must stop at <foreignObject> rather than finishing patching");
+  assert_equals(foDiv.namespaceURI, HTML_NS);
+  assert_equals(foDiv.parentElement, fo);
+  const circleAfterFo = document.getElementById("circle-after-fo-breakout");
+  assert_not_equals(circleAfterFo, null,
+    "patching must continue after a breakout contained by <foreignObject>");
+  assert_equals(circleAfterFo.namespaceURI, SVG_NS);
+  assert_equals(circleAfterFo.parentElement, foHost);
+
+  const tableHost = document.getElementById("table-breakout-host");
+  const tableSvgHost = document.getElementById("table-breakout-svg-host");
+  const circleBefore = document.getElementById("table-breakout-circle-before");
+  assert_not_equals(circleBefore, null);
+  assert_equals(circleBefore.namespaceURI, SVG_NS);
+  assert_equals(circleBefore.parentElement, tableSvgHost);
+  assert_equals(document.getElementById("table-breakout-div"), null,
+    "breakout tag inside <template for> in <table> must go into inert template contents without foster parenting");
+  assert_equals(document.getElementById("table-breakout-circle-after"), null);
+  const cellAfter = document.getElementById("table-cell-after-breakout");
+  assert_not_equals(cellAfter, null);
+  assert_equals(cellAfter.closest("table"), tableHost);
+}, "Breakout resets template content namespace to HTML, stops at <foreignObject>, and restores table mode");
 
 test(() => {
   const host = document.getElementById("font-breakout-svg-host");

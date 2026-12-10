@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<meta charset="utf-8" />
+<meta viewport="width=device-width, initial-scale=1" />
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script type="module">
+import { makeCleanup, getOppositeOrientation } from "./resources/orientation-utils.js";
+
+promise_test(async t => {
+  t.add_cleanup(makeCleanup());
+  await test_driver.bless("request full screen");
+  await document.documentElement.requestFullscreen();
+
+  const firstOrientation = screen.orientation.type.split("-")[0];
+  const secondOrientation = getOppositeOrientation();
+  const firstLock = screen.orientation.lock(firstOrientation).catch(err => err);
+  const secondLock = screen.orientation.lock(secondOrientation);
+
+  let firstErr;
+  try {
+    await secondLock;
+    firstErr = await firstLock;
+  } catch (err) {
+    if (err.name === "NotSupportedError") {
+      return;
+    }
+    assert_unreached("Unknown error: " + err);
+  }
+
+  assert_equals(firstErr?.name, "AbortError", "the first lock() promise must reject with AbortError");
+  assert_true(
+    screen.orientation.type.startsWith(secondOrientation),
+    "screen.orientation.type reflects the second lock immediately upon resolution without waiting for a change event"
+  );
+}, "A second lock() called before the first finishes resolves with screen.orientation.type set to the second orientation");
+</script>

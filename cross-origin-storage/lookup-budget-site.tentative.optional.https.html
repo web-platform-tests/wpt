@@ -33,12 +33,11 @@
 // The file is optional for the same reason as the exhaustion test: the alt
 // site's budget stays used up for the rest of the user agent's lookup window,
 // so it should run last or in a fresh profile. It also expects this document's
-// site to have budget left, and spends two lookups of it.
+// site to have budget left, and spends three lookups of it.
 //
-// Not covered: a shared worker or service worker uses its site's budget only
-// once a page of that site has had one of its own. No test can take that
-// state back once a site has it, and earlier tests in a run give it to both
-// sites.
+// A shared worker uses its site's budget only once that budget has been
+// opened. lookup-budget-shared-worker.tentative.optional.https.html covers
+// that, since it needs a site whose budget no test has opened yet.
 //
 // The list-scoped writes rely on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
@@ -122,6 +121,32 @@ promise_test(async t => {
     'the last page draws on the budget of the page where the chain began, the alt ' +
     'site\'s used-up one, which the page on this document\'s site passed along');
 }, 'a chain of navigations without user activation shares the budget of the page where it began');
+
+promise_test(async t => {
+  const {hash, content} = await storeForAlt('budget-site-initiator-gone');
+  await exhaustAltBudget(t, hash);
+
+  // The initiator is a page on this document's site, opened without user
+  // activation, so it draws on this document's site's budget.
+  assertNoTransientActivation();
+  const initiator = await cosOpenTopLevel(t, HTTPS_ORIGIN, {activate: false});
+
+  // The initiator opens an alt-site page through a slow server-side redirect
+  // and closes itself right away, so the navigation it started commits after
+  // the initiator is gone.
+  const uuid = token();
+  const target = remoteExecutorUrl(uuid, {host: new URL(ALT).host}).href;
+  const url = `/common/slow-redirect.py?delay=3&location=${encodeURIComponent(target)}`;
+  await cosOpenFromRemoteAndClose(initiator, url);
+  const page = new RemoteContext(uuid);
+  t.add_cleanup(() => cosCloseRemote(page));
+  await page.execute_script(() => true);
+
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'the page draws on the budget its initiator had when the navigation ' +
+    'started, this document\'s site\'s, even though the initiator was gone ' +
+    'when the page committed');
+}, 'a page draws on the budget its initiator had when the navigation started');
 
 // This test gives this document user activation, so it runs last.
 promise_test(async t => {

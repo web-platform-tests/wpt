@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a shared worker draws on its site's lookup budget only once that budget has been opened</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#cos-budget-site
+//
+// A shared worker has no page of its own, so it draws on its site's
+// cross-site lookup budget only once that budget has been opened: once the
+// user brought up a page of that site from the user agent's UI or through user
+// activation, or interacted with one. Before that, the worker has a null COS
+// budget site, which refuses every charged lookup and leaves lookups answered
+// by the reader's own sharing records unaffected.
+//
+// Every test here reads from a shared worker that runs under the alt site as
+// its top-level site, started by an alt-site page this document opens without
+// user activation. Opening the page that way does not open the alt site's
+// budget, and the page itself draws on this document's site's budget.
+//
+// The file is optional because it needs the alt site's budget never to have
+// been opened, which no test can undo once a site has it: run it in a fresh
+// profile. Its last test opens the alt site's budget, so it runs last.
+//
+// The list-scoped writes rely on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
+
+const ALT = get_host_info().HTTPS_NOTSAMESITE_ORIGIN;
+const WORKER = '/cross-origin-storage/resources/cos-policy-worker.js';
+
+// Reads `hash` from a shared worker of the page behind the RemoteContext
+// `page`. The worker reports {ok: true} or {ok: false, name, message}.
+async function cosSharedWorkerRead(page, hash) {
+  return page.execute_script((url, hash) => new Promise((resolve) => {
+    const worker = new SharedWorker(url, {allow: 'cross-origin-storage'});
+    worker.onerror = () => resolve({ok: false, name: 'SharedWorkerLoadError'});
+    worker.port.onmessage = ({data}) => resolve(data);
+    worker.port.postMessage({op: 'read', hash});
+  }), [WORKER, hash]);
+}
+
+// Stores an entry from this document with a list naming the alt-site origin.
+// A read by that origin under the alt site as its top-level site is charged.
+async function storeForAlt(label) {
+  const content = cosUniqueContent(label);
+  const {hash} = await cosStore(content, {origins: [ALT]});
+  return {hash, content};
+}
+
+function assertNoTransientActivation() {
+  assert_false(navigator.userActivation.isActive,
+    'this document must open the page without user activation');
+}
+
+promise_test(async t => {
+  const {hash, content} = await storeForAlt('shared-worker-unopened');
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'the page draws on this document\'s site\'s budget, so the entry is ' +
+    'disclosable to the alt-site origin');
+
+  cosAssertNotDisclosed(await cosSharedWorkerRead(page, hash),
+    'the alt site\'s budget has not been opened, so the shared worker has a ' +
+    'null budget site, which refuses the charged read');
+}, 'a shared worker of a site whose budget has not been opened is refused every charged lookup');
+
+promise_test(async t => {
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+
+  // The page stores an entry under the alt site as its top-level site, which
+  // the alt-site worker then reads back without a charge.
+  const content = cosUniqueContent('shared-worker-uncharged');
+  const hash = cosHash(await cosSha256Hex(content));
+  const stored = await cosRemoteStore(page, hash, content);
+  assert_true(stored.ok, `the alt-site page stores the entry: ${stored.name}`);
+
+  const result = await cosSharedWorkerRead(page, hash);
+  assert_true(result.ok,
+    'a lookup answered by the reader\'s own sharing record is not charged, so ' +
+    `a null budget site does not refuse it: ${result.name}: ${result.message}`);
+}, 'a null budget site leaves lookups answered by the reader\'s own sharing records unaffected');
+
+// This test opens the alt site's budget and gives this document user
+// activation, so it runs last.
+promise_test(async t => {
+  const {hash} = await storeForAlt('shared-worker-opened');
+
+  // Opening an alt-site page through user activation opens the alt site's
+  // budget, before that page has any activation of its own.
+  const uuid = token();
+  let win;
+  await test_driver.bless('open an alt-site page through user activation', () => {
+    win = window.open(remoteExecutorUrl(uuid, {host: new URL(ALT).host}), '_blank');
+  });
+  t.add_cleanup(() => win.close());
+  const page = new RemoteContext(uuid);
+  await page.execute_script(() => true);
+  assert_false(await page.execute_script(() => navigator.userActivation.hasBeenActive),
+    'the alt-site page has no user activation of its own');
+
+  const result = await cosSharedWorkerRead(page, hash);
+  assert_true(result.ok,
+    'the alt site\'s budget has been opened and has lookups left, so the ' +
+    `shared worker's charged read is disclosed: ${result.name}: ${result.message}`);
+}, 'a shared worker draws on its site\'s budget once a navigation the user made opened it');
+</script>
+</body>

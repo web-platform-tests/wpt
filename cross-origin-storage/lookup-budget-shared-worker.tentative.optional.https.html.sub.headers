@@ -1,0 +1,1 @@
+Cross-Origin-Storage-Allow-Origin: https://{{hosts[alt][]}}:{{ports[https][0]}}, https://{{hosts[alt][www2]}}:{{ports[https][0]}}, https://{{hosts[alt][]}}:{{ports[https][1]}}, https://{{hosts[alt][www2]}}:{{ports[https][1]}}

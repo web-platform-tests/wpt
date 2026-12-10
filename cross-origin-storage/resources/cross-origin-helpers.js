@@ -108,6 +108,26 @@ async function cosNavigateRemote(ctx, origin) {
   return next;
 }
 
+// Has the top-level page behind the RemoteContext `ctx` open `url` in a new
+// window, by script, and then close itself, so that the navigation it started
+// can commit after it is gone. Like cosNavigateRemote(), the caller makes sure
+// `ctx` has no transient activation left.
+async function cosOpenFromRemoteAndClose(ctx, url) {
+  await ctx.execute_script((url) => {
+    window.open(url, '_blank');
+    // Close after returning, so the reply leaves before the page goes away.
+    setTimeout(() => window.close(), 200);
+  }, [url]);
+}
+
+// Closes the top-level page behind the RemoteContext `ctx`, which script
+// opened, once the reply to this call has left.
+async function cosCloseRemote(ctx) {
+  await ctx.execute_script(() => {
+    setTimeout(() => window.close(), 0);
+  });
+}
+
 // Waits until the page behind the RemoteContext `ctx` no longer has transient
 // activation. Its duration is implementation-defined, so this polls with many
 // short calls in place of one long one.

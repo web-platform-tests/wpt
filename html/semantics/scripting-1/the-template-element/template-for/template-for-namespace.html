@@ -52,6 +52,9 @@
 <svg id="breakout-svg-host"><?marker name="breakout-svg-slot"></svg>
 <template for="breakout-svg-slot"><div id="breakout-div">hi</div><circle id="circle-after-breakout" /></template>
 
+<svg id="font-breakout-svg-host"><?marker name="font-breakout-svg-slot"></svg>
+<template for="font-breakout-svg-slot"><font id="svg-font"></font><font id="html-font-face" face="serif"></font><g id="font-breakout-g"><font id="html-font-color" color="red"></font></g><font id="html-font-size" size="3"></font><circle id="circle-after-font-breakout" /></template>
+
 <table id="table-mode-host"><caption><svg id="table-mode-svg-host"><?marker name="table-mode-svg-slot"></svg></caption><template for="table-mode-svg-slot"></template><tr><td id="table-cell-after-template">ok</td></tr></table>
 
 <template id="failed-for-in-body" for="nonexistent-slot"><circle /></template>
@@ -212,6 +215,27 @@ test(() => {
   assert_equals(circleAfter.namespaceURI, SVG_NS);
   assert_equals(circleAfter.parentElement, document.getElementById("breakout-svg-host"));
 }, "HTML-breakout start tags inside SVG <template for> do not pop <template>");
+
+test(() => {
+  const host = document.getElementById("font-breakout-svg-host");
+
+  const svgFont = document.getElementById("svg-font");
+  assert_not_equals(svgFont, null);
+  assert_equals(svgFont.namespaceURI, SVG_NS);
+  assert_equals(svgFont.parentElement, host);
+
+  for (const id of ["html-font-face", "html-font-color", "html-font-size"]) {
+    const el = document.getElementById(id);
+    assert_not_equals(el, null, `${id} must be inserted`);
+    assert_equals(el.namespaceURI, HTML_NS, `${id} must break out to HTML`);
+    assert_equals(el.parentElement, host, `${id} must be parented to the SVG host`);
+  }
+
+  const circleAfter = document.getElementById("circle-after-font-breakout");
+  assert_not_equals(circleAfter, null);
+  assert_equals(circleAfter.namespaceURI, SVG_NS);
+  assert_equals(circleAfter.parentElement, host);
+}, "<font> inside SVG <template for> stays SVG unless face, color, or size triggers HTML breakout");
 
 test(() => {
   const failedTemplate = document.getElementById("failed-for-in-body");

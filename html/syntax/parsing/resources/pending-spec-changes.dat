@@ -73,6 +73,7 @@
 #data
 <!DOCTYPE html><svg><style><!-- x --></style></svg>
 #errors
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -85,6 +86,7 @@
 #data
 <!DOCTYPE html><svg><title><?a b?></title></svg>
 #errors
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -92,7 +94,7 @@
 |   <body>
 |     <svg svg>
 |       <svg title>
-|         <?a b?>
+|         "<?a b?>"
 
 #data
 <!DOCTYPE html><svg><style><![CDATA[a<b&amp;]]></style></svg>
@@ -110,6 +112,7 @@
 <!DOCTYPE html><svg><title><!foo></title></svg>
 #errors
 incorrectly-opened-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -178,6 +181,7 @@ unexpected-doctype
 #data
 <!DOCTYPE html><svg><style><!-- </title> --></style></svg>
 #errors
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -243,6 +247,7 @@ end-tag-with-trailing-solidus
 <!DOCTYPE html><svg><title><!-- </title><rect/>--></svg>
 #errors
 eof-in-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -257,7 +262,7 @@ eof-in-comment
 #data
 <!DOCTYPE html><svg><title><?a b </title><rect/></svg>
 #errors
-eof-in-processing-instruction
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -265,6 +270,7 @@ eof-in-processing-instruction
 |   <body>
 |     <svg svg>
 |       <svg title>
+|         "<?a b "
 |       <svg rect>
 
 #data
@@ -463,12 +469,13 @@ svg title
 | "<b>x</b>"
 
 #data
-<!--x-->
+a<!--x-->b
 #errors
+comment-in-foreign-rcdata
 #document-fragment
 svg title
 #document
-| "<!--x-->"
+| "ab"
 
 #data
 a</style>b
@@ -497,6 +504,7 @@ svg noscript
 #data
 <?x?>
 #errors
+question-mark-in-foreign-rcdata
 #document-fragment
 math title
 #document
@@ -559,6 +567,7 @@ missing-semicolon-after-character-reference
 <!DOCTYPE html><svg><title><!</title><rect/></svg>
 #errors
 incorrectly-opened-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -573,6 +582,7 @@ incorrectly-opened-comment
 <!DOCTYPE html><svg><title><!--</title><rect/></svg>
 #errors
 eof-in-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -587,6 +597,7 @@ eof-in-comment
 <!DOCTYPE html><svg><title><!foo </title><rect/></svg>
 #errors
 incorrectly-opened-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -641,6 +652,7 @@ eof-in-cdata
 #data
 <!DOCTYPE html><svg><title><!-- c --></title><!-- d --><?p q?><![CDATA[y]]></svg>
 #errors
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -685,6 +697,7 @@ invalid-first-character-of-tag-name
 #data
 <!DOCTYPE html><math><title><!-- c --></title></math>
 #errors
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -819,10 +832,12 @@ math script
 #data
 <!--x--><?y?>
 #errors
+comment-in-foreign-rcdata
+question-mark-in-foreign-rcdata
 #document-fragment
 math noscript
 #document
-| "<!--x--><?y?>"
+| "<?y?>"
 
 #data
 <textarea>y</textarea>
@@ -873,6 +888,7 @@ svg textarea
 #data
 <!DOCTYPE html><svg><title><!--c--><b>&amp;</title></svg>
 #errors
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -886,6 +902,7 @@ svg textarea
 #data
 <!DOCTYPE html><svg><title><?p q?><b></title></svg>
 #errors
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -893,8 +910,7 @@ svg textarea
 |   <body>
 |     <svg svg>
 |       <svg title>
-|         <?p q?>
-|         "<b>"
+|         "<?p q?><b>"
 
 #data
 <!DOCTYPE html><svg><title><![CDATA[x]]><b></title></svg>
@@ -912,6 +928,7 @@ svg textarea
 <!DOCTYPE html><svg><title><!x><b></title></svg>
 #errors
 incorrectly-opened-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -926,6 +943,7 @@ incorrectly-opened-comment
 <!DOCTYPE html><svg><title><!--><b></title></svg>
 #errors
 abrupt-closing-of-empty-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -940,6 +958,7 @@ abrupt-closing-of-empty-comment
 <!DOCTYPE html><svg><title><!--x--!><b></title></svg>
 #errors
 incorrectly-closed-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -962,6 +981,7 @@ svg noscript
 <!DOCTYPE html><svg><title><!-- a --</title><rect/></svg>
 #errors
 eof-in-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -976,6 +996,7 @@ eof-in-comment
 <!DOCTYPE html><svg><title><!-- <</title><rect/></svg>
 #errors
 eof-in-comment
+comment-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -989,7 +1010,7 @@ eof-in-comment
 #data
 <!DOCTYPE html><svg><title><?a</title><rect/></svg>
 #errors
-eof-in-processing-instruction
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -997,12 +1018,13 @@ eof-in-processing-instruction
 |   <body>
 |     <svg svg>
 |       <svg title>
+|         "<?a"
 |       <svg rect>
 
 #data
 <!DOCTYPE html><svg><title><?a b?</title><rect/></svg>
 #errors
-eof-in-processing-instruction
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -1010,6 +1032,7 @@ eof-in-processing-instruction
 |   <body>
 |     <svg svg>
 |       <svg title>
+|         "<?a b?"
 |       <svg rect>
 
 #data
@@ -1042,6 +1065,7 @@ absence-of-digits-in-numeric-character-reference
 #data
 <!DOCTYPE html><svg><title><?a </b?></title></svg>
 #errors
+question-mark-in-foreign-rcdata
 #document
 | <!DOCTYPE html>
 | <html>
@@ -1049,7 +1073,7 @@ absence-of-digits-in-numeric-character-reference
 |   <body>
 |     <svg svg>
 |       <svg title>
-|         <?a </b?>
+|         "<?a </b?>"
 
 #data
 <!DOCTYPE html><math><noembed>a</noembed></math>
@@ -1128,3 +1152,149 @@ expected-named-closing-tag-but-got-eof
 math style
 #document
 | "x"
+
+#data
+a<!-- x -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg title
+#document
+| "ab"
+
+#data
+a<!-- </title><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg title
+#document
+| "ab"
+
+#data
+a<!--
+#errors
+eof-in-comment
+comment-in-foreign-rcdata
+#document-fragment
+svg title
+#document
+| "a"
+
+#data
+a<!foo>b
+#errors
+incorrectly-opened-comment
+comment-in-foreign-rcdata
+#document-fragment
+svg title
+#document
+| "ab"
+
+#data
+a<![CDATA[x]]>b
+#errors
+#document-fragment
+svg title
+#document
+| "axb"
+
+#data
+a<?php x ?>b
+#errors
+question-mark-in-foreign-rcdata
+#document-fragment
+svg title
+#document
+| "a<?php x ?>b"
+
+#data
+a<!DOCTYPE html>b
+#errors
+unexpected-doctype
+#document-fragment
+svg title
+#document
+| "ab"
+
+#data
+.b{}<!-- .a{} -->
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg style
+#document
+| ".b{}"
+
+#data
+<!--/*--><![CDATA[/* ><!--*/ .a{} /*]]>*/-->
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg style
+#document
+| "/* ><!--*/ .a{} /**/-->"
+
+#data
+.a{}<!-- .b{} </style><path/>
+#errors
+eof-in-comment
+comment-in-foreign-rcdata
+#document-fragment
+svg style
+#document
+| ".a{}"
+
+#data
+a<!-- </script><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg script
+#document
+| "ab"
+
+#data
+a<!-- </noscript><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+svg noscript
+#document
+| "ab"
+
+#data
+a<!-- </title><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+math title
+#document
+| "ab"
+
+#data
+a<!-- </style><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+math style
+#document
+| "ab"
+
+#data
+a<!-- </script><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+math script
+#document
+| "ab"
+
+#data
+a<!-- </noscript><img src=x> -->b
+#errors
+comment-in-foreign-rcdata
+#document-fragment
+math noscript
+#document
+| "ab"

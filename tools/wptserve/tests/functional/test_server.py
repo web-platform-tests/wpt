@@ -82,8 +82,9 @@ class TestH1TLSHandshake(TestUsingServer):
         self.server.start()
 
     def test_close_delimited_response(self):
-        context = ssl.create_default_context(
-            cafile=os.path.join(repo_root, "tools", "certs", "cacert.pem")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(
+            os.path.join(repo_root, "tools", "certs", "cacert.pem")
         )
         with socket.create_connection(("localhost", self.server.port), timeout=10) as sock:
             with context.wrap_socket(sock, server_hostname="web-platform.test",

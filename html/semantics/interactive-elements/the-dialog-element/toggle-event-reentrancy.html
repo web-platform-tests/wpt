@@ -40,18 +40,10 @@ for (const initiallyOpen of [false, true]) {
     const events = recordToggles(t, element);
     const [queueEndMarker, ended] = endMarker(t);
     element.addEventListener("toggle", () => {
-      if (initiallyOpen) {
-        element.show();
-      } else {
-        element.close();
-      }
+      initiallyOpen ? element.show() : element.close();
       queueEndMarker();
     }, { once: true });
-    if (initiallyOpen) {
-      element.close();
-    } else {
-      element.show();
-    }
+    initiallyOpen ? element.close() : element.show();
     await ended;
 
     const oldState = initiallyOpen ? "open" : "closed";

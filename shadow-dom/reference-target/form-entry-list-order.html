@@ -136,17 +136,18 @@ for (const mode of ["open", "closed"]) {
       if (id !== "a") control.type = "submit";
       return control;
     });
-    const submit = new Promise(resolve => {
+    // Read submitter during dispatch; https://github.com/whatwg/html/issues/13351
+    // could make it null afterwards.
+    const submitter = new Promise(resolve => {
       form.addEventListener("submit", e => {
         e.preventDefault();
-        resolve(e);
+        resolve(e.submitter);
       }, { once: true, signal: t.get_signal() });
     });
     a.focus();
     assert_equals(document.activeElement, a, "a is focused");
     await new test_driver.Actions().keyDown("\uE007").keyUp("\uE007").send();
-    const e = await submit;
-    assert_equals(e.submitter, b, "implicit submission uses the submit button in the shadow tree");
+    assert_equals(await submitter, b, "implicit submission uses the submit button in the shadow tree");
   }, `Implicit submission uses the default button in shadow-including tree order (${mode})`);
 }
 </script>

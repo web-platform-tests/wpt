@@ -31,9 +31,13 @@ option { display: grid; }
   </select>
 </div>
 
+<div id=outside>
+  <selectedcontent><option>one</option><option selected>two</option></selectedcontent>
+</div>
+
 <script>
-function displays(select) {
-  return [...select.querySelectorAll("selectedcontent > option")].map(clone => `${clone.textContent} ${getComputedStyle(clone).display}`);
+function displays(element) {
+  return [...element.querySelectorAll("selectedcontent > option")].map(clone => `${clone.textContent} ${getComputedStyle(clone).display}`);
 }
 
 test(() => {
@@ -47,4 +51,8 @@ test(() => {
 test(() => {
   assert_array_equals(displays(important), ["one none", "two flex"]);
 }, "An !important author declaration doesn't reveal the unchecked clones either");
+
+test(() => {
+  assert_array_equals(displays(outside), ["one none", "two grid"]);
+}, "An option that doesn't match :checked in a selectedcontent element outside a select is hidden too");
 </script>

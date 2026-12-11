@@ -10,6 +10,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -28,9 +29,11 @@
 // This document activates itself after the write, so the refusal comes from
 // the Public Hash List gate and not from a write still waiting to be released.
 //
-// The positive direction, a listed hash being disclosed, depends on
-// implementation-defined list membership and lives in
-// public-hash-list.tentative.optional.https.html.
+// The positive direction needs a hash on the list. Each test adds bytes unique
+// to the run to it through the "Add to the Public Hash List" WebDriver command,
+// and turns GREASE'ing off, so a single read decides
+// (https://wicg.github.io/cross-origin-storage/#automation). Either direction
+// alone is satisfiable by a degenerate implementation, so both are tested.
 const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 
 // Every read below must be refused. Repeating it shows the refusal is not a
@@ -69,5 +72,20 @@ promise_test(async t => {
   assert_array_equals(names, new Array(ATTEMPTS).fill('NotFoundError'),
     'every refusal must be indistinguishable from a genuine miss');
 }, 'PHL gate: an unlisted "*"-scoped hash is never disclosed to a cross-site non-storer');
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  const listed = cosUniqueContent('phl-listed');
+  const {hash: listedHash} = await cosStoreOnPHL(listed);
+  const unlisted = cosUniqueContent('phl-unlisted-control');
+  const {hash: unlistedHash} = await cosStore(unlisted, {origins: '*'});
+  await cosActivate();
+
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(ctx, listedHash), listed,
+    'a "*"-scoped entry whose hash is on the PHL is disclosed to a cross-site origin');
+  cosAssertNotDisclosed(await cosRemoteRead(ctx, unlistedHash),
+    'the same read of an entry stored the same way, whose hash is not on the PHL');
+}, 'PHL gate: a listed "*"-scoped hash is disclosed to a cross-site non-storer, an unlisted one is not');
 </script>
 </body>

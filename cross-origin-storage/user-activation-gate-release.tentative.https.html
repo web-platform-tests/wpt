@@ -1,0 +1,107 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a "*" write reaches the global scope only after user activation</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#user-activation-gate
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// A "*" write reaches other top-level sites through the global scope only once
+// a page of its top-level site has user activation. Observing that needs a
+// hash on the Public Hash List, so each test adds bytes unique to the run to
+// the list through the "Add to the Public Hash List" WebDriver command, and
+// turns GREASE'ing off, so a single read decides.
+//
+// The tests run in order: the first needs a document without user activation,
+// and the later ones rely on the activation it ends with.
+
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const WRITE_WORKER = 'resources/cos-ceiling-worker.js';
+
+// Adds bytes unique to the run to the Public Hash List and returns them with
+// their hash.
+async function listedBytes(label) {
+  const content = cosUniqueContent(label);
+  const hash = cosHash(await cosSha256Hex(content));
+  await test_driver.add_to_cross_origin_storage_public_hash_list([hash]);
+  return {content, hash};
+}
+
+// Sends one write request to a dedicated worker or to a shared worker's port.
+function writeFromWorker(target, hash, content) {
+  return new Promise(resolve => {
+    target.onmessage = e => resolve(e.data);
+    target.postMessage({hash, content: new TextEncoder().encode(content), origins: '*'});
+  });
+}
+
+function assertWithheld(result) {
+  cosAssertNotDisclosed(result,
+    'a "*" write still waiting for user activation does not reach another top-level site');
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  assert_false(navigator.userActivation.hasBeenActive,
+    'the write must come from a document without user activation');
+  const {content, hash} = await listedBytes('gate-release');
+  await cosStore(content, {origins: '*'});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  assertWithheld(await cosRemoteRead(reader, hash));
+
+  await cosActivate();
+  assert_true(navigator.userActivation.hasBeenActive, 'test_driver.bless() activated the page');
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the write reaches the global scope once the page has user activation');
+}, 'a "*" write of a Public Hash List resource reaches other top-level sites only after user activation');
+
+// https://wicg.github.io/cross-origin-storage/#has-cos-user-activation
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  await cosActivate();
+  const {content, hash} = await listedBytes('gate-dedicated-worker');
+  const worker = new Worker(WRITE_WORKER);
+  t.add_cleanup(() => worker.terminate());
+  const written = await writeFromWorker(worker, hash, content);
+  assert_true(written.ok, `the worker's write must succeed: ${written.name}`);
+
+  // No activation after the write: the worker takes its owner's.
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the dedicated worker\'s write reaches the global scope at once');
+}, 'a "*" write from a dedicated worker of an activated page reaches other top-level sites at once');
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  await cosActivate();
+  const {content, hash} = await listedBytes('gate-shared-worker');
+  const worker = new SharedWorker(WRITE_WORKER, {name: token(), allow: 'cross-origin-storage'});
+  const written = await writeFromWorker(worker.port, hash, content);
+  assert_true(written.ok, `the shared worker's write must succeed: ${written.name}`);
+
+  // A shared worker takes no owner's activation, so the write waits for the
+  // next one, even though the page that created the worker is activated.
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  assertWithheld(await cosRemoteRead(reader, hash));
+
+  await cosActivate();
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the shared worker\'s write reaches the global scope at the next user activation');
+}, 'a "*" write from a shared worker waits for the next user activation');
+</script>
+</body>

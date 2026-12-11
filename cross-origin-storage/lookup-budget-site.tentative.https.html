@@ -11,6 +11,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -23,22 +24,18 @@
 // the page that navigated to it, so a chain of sites that navigate the tab to
 // each other on load shares the budget of the page where it began.
 //
-// Every test here first uses up the alt site's budget, the same way
-// lookup-budget-exhaustion.tentative.optional.https.html does, and then reads
-// an entry that this document wrote with a list naming an alt-site origin. Such
-// a read by that origin, top-level on its own site, is charged. Whether it is
-// disclosed then tells which budget paid for it: the alt site's, which is used
-// up, or this document's site's, which this file leaves almost untouched.
-//
-// The file is optional for the same reason as the exhaustion test: the alt
-// site's budget stays used up for the rest of the user agent's lookup window,
-// so it should run last or in a fresh profile. It also expects this document's
-// site to have budget left, and spends three lookups of it. The setup below
-// gives this document a COS budget site of its own.
+// Every test here starts from a cleared state with a budget of BUDGET lookups,
+// set through the Cross-Origin Storage WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation). It first uses up
+// the alt site's budget, and then reads an entry that this document wrote with
+// a list naming an alt-site origin. Such a read by that origin, top-level on
+// its own site, is charged. Whether it is disclosed then tells which budget
+// paid for it: the alt site's, which is used up, or this document's site's,
+// which each test leaves almost untouched. The setup below gives this document
+// a COS budget site of its own.
 //
 // A shared worker uses its site's budget only once that budget has been
-// opened. lookup-budget-shared-worker.tentative.optional.https.html covers
-// that, since it needs a site whose budget no test has opened yet.
+// opened. lookup-budget-shared-worker.tentative.https.html covers that.
 //
 // The list-scoped writes rely on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
@@ -59,9 +56,7 @@ promise_setup(async () => {
 });
 const ALT = HTTPS_NOTSAMESITE_ORIGIN;
 
-// Well above the 8 to 16 lookups per window the README suggests, so a budget
-// of any plausible size runs out before this.
-const MAX_LOOKUPS = 64;
+const BUDGET = 2;
 
 async function storeForAlt(label) {
   const content = cosUniqueContent(label);
@@ -69,20 +64,23 @@ async function storeForAlt(label) {
   return {hash, content};
 }
 
+// Clears all Cross-Origin Storage state, sets every site's budget to BUDGET,
+// and stores an entry listing the alt-site origin.
+async function setUp(t, label) {
+  await cosAutomationSetup(t, {maxLookups: BUDGET});
+  return storeForAlt(label);
+}
+
 // Uses up the alt site's budget from an alt-site page that has a budget of its
-// own. Once the budget is used up, the first read is already refused.
-async function exhaustAltBudget(t, hash) {
+// own.
+async function exhaustAltBudget(t, hash, content) {
   const spender = await cosOpenTopLevel(t, ALT);
-  for (let i = 1; i <= MAX_LOOKUPS; ++i) {
-    const result = await cosRemoteRead(spender, hash);
-    if (!result.ok) {
-      assert_equals(result.name, 'NotFoundError',
-        `read ${i}: a read refused over budget must reject exactly as a miss`);
-      return;
-    }
+  for (let i = 1; i <= BUDGET; ++i) {
+    cosAssertDisclosed(await cosRemoteRead(spender, hash), content,
+      `read ${i} of ${BUDGET} is within the alt site's budget`);
   }
-  assert_unreached(`${MAX_LOOKUPS} charged reads of one entry were all disclosed, ` +
-    'so the alt site has no cross-site lookup budget');
+  cosAssertNotDisclosed(await cosRemoteRead(spender, hash),
+    'the alt site\'s budget is used up');
 }
 
 function assertNoTransientActivation() {
@@ -91,8 +89,8 @@ function assertNoTransientActivation() {
 }
 
 promise_test(async t => {
-  const {hash, content} = await storeForAlt('budget-site-opener');
-  await exhaustAltBudget(t, hash);
+  const {hash, content} = await setUp(t, 'budget-site-opener');
+  await exhaustAltBudget(t, hash, content);
 
   assertNoTransientActivation();
   const page = await cosOpenTopLevel(t, ALT, {activate: false});
@@ -103,8 +101,8 @@ promise_test(async t => {
 }, 'a page opened by script without user activation draws on the opener\'s budget');
 
 promise_test(async t => {
-  const {hash, content} = await storeForAlt('budget-site-activation');
-  await exhaustAltBudget(t, hash);
+  const {hash, content} = await setUp(t, 'budget-site-activation');
+  await exhaustAltBudget(t, hash, content);
 
   assertNoTransientActivation();
   const page = await cosOpenTopLevel(t, ALT, {activate: false});
@@ -117,8 +115,8 @@ promise_test(async t => {
 }, 'user activation moves such a page to its own site\'s budget');
 
 promise_test(async t => {
-  const {hash} = await storeForAlt('budget-site-chain');
-  await exhaustAltBudget(t, hash);
+  const {hash, content} = await setUp(t, 'budget-site-chain');
+  await exhaustAltBudget(t, hash, content);
 
   // The chain starts on an alt-site page with a budget of its own, which is
   // the used-up one. Its navigations must not count as user-triggered, so the
@@ -137,8 +135,8 @@ promise_test(async t => {
 }, 'a chain of navigations without user activation shares the budget of the page where it began');
 
 promise_test(async t => {
-  const {hash, content} = await storeForAlt('budget-site-initiator-gone');
-  await exhaustAltBudget(t, hash);
+  const {hash, content} = await setUp(t, 'budget-site-initiator-gone');
+  await exhaustAltBudget(t, hash, content);
 
   // The initiator is a page on this document's site, opened without user
   // activation, so it draws on this document's site's budget.
@@ -163,8 +161,8 @@ promise_test(async t => {
 }, 'a page draws on the budget its initiator had when the navigation started');
 
 promise_test(async t => {
-  const {hash} = await storeForAlt('budget-site-redirect');
-  await exhaustAltBudget(t, hash);
+  const {hash, content} = await setUp(t, 'budget-site-redirect');
+  await exhaustAltBudget(t, hash, content);
 
   const uuid = token();
   const target = remoteExecutorUrl(uuid, {host: new URL(ALT).host}).href;

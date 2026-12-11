@@ -47,6 +47,7 @@ from .protocol import (BaseProtocolPart,
                        BidiPermissionsProtocolPart,
                        BidiScriptProtocolPart,
                        DevicePostureProtocolPart,
+                       CrossOriginStorageProtocolPart,
                        StorageProtocolPart,
                        VirtualPressureSourceProtocolPart,
                        ProtectedAudienceProtocolPart,
@@ -988,6 +989,21 @@ class WebDriverDevicePostureProtocolPart(DevicePostureProtocolPart):
         return self.webdriver.send_session_command("DELETE", "deviceposture")
 
 
+class WebDriverCrossOriginStorageProtocolPart(CrossOriginStorageProtocolPart):
+    def setup(self):
+        self.webdriver = self.parent.webdriver
+
+    def reset_cross_origin_storage(self):
+        return self.webdriver.send_session_command("POST", "cross-origin-storage/reset", {})
+
+    def set_cross_origin_storage_limits(self, limits):
+        return self.webdriver.send_session_command("POST", "cross-origin-storage/limits", limits)
+
+    def add_to_cross_origin_storage_public_hash_list(self, hashes):
+        body = {"hashes": hashes}
+        return self.webdriver.send_session_command("POST", "cross-origin-storage/public-hash-list", body)
+
+
 class WebDriverBidiDigitalCredentialsProtocolPart(DigitalCredentialsProtocolPart):
     def setup(self):
         self.webdriver = self.parent.webdriver
@@ -1105,6 +1121,7 @@ class WebDriverProtocol(Protocol):
                   WebDriverDebugProtocolPart,
                   WebDriverVirtualSensorPart,
                   WebDriverDevicePostureProtocolPart,
+                  WebDriverCrossOriginStorageProtocolPart,
                   WebDriverStorageProtocolPart,
                   WebDriverVirtualPressureSourceProtocolPart,
                   WebDriverProtectedAudienceProtocolPart,

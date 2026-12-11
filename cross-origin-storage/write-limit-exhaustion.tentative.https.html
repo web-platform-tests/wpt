@@ -11,6 +11,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -20,20 +21,14 @@
 // Every top-level site has a COS write limit on the number of files and bytes
 // its pages store, whichever origin or frame makes the write. A write over
 // the limit rejects with QuotaExceededError. Its size is implementation-defined,
-// so this file stores tiny files until a write is refused.
-//
-// It does so as a top-level page on the alt site, so the write limit of this
-// document's site stays untouched for the rest of the suite. The alt site's
-// limit stays used up for the rest of the user agent's time window, so every
-// later test that writes under the alt site, such as
-// top-level-site-keying.tentative.https.html, fails until the window ends or
-// the user clears the alt site's data. It is optional for that reason, and
-// should run last or in a fresh profile.
+// so the test sets it through the "Set Cross-Origin Storage limits" WebDriver
+// command (https://wicg.github.io/cross-origin-storage/#automation), and starts
+// from and leaves behind a cleared state through "Reset Cross-Origin Storage".
+// It writes as top-level pages on the alt site.
 
 const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN} = get_host_info();
 
-// Well above the few dozen small files a write limit has to stop.
-const MAX_WRITES = 512;
+const MAX_WRITES = 3;
 
 // Stores `count` tiny distinct files, stopping at the first refusal. Returns
 // {stored, error, firstHash, firstContent}.
@@ -68,15 +63,12 @@ function fillWrites(ctx, label, count) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, {maxWrites: MAX_WRITES});
   const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
-  const filled = await fillWrites(writer, 'fill', MAX_WRITES);
-  assert_greater_than(filled.stored, 0,
-    'the first write succeeds; if not, the alt site\'s write limit was already ' +
-    'used up when this test started');
-  assert_not_equals(filled.error, null,
-    `${MAX_WRITES} tiny distinct files were all stored, so the alt site has no write limit`);
+  const filled = await fillWrites(writer, 'fill', MAX_WRITES + 1);
+  assert_equals(filled.stored, MAX_WRITES, 'every write within the limit is stored');
   assert_equals(filled.error, 'QuotaExceededError',
-    'a write over the limit rejects with QuotaExceededError');
+    'the write over the limit rejects with QuotaExceededError');
 
   // Rewriting a file this origin already stored here adds nothing and stays free.
   const rewrite = await cosRemoteStore(writer, filled.firstHash, filled.firstContent);
@@ -88,6 +80,6 @@ promise_test(async t => {
   const fromSibling = await fillWrites(sibling, 'sibling', 1);
   assert_equals(fromSibling.error, 'QuotaExceededError',
     'a same-site origin cannot sidestep the limit, which belongs to the top-level site');
-}, 'tiny distinct writes run into a write limit that belongs to the top-level site, and rewrites stay free');
+}, 'distinct writes run into a write limit that belongs to the top-level site, and rewrites stay free');
 </script>
 </body>

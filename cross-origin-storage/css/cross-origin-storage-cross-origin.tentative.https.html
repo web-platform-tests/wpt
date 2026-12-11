@@ -118,9 +118,37 @@ promise_test(async t => {
   // entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity} = await storeFontHere(t, 'list-no-header', `"${origin}"`);
+  const {integrity, hash} = await storeFontHere(t, 'list-no-header', `"${origin}"`);
   const result = await remoteFontProbe(ctx, integrity, `"${origin}"`);
   assert_false(result.ok, 'a listed cross-site origin the font does not authorize is not served');
+  await navigator.crossOriginStorage.getFileHandle(hash);  // Rejects if nothing was stored.
 }, 'CSS, cross-origin: cross-origin-storage("origin") without the resource\'s header is not served to a listed cross-site origin');
+
+// A list of two origins: one same-site with this page, which every entry
+// admits anyway, and one cross-site. The cross-site reader is served only
+// when the resource's header names it too, since "apply a COS scope ceiling"
+// keeps just the listed origins the header also names.
+for (const [label, allowsReader, served] of [
+  ['names both listed origins', true, true],
+  ['names only the same-site one', false, false],
+]) {
+  promise_test(async t => {
+    const sameSite = cosNextSameSiteOrigin();
+    const origin = cosNextCrossSiteOrigin();
+    const {ctx} = await cosOpenRemoteContext(origin);
+    const allow = allowsReader ? [sameSite, origin] : [sameSite];
+    const list = `"${sameSite}", "${origin}"`;
+    const {integrity, hash} = await storeFontHere(t, `list-two-${served}`, list, {allow});
+    const result = await remoteFontProbe(ctx, integrity, list);
+    if (served) {
+      assert_true(result.ok, 'the second listed origin, which the header names, is served');
+    } else {
+      assert_false(result.ok, 'a listed origin the header leaves out is not served');
+      // Rejects if nothing was stored for the origins the ceiling kept.
+      await navigator.crossOriginStorage.getFileHandle(hash);
+    }
+  }, `CSS, cross-origin: a two-origin list whose resource header ${label} ` +
+     `${served ? 'serves' : 'does not serve'} the cross-site origin`);
+}
 </script>
 </body>

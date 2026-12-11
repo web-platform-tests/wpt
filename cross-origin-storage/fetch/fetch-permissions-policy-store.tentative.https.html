@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: fetch() integration stores nothing in a policy-blocked context</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#permissions-policy-integration
+// https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
+//
+// "store a fetched resource in Cross-Origin Storage" returns without storing
+// when "check Cross-Origin Storage permission" is false. The spec defines this
+// half of the policy's effect on the integrations, so it is tested here
+// without the optional flag. How the lookup half behaves belongs to the Fetch
+// Standard and is covered in fetch-permissions-policy.tentative.optional.
+//
+// Both frames are same-origin with this document and sit under its top-level
+// site, so an entry either of them stored is one this document reads as a
+// storing origin. The allowed frame is the control showing that the same
+// fetch does store when the policy allows it.
+
+const {HTTPS_ORIGIN} = get_host_info();
+
+async function fetchAndStoreIn(ctx, url, integrity) {
+  return ctx.execute_script(async (url, integrity) => {
+    const response = await fetch(url, {integrity, crossOriginStorage: ''});
+    return {ok: response.ok, text: await response.text()};
+  }, [url, integrity]);
+}
+
+promise_test(async t => {
+  const content = cosUniqueContent('policy-allowed-fetch-store');
+  const integrity = await cosSha256Integrity(content);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN);
+
+  const result = await fetchAndStoreIn(ctx, cosResourceUrl(content), integrity);
+  assert_true(result.ok, 'the fetch succeeded');
+  assert_equals(result.text, content);
+  assert_equals(await cosReadText(cosHash(await cosSha256Hex(content))), content,
+    'a context the policy allows stores the fetched bytes');
+}, 'fetch: a crossOriginStorage fetch in a context the policy allows stores the bytes');
+
+promise_test(async t => {
+  const content = cosUniqueContent('policy-blocked-fetch-store');
+  const integrity = await cosSha256Integrity(content);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+    allow: null,
+    pipeHeader: 'header(Permissions-Policy,cross-origin-storage=\\(\\))',
+  });
+
+  // Whether the fetch itself succeeds is up to the Fetch Standard (see the
+  // optional file), so only the store is asserted.
+  await fetchAndStoreIn(ctx, cosResourceUrl(content), integrity).catch(() => {});
+  await cosAssertNotStored(t, cosHash(await cosSha256Hex(content)),
+    'a context the policy blocks stores nothing');
+}, 'fetch: a crossOriginStorage fetch in a context the policy blocks stores nothing');
+</script>
+</body>

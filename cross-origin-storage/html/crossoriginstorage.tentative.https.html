@@ -126,6 +126,25 @@ for (const [label, value] of [
 }
 
 promise_test(async t => {
+  // A broken-URL load proves a hit came from COS, but not that no request went
+  // out. Here both <script>s point at the same URL that resolves, whose
+  // `no-store` response the HTTP cache cannot answer, and the server counts
+  // the requests: the first load misses and stores, the second must be
+  // answered from COS without reaching the server.
+  window.__cosHtmlUniqueRunCount = 0;
+  const jsText = `window.__cosHtmlUniqueRunCount++;\n// ${cosUniqueContent('html-hit-no-request')}\n`;
+  const integrity = await cosSha256Integrity(jsText);
+  const {url, counter} = cosCountedResourceUrl(jsText, 'text/javascript');
+
+  await appendScript(t, {src: url, integrity, crossoriginstorage: ''});
+  assert_equals(await cosRequestCount(counter), 1, 'the miss reached the network once');
+
+  await appendScript(t, {src: url, integrity, crossoriginstorage: ''});
+  assert_equals(window.__cosHtmlUniqueRunCount, 2, 'both scripts ran');
+  assert_equals(await cosRequestCount(counter), 1, 'the hit sent no request');
+}, 'HTML: a crossoriginstorage hit for a URL that resolves sends no request to the server');
+
+promise_test(async t => {
   // Bytes unique to this test, so that "nothing was stored" is observable:
   // the store step runs only once the fetched bytes pass the integrity check.
   window.__cosHtmlUniqueRunCount = 0;

@@ -28,6 +28,24 @@ function cosResourceUrl(content, type = 'text/plain', {allow} = {}) {
   return `${COS_RESOURCE_URL}?${params}`;
 }
 
+// Like `cosResourceUrl()`, but every request for the returned `url` is
+// counted under `counter` on the server, and its response is not cacheable.
+// Pass `counter` to `cosRequestCount()` to learn whether a load reached the
+// network at all.
+function cosCountedResourceUrl(content, type = 'text/plain', {allow} = {}) {
+  const counter = crypto.randomUUID();
+  const params = new URLSearchParams({content, type, counter});
+  cosAddAllow_(params, allow);
+  return {url: `${COS_RESOURCE_URL}?${params}`, counter};
+}
+
+// Resolves to the number of requests the server has counted under `counter`.
+async function cosRequestCount(counter) {
+  const response = await fetch(`${COS_RESOURCE_URL}?${new URLSearchParams({count: counter})}`,
+                               {cache: 'no-store'});
+  return Number(await response.text());
+}
+
 // A same-origin URL that serves a copy of Ahem with unique trailing bytes, so
 // that its hash is one nothing has stored before. Fetch the URL to learn the
 // bytes (see `cosIntegrityOfUrl()`).

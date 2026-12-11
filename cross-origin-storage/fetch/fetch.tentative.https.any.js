@@ -294,3 +294,49 @@ promise_test(async t => {
     navigator.crossOriginStorage.getFileHandle(cosHash(declared)),
     'nothing is stored under the other, non-matching digest');
 }, 'fetch: with several integrity digests, the entry is keyed only by the one the bytes match');
+
+// https://wicg.github.io/cross-origin-storage/#integration-with-other-specifications
+//
+// A hit answers the request without sending it, which is only safe for a
+// method with no body and no side effects, so the option requires `GET`. The
+// `Request` constructor throws a `TypeError` for any other method, which makes
+// `fetch()` reject with one before anything is sent or stored.
+for (const method of ['POST', 'PUT', 'HEAD']) {
+  test(() => {
+    assert_throws_js(TypeError,
+      () => new Request(cosBrokenUrl(), {
+        method,
+        integrity: COS_WRONG_INTEGRITY,
+        crossOriginStorage: '',
+      }),
+      `a ${method} Request with crossOriginStorage is refused at construction`);
+  }, `fetch: new Request() with crossOriginStorage and method ${method} throws a TypeError`);
+
+  promise_test(async t => {
+    const content = cosUniqueContent(`fetch-non-get-${method}`);
+    await cosStore(content);
+    const integrity = await cosSha256Integrity(content);
+    await promise_rejects_js(t, TypeError,
+      fetch(cosEchoUrl(content), {method, integrity, crossOriginStorage: ''}),
+      `a ${method} fetch with crossOriginStorage rejects even for an entry in COS`);
+  }, `fetch: crossOriginStorage with method ${method} rejects with a TypeError`);
+}
+
+promise_test(async t => {
+  // The 404 trick above proves a hit was served from COS, but not that no
+  // request went out. This counts the requests the server receives for a URL
+  // that resolves: the first fetch misses, reaches the network, and stores;
+  // the second, for the same URL, must be answered from COS without one.
+  // The response is `no-store`, so the HTTP cache cannot answer it either.
+  const content = cosUniqueContent('fetch-hit-no-request');
+  const integrity = await cosSha256Integrity(content);
+  const {url, counter} = cosCountedResourceUrl(content);
+
+  const first = await fetch(url, {integrity, crossOriginStorage: ''});
+  assert_equals(await first.text(), content);
+  assert_equals(await cosRequestCount(counter), 1, 'the miss reached the network once');
+
+  const second = await fetch(url, {integrity, crossOriginStorage: ''});
+  assert_equals(await second.text(), content);
+  assert_equals(await cosRequestCount(counter), 1, 'the hit sent no request');
+}, 'fetch: a COS hit for a URL that resolves sends no request to the server');

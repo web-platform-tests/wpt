@@ -1315,6 +1315,24 @@ class VirtualSensorProtocolPart(ProtocolPart):
     def get_virtual_sensor_information(self, sensor_type):
         pass
 
+class CrossOriginStorageProtocolPart(ProtocolPart):
+    """Protocol part for Cross-Origin Storage"""
+    __metaclass__ = ABCMeta
+
+    name = "cross_origin_storage"
+
+    @abstractmethod
+    def reset_cross_origin_storage(self):
+        pass
+
+    @abstractmethod
+    def set_cross_origin_storage_limits(self, limits):
+        pass
+
+    @abstractmethod
+    def add_to_cross_origin_storage_public_hash_list(self, hashes):
+        pass
+
 class DevicePostureProtocolPart(ProtocolPart):
     """Protocol part for Device Posture"""
     __metaclass__ = ABCMeta

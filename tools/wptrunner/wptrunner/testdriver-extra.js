@@ -748,6 +748,18 @@
     window.test_driver_internal.set_global_privacy_control = function(gpc, context=null) {
         return create_action("set_global_privacy_control", {gpc});
     };
+
+    window.test_driver_internal.reset_cross_origin_storage = function() {
+        return create_action("reset_cross_origin_storage", {});
+    };
+
+    window.test_driver_internal.set_cross_origin_storage_limits = function(limits) {
+        return create_action("set_cross_origin_storage_limits", {limits});
+    };
+
+    window.test_driver_internal.add_to_cross_origin_storage_public_hash_list = function(hashes) {
+        return create_action("add_to_cross_origin_storage_public_hash_list", {hashes});
+    };
   
   
     window.test_driver_internal.bidi.speculation.prefetch_status_updated.subscribe =

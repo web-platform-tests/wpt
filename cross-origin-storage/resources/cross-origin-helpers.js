@@ -240,26 +240,6 @@ function cosNextCrossSiteOrigin() {
   return pool[cosCrossSiteCursor_++ % pool.length];
 }
 
-// Tally of what cosAssertDisclosableOrGreased() actually saw, so that a file
-// whose global-scope reads were *all* refused fails, and does not pass
-// vacuously.
-const cosDisclosureTally = {authorized: 0, disclosed: 0};
-
-// Fails if a file made global-scope reads of a Public Hash List resource and
-// not one of them was disclosed. GREASE'ing is probabilistic and a cross-site
-// lookup budget is finite, so any single refusal is expected; every one of
-// them being refused means the file exercised none of the disclosure path it
-// exists to test.
-function cosAssertSomeDisclosureObserved() {
-  assert_greater_than(cosDisclosureTally.authorized, 0,
-    'this check belongs only in files that make global-scope reads');
-  assert_greater_than(cosDisclosureTally.disclosed, 0,
-    `all ${cosDisclosureTally.authorized} global-scope reads in this file were refused, so ` +
-    `none of them tested disclosure. Expected causes: GREASE'ing set so high that the feature ` +
-    `is never useful, the resource missing from the Public Hash List, or a cross-site lookup ` +
-    `budget too small for this suite`);
-}
-
 // Asserts that a read is disclosed. Use this for every reader that qualifies
 // through the storing origins, the explicit origins list, or the same-site set
 // of either: "determine COS disclosure" returns the entry for those before it
@@ -279,26 +259,6 @@ function cosAssertDisclosedDigest(result, expectedDigest, description) {
   assert_true(result.ok,
     `${description}: expected the read to be disclosed, got ${result.name}: ${result.message}`);
   assert_equals(result.digest, expectedDigest, `${description}: digest`);
-}
-
-// Asserts the outcome of a read that qualifies through the global ("*")
-// scope alone, for a resource on the Public Hash List. Only this case may be
-// refused for an authorized reader: the user agent may GREASE it
-// (https://wicg.github.io/cross-origin-storage/#greaseing) or refuse it once a
-// cross-site lookup budget is spent
-// (https://wicg.github.io/cross-origin-storage/#lookup-budget). Both
-// refuse with the same NotFoundError as an out-of-scope read. Never use this
-// for storing, listed, or same-site readers; use cosAssertDisclosed() there.
-function cosAssertDisclosableOrGreased(result, expectedText, description) {
-  cosDisclosureTally.authorized++;
-  if (result.ok) {
-    cosDisclosureTally.disclosed++;
-    assert_equals(result.text, expectedText, `${description}: content`);
-  } else {
-    assert_equals(result.name, 'NotFoundError',
-      `${description}: a refused global-scope read must still reject with NotFoundError ` +
-      `(GREASE'd, or over a cross-site lookup budget), got ${result.name}: ${result.message}`);
-  }
 }
 
 // Asserts that a read is NOT authorized: this must deterministically reject

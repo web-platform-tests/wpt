@@ -27,7 +27,7 @@
 // the alt-site origins in its ceiling. The same-origin frame that writes sets
 // its own headers through wptserve's `pipe` parameter.
 
-const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN, NOTSAMESITE_HOST, HTTPS_PORT_ELIDED} = get_host_info();
 const WRITER_PATH = '/cross-origin-storage/resources/transfer-writer.html';
 
 async function createHandle(label, options = {}) {
@@ -145,5 +145,21 @@ promise_test(async t => {
   cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
     'the listed origin, which both ceilings name');
 }, 'a transferred handle keeps a requested origin that both contexts\' ceilings name');
+
+promise_test(async t => {
+  // This document's ceiling does not name `listed`, so creating the handle
+  // already drops it. The writing frame's ceiling names it, which cannot add
+  // it back.
+  const listed = `https://www1.${NOTSAMESITE_HOST}${HTTPS_PORT_ELIDED}`;
+  const {content, hash, handle} = await createHandle('transfer-write-no-widening',
+    {origins: [listed]});
+  const result = await writeInFrame(t, handle, content,
+    {pipe: cosAllowOriginPipe(listed)});
+  assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
+
+  const {ctx} = await cosOpenRemoteContext(listed);
+  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
+    'the listed origin, which only the writing frame\'s ceiling names');
+}, 'the writing context\'s ceiling cannot widen the requested origins of a transferred handle');
 </script>
 </body>

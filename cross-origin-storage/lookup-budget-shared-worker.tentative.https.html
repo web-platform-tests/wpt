@@ -11,6 +11,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -29,9 +30,10 @@
 // user activation. Opening the page that way does not open the alt site's
 // budget, and the page itself draws on this document's site's budget.
 //
-// The file is optional because it needs the alt site's budget never to have
-// been opened, which no test can undo once a site has it: run it in a fresh
-// profile. Its last test opens the alt site's budget, so it runs last.
+// Each test needs the alt site's budget never to have been opened, so it
+// starts by resetting all Cross-Origin Storage state through the WebDriver
+// extension commands (https://wicg.github.io/cross-origin-storage/#automation),
+// which also closes every site's budget again.
 //
 // The list-scoped writes rely on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
@@ -77,6 +79,7 @@ function assertNoTransientActivation() {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t);
   const {hash, content} = await storeForAlt('shared-worker-unopened');
 
   assertNoTransientActivation();
@@ -91,6 +94,7 @@ promise_test(async t => {
 }, 'a shared worker of a site whose budget has not been opened is refused every charged lookup');
 
 promise_test(async t => {
+  await cosAutomationSetup(t);
   assertNoTransientActivation();
   const page = await cosOpenTopLevel(t, ALT, {activate: false});
 
@@ -107,8 +111,8 @@ promise_test(async t => {
     `a null budget site does not refuse it: ${result.name}: ${result.message}`);
 }, 'a null budget site leaves lookups answered by the reader\'s own sharing records unaffected');
 
-// This test opens the alt site's budget, so it runs last.
 promise_test(async t => {
+  await cosAutomationSetup(t);
   const {hash} = await storeForAlt('shared-worker-opened');
 
   // Opening an alt-site page through user activation opens the alt site's

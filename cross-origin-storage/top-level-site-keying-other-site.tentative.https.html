@@ -1,0 +1,127 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: reads under another top-level site that depend on the PHL or the lookup budget</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#cos-entries
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// top-level-site-keying.tentative.https.html covers every sharing record that
+// is keyed to the top-level site of the write. This file covers reads under
+// another top-level site, which depend on the Public Hash List, GREASE'ing, or
+// the cross-site lookup budget. Each test starts from a cleared state with
+// GREASE'ing off through the WebDriver extension commands, and adds bytes
+// unique to the run to the Public Hash List where it needs a listed hash.
+//
+// The global scope is not keyed: "Globally disclosable is not keyed, since the
+// Public Hash List and GREASE'ing already govern it." A "*"-scoped entry whose
+// hash is on the PHL is therefore readable under any top-level site, including
+// one other than the site of the write, even by the very origin that wrote it
+// from a frame.
+//
+// An origins list written in a first-party COS context admits the listed
+// origins wherever they run first-party. Such a read under another top-level
+// site discloses what was stored under the writer's, so it is charged against
+// the cross-site lookup budget.
+//
+// The tests read under a top-level site other than the one the write ran
+// under, because a read under the writer's own top-level site would succeed
+// through the keyed storing-origin record and pass whether or not the global
+// scope were keyed.
+//
+// A "*" write reaches the global scope only once a page of its top-level site
+// has user activation (https://wicg.github.io/cross-origin-storage/#user-activation-gate),
+// so the "*" tests activate this document after their writes.
+//
+// List-scoped writes from this document rely on the companion .sub.headers
+// file, whose Cross-Origin-Storage-Allow-Origin ceiling names the alt-site
+// origins.
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+for (const listed of [true, false]) {
+  promise_test(async t => {
+    await cosAutomationSetup(t);
+    const content = cosUniqueContent(`frame-star-${listed ? 'listed' : 'unlisted'}`);
+    const hash = cosHash(await cosSha256Hex(content));
+    if (listed) {
+      await test_driver.add_to_cross_origin_storage_public_hash_list([hash]);
+    }
+    const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+    const stored = await cosRemoteStore(frame, hash, content, {origins: '*'});
+    assert_true(stored.ok,
+      `the cross-site frame's write succeeds, got ${stored.name}: ${stored.message}`);
+    await cosActivate();
+
+    // The storing-origin record is keyed to this document's top-level site,
+    // so under the alt site only the global scope can disclose the entry.
+    const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+    const result = await cosRemoteRead(topLevel, hash);
+    if (listed) {
+      cosAssertDisclosed(result, content,
+        'a "*"-scoped entry on the PHL is disclosed under another top-level site');
+    } else {
+      cosAssertNotDisclosed(result,
+        'a "*"-scoped entry off the PHL is not disclosed under another top-level ' +
+        'site, not even to the origin that wrote it');
+    }
+  }, `a "*"-scoped entry ${listed ? 'on' : 'off'} the PHL written from a cross-site frame ` +
+     `is ${listed ? '' : 'not '}readable under another top-level site`);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  // A first-party list admits the listed origin when it runs first-party on
+  // its own top-level site. This lookup is charged.
+  const content = cosUniqueContent('first-party-list');
+  const hash = cosHash(await cosSha256Hex(content));
+  await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(topLevel, hash), content,
+    'the listed origin, top-level on its own site');
+}, 'an origins list written first-party admits the listed origin first-party under its own top-level site');
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  // Sharing records are keyed by origin and partition. A cross-site frame
+  // under this document's top-level site first lists an origin, which adds a
+  // record that is not first-party. This document then writes the same entry
+  // first-party and lists the same origin under the same partition. That
+  // write widens the existing record to first-party in place, so the listed
+  // origin can now read the entry top-level on its own site. Both reads are
+  // charged.
+  // https://wicg.github.io/cross-origin-storage/#add-a-cos-sharing-record
+  const content = cosUniqueContent('first-party-widens-record');
+  const hash = cosHash(await cosSha256Hex(content));
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN,
+    {pipeHeader: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
+  const stored = await cosRemoteStore(frame, hash, content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  assert_true(stored.ok, `the frame's write succeeds, got ${stored.name}: ${stored.message}`);
+
+  const before = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertNotDisclosed(await cosRemoteRead(before, hash),
+    'the listed origin, top-level on its own site, before the first-party write');
+
+  await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const after = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(after, hash), content,
+    'the listed origin, top-level on its own site, after the first-party write');
+}, 'a first-party write widens an existing sharing record for the same origin and partition');
+</script>
+</body>

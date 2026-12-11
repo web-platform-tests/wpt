@@ -148,11 +148,13 @@ promise_test(async t => {
   // every listed origin is dropped, and the entry falls back to the same-site
   // default ("apply a COS scope ceiling").
   const {ctx, origin} = await openCrossSite();
-  const {integrity, hash} = await storeHere('list-no-header', [origin]);
+  const {content, integrity, hash} = await storeHere('list-no-header', [origin]);
   assertFetchNotDisclosed(await remoteFetchProbe(ctx, integrity, [origin]),
     'a listed origin the resource does not authorize is not served');
   cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
     'nor can it read the entry through getFileHandle()');
+  assert_equals(await cosReadText(hash), content,
+    'the bytes were still stored, under the same-site default');
 }, 'fetch, cross-origin: crossOriginStorage: [origin] without the resource\'s header does not authorize a cross-site origin');
 
 promise_test(async t => {
@@ -212,9 +214,11 @@ for (const [label, allowFor] of [
     // "*" or any token that is not a potentially trustworthy http(s) origin,
     // even next to a valid one. The failure is closed: it authorizes nothing.
     const {ctx, origin} = await openCrossSite();
-    const {hash} = await storeHere('bad-header', [origin], {allow: allowFor(origin)});
+    const {content, hash} = await storeHere('bad-header', [origin], {allow: allowFor(origin)});
     cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
       `a resource header of ${label} authorizes no listed origin`);
+    assert_equals(await cosReadText(hash), content,
+      'the bytes were still stored, under the same-site default');
   }, `fetch, cross-origin: a Cross-Origin-Storage-Allow-Origin header of ${label} authorizes nothing`);
 }
 
@@ -230,5 +234,32 @@ promise_test(async t => {
   cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
     'a listed origin keeps its access after later "*" and "" writes of the same bytes');
 }, 'fetch, cross-origin: later fetch() writes of the same bytes never narrow an entry\'s visibility');
+
+// A list of two origins: one same-site with this page, which every entry
+// admits anyway, and one cross-site. The cross-site reader is served only
+// when the resource's header names it too, since "apply a COS scope ceiling"
+// keeps just the listed origins the header also names.
+for (const [label, allowsReader, served] of [
+  ['names both listed origins', true, true],
+  ['names only the same-site one', false, false],
+]) {
+  promise_test(async t => {
+    const sameSite = cosNextSameSiteOrigin();
+    const {ctx, origin} = await openCrossSite();
+    const allow = allowsReader ? [sameSite, origin] : [sameSite];
+    const list = [sameSite, origin];
+    const {content, integrity, hash} =
+      await storeHere(`list-two-${served}`, list, {allow});
+    const result = await remoteFetchProbe(ctx, integrity, list);
+    if (served) {
+      assertFetchDisclosed(result, content, 'the second listed origin, which the header names');
+    } else {
+      assertFetchNotDisclosed(result, 'a listed origin the header leaves out');
+      assert_equals(await cosReadText(hash), content,
+        'the bytes were still stored for the origins the ceiling kept');
+    }
+  }, `fetch, cross-origin: a two-origin list whose resource header ${label} ` +
+     `${served ? 'serves' : 'does not serve'} the cross-site origin`);
+}
 </script>
 </body>

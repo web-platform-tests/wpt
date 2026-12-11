@@ -32,6 +32,7 @@ from .protocol import (AccessibilityProtocolPart,
                        CoverageProtocolPart,
                        DebugProtocolPart,
                        DevicePostureProtocolPart,
+                       CrossOriginStorageProtocolPart,
                        DisplayFeaturesProtocolPart,
                        GenerateTestReportProtocolPart,
                        GlobalPrivacyControlProtocolPart,
@@ -796,6 +797,20 @@ class MarionetteDevicePostureProtocolPart(DevicePostureProtocolPart):
         raise NotImplementedError("clear_device_posture not yet implemented")
 
 
+class MarionetteCrossOriginStorageProtocolPart(CrossOriginStorageProtocolPart):
+    def setup(self):
+        self.marionette = self.parent.marionette
+
+    def reset_cross_origin_storage(self):
+        raise NotImplementedError("reset_cross_origin_storage not yet implemented")
+
+    def set_cross_origin_storage_limits(self, limits):
+        raise NotImplementedError("set_cross_origin_storage_limits not yet implemented")
+
+    def add_to_cross_origin_storage_public_hash_list(self, hashes):
+        raise NotImplementedError("add_to_cross_origin_storage_public_hash_list not yet implemented")
+
+
 class MarionetteVirtualPressureSourceProtocolPart(VirtualPressureSourceProtocolPart):
     def setup(self):
         self.marionette = self.parent.marionette
@@ -861,6 +876,7 @@ class MarionetteProtocol(Protocol):
                   MarionetteAccessibilityProtocolPart,
                   MarionetteVirtualSensorProtocolPart,
                   MarionetteDevicePostureProtocolPart,
+                  MarionetteCrossOriginStorageProtocolPart,
                   MarionetteVirtualPressureSourceProtocolPart,
                   MarionetteDisplayFeaturesProtocolPart,
                   MarionetteWebExtensionsProtocolPart]

@@ -19,7 +19,23 @@ def main(request, response):
                image/png for images).
       allow:   if present, sent verbatim as the
                Cross-Origin-Storage-Allow-Origin response header.
+      counter: a UUID. If present, the request is counted under it in the
+               server stash, and the response carries
+               `Cache-Control: no-store`, so that a load that reaches the
+               network always reaches this handler.
+      count:   a UUID. If present, responds with nothing but the number of
+               requests counted under it so far, and counts nothing.
     """
+    if b"count" in request.GET:
+        key = request.GET.first(b"count").decode("ascii")
+        with request.server.stash.lock:
+            n = request.server.stash.take(key) or 0
+            request.server.stash.put(key, n)
+        response.headers.set(b"Content-Type", b"text/plain")
+        response.headers.set(b"Cache-Control", b"no-store")
+        response.content = str(n).encode("ascii")
+        return
+
     kind = request.GET.first(b"kind", b"text")
     if kind == b"font":
         path = os.path.join(request.doc_root, u"fonts", u"Ahem.ttf")
@@ -39,6 +55,13 @@ def main(request, response):
     else:
         body = request.GET.first(b"content", b"")
         content_type = request.GET.first(b"type", b"text/plain")
+
+    if b"counter" in request.GET:
+        key = request.GET.first(b"counter").decode("ascii")
+        with request.server.stash.lock:
+            n = request.server.stash.take(key) or 0
+            request.server.stash.put(key, n + 1)
+        response.headers.set(b"Cache-Control", b"no-store")
 
     response.headers.set(b"Content-Type", content_type)
     if b"allow" in request.GET:

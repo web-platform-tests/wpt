@@ -26,9 +26,9 @@
 // the other, and an origin cannot read back from a frame what it wrote
 // top-level. An origins list written in a first-party COS context also admits
 // the listed origins wherever they run first-party. Such a read under another
-// top-level site is charged against the cross-site lookup budget, whose size is
-// implementation-defined, so top-level-site-keying.tentative.optional.https.html
-// covers it.
+// top-level site is charged against the cross-site lookup budget, so
+// top-level-site-keying-other-site.tentative.https.html covers it with the
+// budget set through WebDriver.
 //
 // wptserve offers two sites: this document's, and the "alt" site. This
 // document is top-level on the first. The second becomes a top-level site by
@@ -37,7 +37,8 @@
 // document rely on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
 
-const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN} = get_host_info();
+const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN, HTTPS_REMOTE_ORIGIN} =
+  get_host_info();
 
 async function uniqueHash(label) {
   const content = cosUniqueContent(label);
@@ -70,6 +71,17 @@ promise_test(async t => {
 }, 'what a cross-site frame wrote is not readable by the same origin under another top-level site');
 
 promise_test(async t => {
+  // The partition is the top-level site, so a top-level page of another
+  // origin on this document's site reads under the same partition.
+  const {hash, content} = await uniqueHash('partition-is-site');
+  await cosStore(content);
+
+  const topLevel = await cosOpenTopLevel(t, HTTPS_REMOTE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(topLevel, hash), content,
+    'a same-site origin, top-level on this document\'s site');
+}, 'sharing records are keyed to the top-level site, so a same-site top-level origin reads them');
+
+promise_test(async t => {
   const {hash, content} = await uniqueHash('top-level-write-not-readable-in-frame');
   const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
   await storeIn(topLevel, hash, content);
@@ -100,7 +112,7 @@ promise_test(async t => {
   // top-level site. That read is answered by a record whose partition matches
   // the reader's, so it is uncharged. The listed origin's first-party read
   // under its own top-level site is charged against the cross-site lookup
-  // budget, so it lives in top-level-site-keying.tentative.optional.https.html.
+  // budget, so it lives in top-level-site-keying-other-site.tentative.https.html.
   const {hash, content} = await uniqueHash('first-party-list');
   await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
 

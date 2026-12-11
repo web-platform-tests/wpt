@@ -148,9 +148,39 @@ promise_test(async t => {
   // the entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity} = await storeDeclarativelyHere(t, 'list-no-header', origin);
+  const {cssText, integrity, hash} = await storeDeclarativelyHere(t, 'list-no-header', origin);
   assertNotServed(await remoteDeclarativeProbe(ctx, integrity, origin, MARKER_ID),
     'a listed cross-site origin the stylesheet does not authorize');
+  assert_equals(await cosReadText(hash), cssText,
+    'the bytes were still stored, under the same-site default');
 }, 'HTML, cross-origin: a list-scoped <link> without the resource\'s header is not served to a listed cross-site origin');
+
+// A list of two origins: one same-site with this page, which every entry
+// admits anyway, and one cross-site. The cross-site reader is served only
+// when the stylesheet's header names it too, since "apply a COS scope
+// ceiling" keeps just the listed origins the header also names.
+for (const [label, allowsReader, served] of [
+  ['names both listed origins', true, true],
+  ['names only the same-site one', false, false],
+]) {
+  promise_test(async t => {
+    const sameSite = cosNextSameSiteOrigin();
+    const origin = cosNextCrossSiteOrigin();
+    const {ctx} = await cosOpenRemoteContext(origin);
+    const allow = allowsReader ? [sameSite, origin] : [sameSite];
+    const list = `${sameSite} ${origin}`;
+    const {cssText, integrity, hash} =
+      await storeDeclarativelyHere(t, `list-two-${served}`, list, {allow});
+    const result = await remoteDeclarativeProbe(ctx, integrity, list, MARKER_ID);
+    if (served) {
+      assertServed(result, 'the second listed origin, which the header names');
+    } else {
+      assertNotServed(result, 'a listed origin the header leaves out');
+      assert_equals(await cosReadText(hash), cssText,
+        'the bytes were still stored for the origins the ceiling kept');
+    }
+  }, `HTML, cross-origin: a two-origin list whose resource header ${label} ` +
+     `${served ? 'serves' : 'does not serve'} the cross-site origin`);
+}
 </script>
 </body>

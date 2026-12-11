@@ -11,69 +11,49 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
 
 // https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
 //
 // Every site has a cross-site lookup budget, which a page brought up by the
-// user draws on for its top-level site. A charged lookup over
-// budget returns NotFoundError, exactly as a miss does, so the budget is only
-// observable on an entry the reader is known to be entitled to. This file uses
-// a first-party list record: this document writes an entry listing an alt-site
-// origin, and that origin reads it as a top-level page on its own site. Such a
-// read is disclosed, and charged, because the record was written under another
+// user draws on for its top-level site. A charged lookup over budget returns
+// NotFoundError, exactly as a miss does, so the budget is only observable on
+// an entry the reader is known to be entitled to. This file uses a first-party
+// list record: this document writes an entry listing an alt-site origin, and
+// that origin reads it as a top-level page on its own site. Such a read is
+// disclosed, and charged, because the record was written under another
 // top-level site.
 //
-// This file deliberately exhausts the alt site's budget for the rest of the
-// user agent's lookup window, which persists across reloads and tabs. Every
-// later test that makes charged lookups under the alt site, such as
-// top-level-site-keying.tentative.https.html and the Public Hash List tests,
-// fails until the window ends or the user clears the alt site's data. It is
-// optional for that reason, and should run last or in a fresh profile.
+// The budget's size is implementation-defined, so the test sets it through
+// the "Set Cross-Origin Storage limits" WebDriver command, and starts from and
+// leaves behind a cleared state through "Reset Cross-Origin Storage".
 //
 // The list-scoped write relies on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
 
 const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 
-// Well above the 8 to 16 lookups per window the README suggests, so a budget
-// of any plausible size runs out before this.
-const MAX_LOOKUPS = 64;
-
-// Reads after the first refusal, which must all be refused as well.
-const AFTER = 3;
+const MAX_LOOKUPS = 3;
 
 promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const content = cosUniqueContent('budget-exhaustion');
   const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
 
   const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
-  const first = await cosRemoteRead(reader, hash);
-  cosAssertDisclosed(first, content,
-    'the first charged read is disclosed; if not, the alt site\'s budget was ' +
-    'already used up when this test started');
-
-  let refusedAt = 0;
-  for (let i = 2; i <= MAX_LOOKUPS; ++i) {
-    const result = await cosRemoteRead(reader, hash);
-    if (!result.ok) {
-      assert_equals(result.name, 'NotFoundError',
-        `read ${i}: a read refused over budget must reject exactly as a miss`);
-      refusedAt = i;
-      break;
-    }
-    assert_equals(result.text, content, `read ${i}: content`);
+  for (let i = 1; i <= MAX_LOOKUPS; ++i) {
+    cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+      `charged read ${i} of ${MAX_LOOKUPS} is within the budget`);
   }
-  assert_greater_than(refusedAt, 0,
-    `${MAX_LOOKUPS} charged reads of one entry were all disclosed, so the alt ` +
-    'site has no cross-site lookup budget');
-
-  for (let i = 0; i < AFTER; ++i) {
+  for (let i = MAX_LOOKUPS + 1; i <= MAX_LOOKUPS + 3; ++i) {
     const result = await cosRemoteRead(reader, hash);
-    assert_false(result.ok, `read ${refusedAt + i + 1}: the budget stays used up`);
-    assert_equals(result.name, 'NotFoundError', 'a refusal is a plain miss');
+    assert_false(result.ok, `charged read ${i} is over the budget`);
+    assert_equals(result.name, 'NotFoundError',
+      `read ${i}: a read refused over budget rejects exactly as a miss`);
   }
 
   // The budget belongs to the top-level site and survives new tabs.
@@ -90,6 +70,6 @@ promise_test(async t => {
   assert_true(stored.ok, `the write succeeds, got ${stored.name}: ${stored.message}`);
   cosAssertDisclosed(await cosRemoteRead(second, ownHash), own,
     'an origin reading what it stored under the same top-level site is never charged');
-}, 'charged lookups run out within a plausible budget, stay refused as misses, and leave own reads free');
+}, 'charged lookups run out at the budget, stay refused as misses, and leave own reads free');
 </script>
 </body>

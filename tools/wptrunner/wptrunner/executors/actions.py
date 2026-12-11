@@ -534,6 +534,41 @@ class GetVirtualSensorInformationAction:
         self.logger.debug("Requesting information from %s sensor" % sensor_type)
         return self.protocol.virtual_sensor.get_virtual_sensor_information(sensor_type)
 
+class ResetCrossOriginStorageAction:
+    name = "reset_cross_origin_storage"
+
+    def __init__(self, logger, protocol):
+        self.logger = logger
+        self.protocol = protocol
+
+    def __call__(self, payload):
+        self.logger.debug("Resetting Cross-Origin Storage")
+        return self.protocol.cross_origin_storage.reset_cross_origin_storage()
+
+class SetCrossOriginStorageLimitsAction:
+    name = "set_cross_origin_storage_limits"
+
+    def __init__(self, logger, protocol):
+        self.logger = logger
+        self.protocol = protocol
+
+    def __call__(self, payload):
+        limits = payload["limits"]
+        self.logger.debug("Setting Cross-Origin Storage limits to %s" % limits)
+        return self.protocol.cross_origin_storage.set_cross_origin_storage_limits(limits)
+
+class AddToCrossOriginStoragePublicHashListAction:
+    name = "add_to_cross_origin_storage_public_hash_list"
+
+    def __init__(self, logger, protocol):
+        self.logger = logger
+        self.protocol = protocol
+
+    def __call__(self, payload):
+        hashes = payload["hashes"]
+        self.logger.debug("Adding %d hashes to the Public Hash List" % len(hashes))
+        return self.protocol.cross_origin_storage.add_to_cross_origin_storage_public_hash_list(hashes)
+
 class SetDevicePostureAction:
     name = "set_device_posture"
 
@@ -702,6 +737,9 @@ actions = [ClickAction,
            GetVirtualSensorInformationAction,
            SetDevicePostureAction,
            ClearDevicePostureAction,
+           ResetCrossOriginStorageAction,
+           SetCrossOriginStorageLimitsAction,
+           AddToCrossOriginStoragePublicHashListAction,
            RunBounceTrackingMitigationsAction,
            CreateVirtualPressureSourceAction,
            UpdateVirtualPressureSourceAction,

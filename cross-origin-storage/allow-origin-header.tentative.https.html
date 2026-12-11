@@ -188,7 +188,7 @@ promise_test(async t => {
   // global write needs no Cross-Origin-Storage-Allow-Origin header and succeeds
   // without one. public-hash-list.tentative.https.html covers the read path
   // for content off the PHL, and
-  // allow-origin-header-wildcard.tentative.optional.https.html shows the same
+  // allow-origin-header-wildcard.tentative.https.html shows the same
   // header-less write disclosed for a resource that is on the PHL.
   const {ctx: writer} = await openWriter(null); // no ceiling header
   const content = cosUniqueContent('wildcard-needs-no-ceiling-header');

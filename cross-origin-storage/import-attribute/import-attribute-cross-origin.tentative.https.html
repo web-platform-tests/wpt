@@ -106,9 +106,38 @@ promise_test(async t => {
   // entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity} = await storeModuleHere('list-no-header', origin);
+  const {text, integrity, hash} = await storeModuleHere('list-no-header', origin);
   assertNotServed(await remoteImportProbe(ctx, integrity, origin),
     'a listed cross-site origin the module does not authorize');
+  assert_equals(await cosReadText(hash), text,
+    'the bytes were still stored, under the same-site default');
 }, 'JS import attribute, cross-origin: crossOriginStorage: "<origin>" without the resource\'s header is not served to a listed cross-site origin');
+
+// A list of two origins: one same-site with this page, which every entry
+// admits anyway, and one cross-site. The cross-site reader is served only
+// when the resource's header names it too, since "apply a COS scope ceiling"
+// keeps just the listed origins the header also names.
+for (const [label, allowsReader, served] of [
+  ['names both listed origins', true, true],
+  ['names only the same-site one', false, false],
+]) {
+  promise_test(async t => {
+    const sameSite = cosNextSameSiteOrigin();
+    const origin = cosNextCrossSiteOrigin();
+    const {ctx} = await cosOpenRemoteContext(origin);
+    const allow = allowsReader ? [sameSite, origin] : [sameSite];
+    const list = `${sameSite} ${origin}`;
+    const {text, integrity, hash} = await storeModuleHere(`list-two-${served}`, list, {allow});
+    const result = await remoteImportProbe(ctx, integrity, list);
+    if (served) {
+      assertServed(result, 'the second listed origin, which the header names');
+    } else {
+      assertNotServed(result, 'a listed origin the header leaves out');
+      assert_equals(await cosReadText(hash), text,
+        'the bytes were still stored for the origins the ceiling kept');
+    }
+  }, `JS import attribute, cross-origin: a two-origin list whose resource header ${label} ` +
+     `${served ? 'serves' : 'does not serve'} the cross-site origin`);
+}
 </script>
 </body>

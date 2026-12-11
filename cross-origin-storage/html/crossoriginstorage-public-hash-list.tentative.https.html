@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: HTML integration and the Public Hash List</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#public-hash-list
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#automation
+// https://github.com/WICG/cross-origin-storage#html-integration
+//
+// A "*"-scoped <script> whose hash is on the Public Hash List is served to a
+// cross-site origin. The test adds a script unique to the run to the list
+// through the "Add to the Public Hash List" WebDriver command, and turns
+// GREASE'ing off, so a single load decides.
+// crossoriginstorage-cross-origin.tentative.https.html covers the negative
+// direction.
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  const marker = cosUniqueContent('html-phl');
+  const text = `window.__cosPhlMarker = ${JSON.stringify(marker)};\n`;
+  const integrity = await cosSha256Integrity(text);
+  await test_driver.add_to_cross_origin_storage_public_hash_list(
+    [cosHash(await cosSha256Hex(text))]);
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = cosResourceUrl(text, 'text/javascript');
+    script.integrity = integrity;
+    script.setAttribute('crossoriginstorage', '*');
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('the storing script failed to load'));
+    t.add_cleanup(() => script.remove());
+    document.body.appendChild(script);
+  });
+  // A "*" write waits for user activation on a page of its top-level site
+  // before other sites can read it through the global scope.
+  // https://wicg.github.io/cross-origin-storage/#user-activation-gate
+  await cosActivate();
+
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const result = await ctx.execute_script(async (integrity) => {
+    const script = document.createElement('script');
+    script.src = './does-not-exist-' + Math.random() + '.js';
+    script.integrity = integrity;
+    script.setAttribute('crossoriginstorage', '*');
+    const loaded = await new Promise((resolve) => {
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+    return {ok: loaded, marker: window.__cosPhlMarker ?? null};
+  }, [integrity]);
+  assert_true(result.ok, 'the broken-URL <script> loaded, so it was served from COS');
+  assert_equals(result.marker, marker, 'the listed script ran in the cross-site document');
+}, 'HTML, Public Hash List: a "*"-scoped listed <script> is served to a cross-site origin');
+</script>
+</body>

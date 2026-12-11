@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: fetch() integration and the Public Hash List</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#public-hash-list
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#automation
+// https://github.com/WICG/cross-origin-storage#fetch-integration
+//
+// A "*"-scoped entry whose hash is on the Public Hash List is served to a
+// cross-site origin through the fetch integration. The test adds bytes unique
+// to the run to the list through the "Add to the Public Hash List" WebDriver
+// command, and turns GREASE'ing off, so a single fetch decides.
+// fetch-cross-origin.tentative.https.html covers the negative direction.
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  const text = cosUniqueContent('fetch-phl');
+  const integrity = await cosSha256Integrity(text);
+  await test_driver.add_to_cross_origin_storage_public_hash_list(
+    [cosHash(await cosSha256Hex(text))]);
+  const stored = await fetch(cosResourceUrl(text), {integrity, crossOriginStorage: '*'});
+  assert_true(stored.ok, 'the storing fetch itself succeeded');
+  await stored.text();
+  // A "*" write waits for user activation on a page of its top-level site
+  // before other sites can read it through the global scope.
+  // https://wicg.github.io/cross-origin-storage/#user-activation-gate
+  await cosActivate();
+
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const result = await ctx.execute_script(async (integrity) => {
+    const brokenUrl = './does-not-exist-' + Math.random() + '.txt';
+    try {
+      const response = await fetch(brokenUrl, {integrity, crossOriginStorage: '*'});
+      return {ok: true, text: await response.text()};
+    } catch (e) {
+      return {ok: false, name: e.name};
+    }
+  }, [integrity]);
+  assert_true(result.ok, `the cross-site fetch was served from COS, got ${result.name}`);
+  assert_equals(result.text, text, 'the served bytes are the listed resource');
+}, 'fetch, Public Hash List: a "*"-scoped listed resource is served to a cross-site fetch');
+</script>
+</body>

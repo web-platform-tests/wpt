@@ -8,7 +8,7 @@
 // checks the part that holds whatever the size: rewriting bytes this origin
 // already stored under the same top-level site is free. If it were charged,
 // the rewrites below would run past any limit small enough to stop a tracker.
-// write-limit-exhaustion.tentative.optional.https.html checks the limit itself.
+// write-limit-exhaustion.tentative.https.html checks the limit itself.
 
 'use strict';
 

@@ -3,7 +3,10 @@
 <title>Controls associated with a form across shadow trees are in shadow-including tree order</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-form-elements">
-<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#the-form-element:supported-property-names">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#the-form-element">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#radionodelist">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#statically-validate-the-constraints">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#default-button">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -13,6 +16,8 @@
 <body>
 <script>
 "use strict";
+const ENTER = "\uE007";
+
 function makeInput(name, value) {
   const input = document.createElement("input");
   input.name = name;
@@ -111,7 +116,8 @@ for (const mode of ["open", "closed"]) {
       input.name = name;
       return input;
     });
-    assert_array_equals(Object.getOwnPropertyNames(form), ["0", "1", "2", "3", "a", "b", "d", "c"]);
+    assert_array_equals(Object.getOwnPropertyNames(form), ["0", "1", "2", "3", "a", "b", "d", "c"],
+                        "supported property names");
   }, `The form's supported property names are in shadow-including tree order (${mode})`);
 
   test(t => {
@@ -146,7 +152,7 @@ for (const mode of ["open", "closed"]) {
     });
     a.focus();
     assert_equals(document.activeElement, a, "a is focused");
-    await new test_driver.Actions().keyDown("\uE007").keyUp("\uE007").send();
+    await new test_driver.Actions().keyDown(ENTER).keyUp(ENTER).send();
     assert_equals(await submitter, b, "implicit submission uses the submit button in the shadow tree");
   }, `Implicit submission uses the default button in shadow-including tree order (${mode})`);
 }

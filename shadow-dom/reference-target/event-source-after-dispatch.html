@@ -36,7 +36,7 @@ for (const mode of ["open", "closed"]) {
     let event = null;
     target.addEventListener("command", t.step_func(e => {
       event = e;
-      assert_true(e.composed, "composed");
+      assert_true(e.composed, "command is composed");
       assert_equals(e.source, button, "source during dispatch");
     }), { signal: t.get_signal() });
 
@@ -61,7 +61,7 @@ for (const mode of ["open", "closed"]) {
     let beforetoggle = null;
     popover.addEventListener("beforetoggle", t.step_func(e => {
       beforetoggle = e;
-      assert_true(e.composed, "composed");
+      assert_true(e.composed, "beforetoggle is composed");
       assert_equals(e.source, button, "beforetoggle source during dispatch");
     }), { signal: t.get_signal() });
     const toggle = new Promise(resolve => {
@@ -99,7 +99,7 @@ for (const mode of ["open", "closed"]) {
     host.addEventListener("beforetoggle", t.step_func(e => {
       beforetoggle = e;
       assert_equals(e.target, host, "beforetoggle target");
-      assert_true(e.composed, "composed");
+      assert_true(e.composed, "beforetoggle is composed");
       assert_equals(e.source, host, "beforetoggle source during dispatch");
     }), { signal: t.get_signal() });
     document.addEventListener("beforetoggle", e => {
@@ -125,7 +125,7 @@ for (const mode of ["open", "closed"]) {
     await afterDispatch(t);
     assert_equals(documentToggle, toggleEvent, "toggle reaches the document");
     assert_equals(toggleEvent.source, host, "toggle source after dispatch");
-  }, `beforetoggle and toggle source is the host during and after dispatch when a button in its own shadow tree shows it (${mode})`);
+  }, `beforetoggle and toggle source is the host during and after dispatch when a button in the host's shadow tree shows the host (${mode})`);
 
   function makeDialogHost(t, command) {
     const { host, shadow } = makeHost(t, mode, '<dialog id="dialog"></dialog>',
@@ -147,7 +147,7 @@ for (const mode of ["open", "closed"]) {
     const events = { dialogBeforetoggle: null, hostBeforetoggle: null, hostToggle: null };
     dialog.addEventListener("beforetoggle", t.step_func(e => {
       events.dialogBeforetoggle = e;
-      assert_true(e.composed, "composed");
+      assert_true(e.composed, "beforetoggle is composed");
       assert_equals(e.newState, newState, "newState");
       assert_equals(e.source, button, "beforetoggle source on the dialog");
     }), { signal: t.get_signal() });

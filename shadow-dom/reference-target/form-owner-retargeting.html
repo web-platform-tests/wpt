@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>Form owner getters retarget a form reached through a reference target</title>
+<title>A form owner reached through a reference target is exposed as the shadow host</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-elementinternals-form">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-label-form">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#getting-the-current-value-of-the-event-handler">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
@@ -32,7 +35,7 @@ for (const mode of ["open", "closed"]) {
     face.setAttribute("form", "host");
     document.body.append(face);
     t.add_cleanup(() => face.remove());
-    assert_equals(face.elementInternals.form, host);
+    assert_equals(face.elementInternals.form, host, "ElementInternals.form");
   }, `ElementInternals.form returns the shadow host (${mode})`);
 }
 

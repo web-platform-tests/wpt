@@ -82,7 +82,7 @@ for (const mode of ["open", "closed"]) {
     button.click();
 
     assert_array_equals(seen, ["window", "document", "x", "hostA"],
-                        "command reaches A, hostA, and the document, but not B");
+                        "command reaches window, the document, x, and hostA");
     assert_equals(events[0].source, hostB, "source after dispatch");
   }, `command from a button in a sibling shadow tree (${mode})`);
 
@@ -107,13 +107,13 @@ for (const mode of ["open", "closed"]) {
 
     assert_true(x.matches(":popover-open"), "x is shown");
     assert_array_equals(seen.beforetoggle, ["window", "document", "x", "hostA"],
-                        "beforetoggle reaches A, hostA, and the document, but not B");
+                        "beforetoggle reaches window, the document, x, and hostA");
     assert_equals(events.beforetoggle[0].source, hostB, "beforetoggle source after dispatch");
 
     await toggled;
     await new Promise(resolve => t.step_timeout(resolve, 0));
     assert_array_equals(seen.toggle, ["window", "document", "x", "hostA"],
-                        "toggle reaches A, hostA, and the document, but not B");
+                        "toggle reaches window, the document, x, and hostA");
     assert_equals(events.toggle[0].source, hostB, "toggle source after dispatch");
   }, `beforetoggle and toggle from a button in a sibling shadow tree (${mode})`);
 }

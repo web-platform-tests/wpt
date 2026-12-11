@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>labels across shadow trees are in shadow-including tree order</title>
+<title>A control's labels across shadow trees are in shadow-including tree order</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-lfe-labels">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -35,6 +35,6 @@ for (const mode of ["open", "closed"]) {
     document.body.append(container);
 
     assert_array_equals(Array.from(input.labels), [before, inside, child, after]);
-  }, `labels uses shadow-including tree order (${mode})`);
+  }, `input.labels uses shadow-including tree order (${mode})`);
 }
 </script>

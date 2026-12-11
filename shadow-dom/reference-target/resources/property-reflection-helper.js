@@ -159,7 +159,8 @@ function run_test_for_nonstandard_reflecting_properties(setup_function, test_fun
     for(let referenced_element_type of element_types) {
       // It's undetermined whether reference target should work with aria-owns or not; see
       // https://github.com/WICG/webcomponents/issues/1091 and
-      // https://github.com/w3c/aria/issues/2266
+      // https://github.com/w3c/aria/issues/2266. Only attribute reflection is tested for
+      // aria-owns, not its IDL setter.
       if (test_function !== test_idl_setter) {
         test_function(setup_function, test_name_suffix, referencing_element_type, referenced_element_type, "aria-owns", "ariaOwnsElements", Behavior.ReflectsHostInArray);
       }

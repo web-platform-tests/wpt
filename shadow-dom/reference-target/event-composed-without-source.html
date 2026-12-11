@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>toggle, beforetoggle, and submit are not composed without a source or submitter</title>
+<title>beforetoggle, toggle, and submit events aren't composed without a source or submitter</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#show-popover">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#hide-popover-algorithm">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#light-dismiss-open-popovers">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/interactive-elements.html#show-a-modal-dialog">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit">
 <script src="/resources/testharness.js"></script>
@@ -26,7 +28,7 @@ function makeHost(t, mode, html) {
 }
 
 // Fails the test if an event of one of the given types reaches the host, or
-// the document during capture.
+// reaches the document retargeted to the host.
 function assertStaysInShadowTree(t, host, types) {
   for (const type of types) {
     host.addEventListener(type, t.unreached_func(`${type} should not reach the host`),

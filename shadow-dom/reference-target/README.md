@@ -7,3 +7,6 @@ https://github.com/whatwg/html/pull/10995 for the specification, and the
 explainer at
 https://github.com/WICG/webcomponents/blob/gh-pages/proposals/reference-target-explainer.md
 for more information about the API.
+
+Files named `*.tentative.html` test behavior those specification PRs don't
+define (for example `interestfor` and `aria-owns`).

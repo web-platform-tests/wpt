@@ -124,6 +124,30 @@ promise_test(async t => {
 }, 'an origins list written from a cross-site frame only applies under that frame\'s top-level site');
 
 promise_test(async t => {
+  // Sharing records are keyed by origin and partition. A cross-site frame
+  // under this document's top-level site first lists an origin, which adds a
+  // record that is not first-party. This document then writes the same entry
+  // first-party and lists the same origin under the same partition. That
+  // write widens the existing record to first-party in place, so the listed
+  // origin can now read the entry top-level on its own site.
+  // https://wicg.github.io/cross-origin-storage/#add-a-cos-sharing-record
+  const {hash, content} = await uniqueHash('first-party-widens-record');
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN,
+    {pipeHeader: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
+  await storeIn(frame, hash, content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const before = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertNotDisclosed(await cosRemoteRead(before, hash),
+    'the listed origin, top-level on its own site, before the first-party write');
+
+  await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const after = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(after, hash), content,
+    'the listed origin, top-level on its own site, after the first-party write');
+}, 'a first-party write widens an existing sharing record for the same origin and partition');
+
+promise_test(async t => {
   // A create request grants nothing until its bytes are written and verified,
   // so it cannot make its caller a storing origin of an entry someone else
   // stored.

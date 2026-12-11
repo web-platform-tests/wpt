@@ -2,17 +2,15 @@
 // META: script=../resources/helpers.js
 // META: script=../resources/integration-helpers.js
 //
-// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
 // https://wicg.github.io/cross-origin-storage/#cross-site-probing
-// https://github.com/WICG/cross-origin-storage#potential-mitigations
 //
-// Optional: a cross-site lookup budget is an example mitigation in the spec's
-// non-normative privacy considerations and the explainer. As described there,
-// it is keyed on the top-level site, shared by every frame on the page, and
-// persists across reloads for a time window, and lookups for files the
-// requesting site stored itself stay free. Lookups through the host
-// integrations count against it alongside getFileHandle() calls. Moved here
-// from probe-budget.tentative.https.any.js.
+// Every site has a cross-site lookup budget, and a lookup through a host
+// integration is charged on the same terms as a getFileHandle() call. Only a
+// lookup answered by a sharing record written under the reader's own
+// top-level site is uncharged ("is an uncharged lookup"), which includes the
+// storing origin reading its own entry. That holds for any budget size, so
+// the reads below must all succeed whatever the user agent's limit is.
 
 'use strict';
 

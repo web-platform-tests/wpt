@@ -183,14 +183,13 @@ async function cosRemoteReadDigest(ctx, hash) {
 // that a test does not pass only because an earlier test in the same file
 // already stored or read through the same origin.
 //
-// A user agent may also bound cross-site lookups, for example with a small
-// budget of lookups keyed on the top-level site and shared by every frame on
-// the page, which persists across reloads for a time window
-// (https://wicg.github.io/cross-origin-storage/#availability-gating). Such a
-// budget is a non-normative example mitigation. It leaves uncharged only the
-// lookups answered by a sharing record written under the reader's own top-level site,
-// and since it is keyed on the test page's top-level site, the pools do not
-// divide it.
+// Every site has a cross-site lookup budget, persisted across reloads for a
+// time window, which every frame on a page draws from
+// (https://wicg.github.io/cross-origin-storage/#lookup-budget). Only its size
+// is implementation-defined. It leaves uncharged only the lookups answered by
+// a sharing record written under the reader's own top-level site, and every
+// other lookup counts, misses and repeats included. The pools do not divide
+// it, since the frames of a page all draw from the same budget.
 function cosOriginPools() {
   const info = get_host_info();
   const port2 = info.HTTPS_PORT2;
@@ -287,7 +286,7 @@ function cosAssertDisclosedDigest(result, expectedDigest, description) {
 // refused for an authorized reader: the user agent may GREASE it
 // (https://wicg.github.io/cross-origin-storage/#greaseing) or refuse it once a
 // cross-site lookup budget is spent
-// (https://wicg.github.io/cross-origin-storage/#availability-gating). Both
+// (https://wicg.github.io/cross-origin-storage/#lookup-budget). Both
 // refuse with the same NotFoundError as an out-of-scope read. Never use this
 // for storing, listed, or same-site readers; use cosAssertDisclosed() there.
 function cosAssertDisclosableOrGreased(result, expectedText, description) {

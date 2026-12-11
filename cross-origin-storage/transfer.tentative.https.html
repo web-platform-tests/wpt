@@ -13,8 +13,8 @@
 //
 // A FileSystemFileHandle is serializable, so postMessage() is a second way to
 // obtain a handle for a COS entry alongside getFileHandle(). Every
-// disclosure control in the specification -- `origins`, the Public Hash List,
-// GREASE'ing -- is evaluated on the read path for the origin that asks, so
+// disclosure control in the specification (`origins`, the Public Hash List,
+// and GREASE'ing) is evaluated on the read path for the origin that asks, so
 // transferring is constrained too: same-origin only, with the handle's
 // readability traveling with it, with no re-evaluation on arrival.
 
@@ -103,7 +103,7 @@ promise_test(async t => {
   // [FS] places the same restriction on every file system handle, covered
   // generically by /fs/script-tests/FileSystemBaseHandle-postMessage-Error.js.
   const content = cosUniqueContent('transfer-cross-origin');
-  const {hash} = await cosStore(content, {origins: '*'});
+  const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
 
   const result = await transferToFrame(t, HTTPS_NOTSAMESITE_ORIGIN, {handle});
@@ -112,31 +112,11 @@ promise_test(async t => {
 }, 'a handle transferred cross-origin is not delivered');
 
 promise_test(async t => {
-  // `may read` travels with the handle. A create-request handle is not readable
-  // until that same handle has been written through, and transferring it must
-  // not launder it into a readable one.
-  const content = cosUniqueContent('transfer-unwritten-create-handle');
-  const hash = cosHash(await cosSha256Hex(content));
-  const handle = await navigator.crossOriginStorage.getFileHandle(
-    hash, {create: true});
-
-  const result = await transferToWorker(t, {handle});
-  assert_equals(result.event, 'message', 'the transfer itself must succeed');
-  assert_equals(result.read, 'error',
-    'an unwritten create handle must not become readable by being transferred');
-  assert_equals(result.errorName, 'NotAllowedError');
-
-  // Leave the entry in a clean, written state for any later run.
-  const writable = await handle.createWritable();
-  await writable.write(new Blob([content]));
-  await writable.close();
-}, 'transferring a not-yet-written create handle does not make it readable');
-
-promise_test(async t => {
-  // Readability is captured when the handle is serialized, not re-evaluated on
-  // arrival: a handle transferred before its write completed stays unreadable
-  // even after the original has become readable. Re-evaluating on arrival would
-  // let a caller re-roll GREASE'ing by transferring one handle repeatedly.
+  // `may read` travels with the handle and is captured when the handle is
+  // serialized. A create handle transferred before its write completed stays
+  // unreadable, including after the original has become readable. Evaluating
+  // it on arrival would let a caller re-roll GREASE'ing by transferring one
+  // handle repeatedly.
   const content = cosUniqueContent('transfer-captures-readability');
   const hash = cosHash(await cosSha256Hex(content));
   const handle = await navigator.crossOriginStorage.getFileHandle(

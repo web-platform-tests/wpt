@@ -1,9 +1,10 @@
 // Service worker used by permissions-policy-workers.tentative.https.html.
 // On message, it attempts a Cross-Origin Storage read and reports back the
-// outcome (or the exception name) over the provided MessagePort. Per the
-// spec, "check Cross-Origin Storage permission" returns false for a global
-// with an empty owner set, which a ServiceWorkerGlobalScope has, so this is
-// expected to reject with NotAllowedError.
+// outcome (or the exception name) over the provided MessagePort. The
+// cross-origin-storage feature cannot be enabled in service workers, so
+// "check Cross-Origin Storage permission" returns false for a
+// ServiceWorkerGlobalScope and this is expected to reject with
+// NotAllowedError.
 // https://wicg.github.io/cross-origin-storage/#permissions-policy-integration
 
 self.addEventListener('install', () => self.skipWaiting());

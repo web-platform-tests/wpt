@@ -21,15 +21,14 @@
 // COS lookup by the integrity hash first; only fetch from the network (and
 // then store into COS) on a miss.
 //
-// Each test below proves COS involvement the same way: load a first,
+// Most tests below prove COS involvement the same way: load a first,
 // real-URL element to populate COS, then load a second element pointed at
-// a URL that does not exist, carrying the same integrity hash -- it can
-// only succeed if it was served from COS.
+// a URL that does not exist, carrying the same integrity hash. It can only
+// succeed if it was served from COS. Every broken load gets a fresh URL, so
+// that a cache keyed by URL cannot satisfy it.
 
 const REAL_CSS_URL = '../resources/marker-style.css';
 const REAL_JS_URL = '../resources/marker-script.js';
-const BROKEN_CSS_URL = 'does-not-exist-' + Math.random() + '.css';
-const BROKEN_JS_URL = 'does-not-exist-' + Math.random() + '.js';
 
 let cssIntegrity, jsIntegrity;
 
@@ -85,7 +84,7 @@ promise_test(async t => {
   realLink.remove();
   assert_not_equals(markerColor(), 'rgb(1, 2, 3)', 'the marker resets once the first stylesheet is gone');
 
-  await appendLink(t, {href: BROKEN_CSS_URL, integrity: cssIntegrity, crossoriginstorage: ''});
+  await appendLink(t, {href: cosBrokenUrl('css'), integrity: cssIntegrity, crossoriginstorage: ''});
   // The second <link>'s href is broken; success is only possible if this
   // was served from COS using the same integrity hash.
   assert_equals(markerColor(), 'rgb(1, 2, 3)',
@@ -97,38 +96,34 @@ promise_test(async t => {
   await appendScript(t, {src: REAL_JS_URL, integrity: jsIntegrity, crossoriginstorage: ''});
   assert_equals(window.__cosHtmlScriptRunCount, 1);
 
-  await appendScript(t, {src: BROKEN_JS_URL, integrity: jsIntegrity, crossoriginstorage: ''});
+  await appendScript(t, {src: cosBrokenUrl('js'), integrity: jsIntegrity, crossoriginstorage: ''});
   assert_equals(window.__cosHtmlScriptRunCount, 2,
     'a same-site-scoped <script> with a broken src but the same integrity hash still ran, via COS');
 }, 'HTML: a same-site (valueless crossoriginstorage) <script> resource is served from COS on a subsequent request');
 
-promise_test(async t => {
-  document.getElementById('cos-html-marker').style.color = '';
-  const realLink = await appendLink(t, {href: REAL_CSS_URL, integrity: cssIntegrity, crossoriginstorage: '*'});
-  realLink.remove();
-  assert_not_equals(markerColor(), 'rgb(1, 2, 3)', 'the marker resets once the first stylesheet is gone');
-  await appendLink(t, {href: BROKEN_CSS_URL, integrity: cssIntegrity, crossoriginstorage: '*'});
-  assert_equals(markerColor(), 'rgb(1, 2, 3)', 'a wildcard-scoped <link> served from COS on the second request');
-}, 'HTML: crossoriginstorage="*" opts a <link> into COS');
-
-promise_test(async t => {
-  document.getElementById('cos-html-marker').style.color = '';
-  const realLink = await appendLink(t, {
-    href: REAL_CSS_URL, integrity: cssIntegrity,
-    crossoriginstorage: location.origin,
-  });
-  realLink.remove();
-  assert_not_equals(markerColor(), 'rgb(1, 2, 3)', 'the marker resets once the first stylesheet is gone');
-  await appendLink(t, {
-    href: BROKEN_CSS_URL, integrity: cssIntegrity,
-    crossoriginstorage: location.origin,
-  });
-  // The stylesheet's response carries no Cross-Origin-Storage-Allow-Origin
-  // header, so the list falls back to the same-site default ("apply a COS
-  // scope ceiling"); the storing origin is served either way.
-  assert_equals(markerColor(), 'rgb(1, 2, 3)',
-    'a <link> with a list naming the page\'s own origin served from COS on the second request');
-}, 'HTML: crossoriginstorage="<space-separated origins>" opts a <link> into COS');
+for (const [label, value] of [
+  ['"*"', '*'],
+  ['a list naming the page\'s own origin', location.origin],
+]) {
+  promise_test(async t => {
+    // Bytes unique to this run, so that the read below can only succeed if
+    // this load stored them. The response carries no
+    // Cross-Origin-Storage-Allow-Origin header, so a list falls back to the
+    // same-site default ("apply a COS scope ceiling"), and the storing origin
+    // reads the entry under every scope. Cross-origin disclosure for each
+    // scope is covered in crossoriginstorage-cross-origin.
+    window.__cosHtmlUniqueRunCount = 0;
+    const jsText = `window.__cosHtmlUniqueRunCount++;\n// ${cosUniqueContent('html-scope')}\n`;
+    await appendScript(t, {
+      src: cosResourceUrl(jsText, 'text/javascript'),
+      integrity: await cosSha256Integrity(jsText),
+      crossoriginstorage: value,
+    });
+    assert_equals(window.__cosHtmlUniqueRunCount, 1, 'the script ran from the network');
+    assert_equals(await cosReadText(cosHash(await cosSha256Hex(jsText))), jsText,
+      'the fetched bytes were stored in COS');
+  }, `HTML: crossoriginstorage set to ${label} stores a <script> in COS`);
+}
 
 promise_test(async t => {
   // Bytes unique to this test, so that "nothing was stored" is observable:
@@ -190,7 +185,7 @@ promise_test(async t => {
   assert_not_equals(markerColor(), 'rgb(1, 2, 3)',
     'the marker must reset once the first stylesheet is gone, or the check below proves nothing');
 
-  await promise_rejects_js(t, Error, appendLink(t, {href: BROKEN_CSS_URL, integrity: cssIntegrity}));
+  await promise_rejects_js(t, Error, appendLink(t, {href: cosBrokenUrl('css'), integrity: cssIntegrity}));
   assert_not_equals(markerColor(), 'rgb(1, 2, 3)',
     'without crossoriginstorage, a broken-href <link> must not be rescued from COS');
 }, 'HTML: omitting crossoriginstorage preserves ordinary integrity behavior with no COS participation');

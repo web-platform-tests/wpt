@@ -3,7 +3,7 @@
 //
 // COS's "verify and store" steps run whenever a FileSystemWritableFileStream
 // addressing a COS entry closes, regardless of how its final byte sequence
-// was assembled -- multiple writes, seeks, truncates, or a piped stream all
+// was assembled: multiple writes, seeks, truncates, or a piped stream all
 // close the same way. https://wicg.github.io/cross-origin-storage/#creating-and-writing-files
 
 'use strict';

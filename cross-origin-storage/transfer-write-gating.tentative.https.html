@@ -21,7 +21,7 @@
 // of getFileHandle(): it has to be allowed by Permissions Policy, and its
 // Cross-Origin-Storage-Allow-Origin ceiling narrows the handle's requested
 // origins on top of the ceiling the creating context applied. A transfer can
-// narrow the recipients of a write, never widen them.
+// narrow the recipients of a write and cannot widen them.
 //
 // This document creates every handle. Its companion .sub.headers file names
 // the alt-site origins in its ceiling. The same-origin frame that writes sets
@@ -80,7 +80,9 @@ promise_test(async t => {
   const {content, hash, handle} = await createHandle('transfer-write-policy-denied');
   const result = await writeInFrame(t, handle, content,
     {pipe: 'header(Permissions-Policy,cross-origin-storage=\\(\\))'});
-  assert_false(result.ok, 'closing the stream rejects');
+  assert_false(result.ok, 'the write is refused');
+  assert_equals(result.step, 'close',
+    'createWritable() and write() succeed, and closing the stream rejects');
   assert_equals(result.name, 'NotAllowedError');
   await promise_rejects_dom(t, 'NotFoundError',
     navigator.crossOriginStorage.getFileHandle(hash),
@@ -94,11 +96,13 @@ promise_test(async t => {
     'resources/transfer-writer-sw.js', {scope});
   t.add_cleanup(() => reg.unregister());
   const sw = reg.installing || reg.waiting || reg.active;
+  // Listen before checking, so a transition between the two is not missed.
   await new Promise(resolve => {
-    if (reg.active) return resolve();
-    sw.addEventListener('statechange', () => {
+    const check = () => {
       if (sw.state === 'activated') resolve();
-    });
+    };
+    sw.addEventListener('statechange', check);
+    check();
   });
 
   const result = await new Promise(resolve => {
@@ -106,7 +110,9 @@ promise_test(async t => {
     channel.port1.onmessage = ({data}) => resolve(data);
     reg.active.postMessage({port: channel.port2, handle, content}, [channel.port2]);
   });
-  assert_false(result.ok, 'closing the stream rejects');
+  assert_false(result.ok, 'the write is refused');
+  assert_equals(result.step, 'close',
+    'createWritable() and write() succeed, and closing the stream rejects');
   assert_equals(result.name, 'NotAllowedError');
   await promise_rejects_dom(t, 'NotFoundError',
     navigator.crossOriginStorage.getFileHandle(hash),

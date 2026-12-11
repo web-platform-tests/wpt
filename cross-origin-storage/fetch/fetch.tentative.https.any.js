@@ -22,7 +22,7 @@
 //
 // The string and array forms are shorthands for `{origins}`, and they are what
 // this file covers; the dictionary form is exercised in
-// fetch-response.tentative.optional.https.any.js.
+// fetch-response.tentative.https.any.js.
 //
 // The member's *presence* is the opt-in and its *value* is the scope, which
 // is why same-site is spelled "" and an omitted member means no COS at all:

@@ -15,7 +15,7 @@ promise_test(async t => {
   assert_equals(typeof handle.createSyncAccessHandle, 'function',
     'the method is exposed on FileSystemFileHandle in a dedicated worker');
 
-  // Not a gap after all: createSyncAccessHandle() rejects with an
+  // createSyncAccessHandle() rejects with an
   // "InvalidStateError" whenever the handle is not in a bucket file system, and
   // the COS file system is a root distinct from any origin's bucket file
   // system, so the File System Standard already fixes both the refusal and its
@@ -23,7 +23,7 @@ promise_test(async t => {
   //
   // It is also the right outcome on COS's own terms: a sync access handle hands
   // the caller a writable file descriptor, which would let it change an entry's
-  // bytes out from under the hash they are stored against -- and every other
+  // bytes out from under the hash they are stored against, and every other
   // origin with access reads those same bytes. Allowing it would end
   // content-addressability.
   await promise_rejects_dom(t, 'InvalidStateError',

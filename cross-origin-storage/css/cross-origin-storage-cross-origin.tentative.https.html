@@ -76,13 +76,11 @@ async function remoteFontProbe(ctx, integrity, modifierArgs) {
 }
 
 promise_test(async t => {
-  const {integrity, hash} = await storeFontHere(t, 'global', '*');
+  const {integrity} = await storeFontHere(t, 'global', '*');
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   const result = await remoteFontProbe(ctx, integrity, '*');
   assert_false(result.ok,
     'a "*"-scoped @font-face whose hash is not on the Public Hash List is not served cross-site');
-  cosAssertNotDisclosed(await cosRemoteReadDigest(ctx, hash),
-    'a cross-site getFileHandle() of the same entry');
 }, 'CSS, cross-origin: a cross-origin-storage(*) font that is not on the Public Hash List is never served cross-site');
 
 promise_test(async t => {
@@ -120,11 +118,9 @@ promise_test(async t => {
   // entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity, hash} = await storeFontHere(t, 'list-no-header', `"${origin}"`);
+  const {integrity} = await storeFontHere(t, 'list-no-header', `"${origin}"`);
   const result = await remoteFontProbe(ctx, integrity, `"${origin}"`);
   assert_false(result.ok, 'a listed cross-site origin the font does not authorize is not served');
-  cosAssertNotDisclosed(await cosRemoteReadDigest(ctx, hash),
-    'nor can it read the entry through getFileHandle()');
 }, 'CSS, cross-origin: cross-origin-storage("origin") without the resource\'s header is not served to a listed cross-site origin');
 </script>
 </body>

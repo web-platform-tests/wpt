@@ -25,8 +25,8 @@
 // direction for bytes unique to a run.
 //
 // A "*"-scoped <script> whose hash is on the list is disclosable to a
-// cross-site origin. GREASE'ing, or a cross-site lookup budget, may still
-// refuse any single lookup, so the reader tries a few times and the file fails
+// cross-site origin. GREASE'ing, or a spent cross-site lookup budget, may
+// still refuse any single lookup, so the reader tries a few times and the file fails
 // only if no lookup was ever served.
 
 const LISTED_RESOURCE = new URL('../resources/phl-listed-resource.js', location.href).href;

@@ -10,21 +10,10 @@
 promise_test(async t => {
   await promise_rejects_dom(t, 'NotFoundError',
     navigator.crossOriginStorage.getFileHandle(cosMissingHash()));
-}, 'getFileHandle() without create rejects with NotFoundError for a hash that was never stored');
-
-promise_test(async t => {
-  const content = cosUniqueContent('roundtrip');
-  const {hash} = await cosStore(content);
-  const text = await cosReadText(hash);
-  assert_equals(text, content, 'read-back content must match exactly what was written');
-}, 'getFileHandle({create:true}) write, then getFileHandle() read, roundtrips exact content');
-
-promise_test(async t => {
-  // create defaults to false: a bare options object without create must
-  // behave like a read, not a create.
+  // `create` defaults to false, so a bare options object reads.
   await promise_rejects_dom(t, 'NotFoundError',
     navigator.crossOriginStorage.getFileHandle(cosMissingHash(), {}));
-}, 'options.create defaults to false');
+}, 'getFileHandle() without create, or with an options object that omits it, rejects with NotFoundError for a hash that was never stored');
 
 promise_test(async t => {
   const value = await cosSha256Hex(cosUniqueContent('get-file-before-write'));
@@ -36,41 +25,37 @@ promise_test(async t => {
 promise_test(async t => {
   // A create request registers nothing. An entry is added to the COS registry
   // only once a writer has supplied the complete bytes and the user agent has
-  // verified them against the hash:
-  // https://wicg.github.io/cross-origin-storage/#creating-and-writing-files
+  // verified them against the hash, so a read of a hash whose only write is in
+  // flight finds no entry and rejects with an ordinary NotFoundError,
+  // indistinguishable from a read of a hash nothing has ever written. That
+  // holds for the writer's own origin too: a distinguishable answer would hand
+  // any origin a noiseless bit about any hash, decided ahead of origins
+  // scoping, the Public Hash List, and GREASE'ing.
   //
-  // A concurrent getFileHandle() read for the same hash therefore finds no
-  // entry and rejects with an ordinary NotFoundError, indistinguishable from a
-  // read of a hash nothing has ever written. An in-progress write must not be
-  // observable by anyone, including the writer's own origin: a distinguishable
-  // answer here would hand any origin a noiseless bit about any hash, decided
-  // ahead of origins scoping, the Public Hash List and GREASE'ing, and without
-  // writing any bytes for the storage limit to bound.
+  // A handle that is never written through stays just as inert: it pins
+  // nothing, so it cannot suppress later reads or block a later writer.
   // https://wicg.github.io/cross-origin-storage/#in-progress-writes
-  const content = cosUniqueContent('in-flight-write');
+  const content = cosUniqueContent('in-flight-and-abandoned-write');
   const hash = cosHash(await cosSha256Hex(content));
-  const createHandle = await navigator.crossOriginStorage.getFileHandle(
+
+  // This handle is abandoned: createWritable() is never called on it.
+  const abandonedHandle = await navigator.crossOriginStorage.getFileHandle(
     hash, {create: true});
-  await promise_rejects_dom(t, 'NotFoundError',
-    navigator.crossOriginStorage.getFileHandle(hash));
+  assert_true(abandonedHandle instanceof FileSystemFileHandle);
 
-  // The same hash becomes readable once, and only once, the write completes.
-  const writable = await createHandle.createWritable();
-  await writable.write(new Blob([content]));
-  await writable.close();
-  assert_equals(await cosReadText(hash), content);
-}, 'a read of a hash whose only write is still in flight rejects with NotFoundError, like any other miss');
-
-promise_test(async t => {
-  const content = cosUniqueContent('hash-mismatch');
-  const value = await cosSha256Hex(content);
-  const hash = cosHash(value);
+  // This handle's write is in flight until the stream closes.
   const handle = await navigator.crossOriginStorage.getFileHandle(
     hash, {create: true});
   const writable = await handle.createWritable();
-  await writable.write(new Blob(['these are not the bytes that hash to the requested value']));
-  await promise_rejects_dom(t, 'DataError', writable.close());
-}, 'closing a writable whose written bytes do not hash to the requested value rejects with DataError');
+  await writable.write(new Blob([content]));
+  await promise_rejects_dom(t, 'NotFoundError',
+    navigator.crossOriginStorage.getFileHandle(hash),
+    'a read while the only writes are pending is a plain miss');
+
+  await writable.close();
+  assert_equals(await cosReadText(hash), content,
+    'the hash becomes readable once the write completes');
+}, 'a hash whose only write is in flight, or whose create handle was abandoned, reads as a plain miss and stays writable');
 
 promise_test(async t => {
   // A hash-mismatched write has nothing to clean up: the create request
@@ -160,57 +145,14 @@ promise_test(async t => {
 }, 'writing identical bytes under an already-stored hash succeeds and reads back unchanged');
 
 promise_test(async t => {
-  // A create request always returns a handle, whether or not the entry
-  // already exists and whether or not it is already written -- the caller
-  // still has to supply bytes through it.
-  const content = cosUniqueContent('create-on-existing');
-  const {hash} = await cosStore(content);
-  const handle = await navigator.crossOriginStorage.getFileHandle(
-    hash, {create: true});
-  assert_true(handle instanceof FileSystemFileHandle);
-}, 'getFileHandle({create:true}) returns a handle even when the entry already exists and is written');
-
-promise_test(async t => {
   const content = cosUniqueContent('getFile-returns-File');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
   const file = await handle.getFile();
   assert_true(file instanceof File);
   assert_equals(await file.text(), content);
+  assert_equals(file.name, hash.value, 'the File is named after the hash value');
 }, 'getFileHandle() read returns a handle whose getFile() resolves to a File with the stored bytes');
-
-promise_test(async t => {
-  // A create()'d handle that is never written through -- createWritable()
-  // never called on it at all -- registers nothing and pins nothing. Earlier
-  // drafts counted it as an outstanding writer against a placeholder entry,
-  // which let any origin suppress every other origin's reads of a hash of its
-  // choosing, for free and indefinitely. Abandoning a handle must be entirely
-  // inert.
-  // https://wicg.github.io/cross-origin-storage/#in-progress-writes
-  const content = cosUniqueContent('abandoned-handle-does-not-block-others');
-  const value = await cosSha256Hex(content);
-  const hash = cosHash(value);
-
-  // Create a handle and abandon it: never call createWritable() on it.
-  const abandonedHandle = await navigator.crossOriginStorage.getFileHandle(
-    hash, {create: true});
-  assert_true(abandonedHandle instanceof FileSystemFileHandle);
-
-  // The abandoned handle must leave the hash reading as a plain miss.
-  await promise_rejects_dom(t, 'NotFoundError',
-    navigator.crossOriginStorage.getFileHandle(hash));
-
-  // A second, independent create request for the same hash must still
-  // succeed and be writable normally, unaffected by the first (abandoned)
-  // handle never being written through.
-  const handle2 = await navigator.crossOriginStorage.getFileHandle(
-    hash, {create: true});
-  const writable2 = await handle2.createWritable();
-  await writable2.write(new Blob([content]));
-  await writable2.close();
-
-  assert_equals(await cosReadText(hash), content);
-}, 'an abandoned create() handle (createWritable() never called) leaves no trace and does not block a later create request for the same hash');
 
 promise_test(async t => {
   // `may read` belongs to each handle. Writing through one create handle makes

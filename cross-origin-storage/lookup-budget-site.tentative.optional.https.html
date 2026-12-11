@@ -33,7 +33,8 @@
 // The file is optional for the same reason as the exhaustion test: the alt
 // site's budget stays used up for the rest of the user agent's lookup window,
 // so it should run last or in a fresh profile. It also expects this document's
-// site to have budget left, and spends three lookups of it.
+// site to have budget left, and spends three lookups of it. The setup below
+// gives this document a COS budget site of its own.
 //
 // A shared worker uses its site's budget only once that budget has been
 // opened. lookup-budget-shared-worker.tentative.optional.https.html covers
@@ -43,6 +44,19 @@
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
 
 const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup.
+// Activation notification sets it to this document's own site and opens that
+// site's budget. The activation then has to expire, so that pages this
+// document opens are not brought up through user activation.
+promise_setup(async () => {
+  await test_driver.bless('give this document a lookup budget of its own');
+  for (let waited = 0; navigator.userActivation.isActive; waited += 100) {
+    assert_less_than(waited, 30000, 'transient activation expires');
+    await new Promise(resolve => step_timeout(resolve, 100));
+  }
+});
 const ALT = HTTPS_NOTSAMESITE_ORIGIN;
 
 // Well above the 8 to 16 lookups per window the README suggests, so a budget
@@ -148,7 +162,6 @@ promise_test(async t => {
     'when the page committed');
 }, 'a page draws on the budget its initiator had when the navigation started');
 
-// This test gives this document user activation, so it runs last.
 promise_test(async t => {
   const {hash} = await storeForAlt('budget-site-redirect');
   await exhaustAltBudget(t, hash);

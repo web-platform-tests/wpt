@@ -22,7 +22,9 @@
 // document's top-level site and under another one, with different inputs, and
 // checks that every site gets the output its own inputs describe. Whether a
 // user agent reuses anything is not observable here, so these tests hold
-// whether or not it does.
+// whether or not it does. No WebGPU API carries an input's Cross-Origin
+// Storage provenance to the compiler yet (createShaderModule() takes a string),
+// so these tests currently exercise no Cross-Origin Storage specific path.
 import {runWebGPU, shader, store} from '../resources/derived-artifacts.mjs';
 
 const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';

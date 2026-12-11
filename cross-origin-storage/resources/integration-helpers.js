@@ -94,3 +94,27 @@ function cosUniqueStylesheet(label, id) {
 function cosUniqueModule(label, value) {
   return `export default ${JSON.stringify(value)};\n// ${cosUniqueContent(label)}\n`;
 }
+
+// Registers resources/cos-fetch-sw.js under a fresh scope and resolves with a
+// function that runs fetch(url, init) inside it. Window only.
+async function cosServiceWorkerFetcher(t) {
+  const base = '/cross-origin-storage/resources/';
+  const scope = `${base}cos-fetch-sw-scope-${Math.random()}/`;
+  const reg = await navigator.serviceWorker.register(`${base}cos-fetch-sw.js`, {scope});
+  t.add_cleanup(() => reg.unregister());
+  const sw = reg.installing || reg.waiting || reg.active;
+  // Checked after the listener is attached, so an activation that lands in
+  // between cannot be missed.
+  await new Promise((resolve) => {
+    const check = () => {
+      if (sw.state === 'activated') resolve();
+    };
+    sw.addEventListener('statechange', check);
+    check();
+  });
+  return (url, init) => new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = ({data}) => resolve(data);
+    reg.active.postMessage({port: channel.port2, url, init}, [channel.port2]);
+  });
+}

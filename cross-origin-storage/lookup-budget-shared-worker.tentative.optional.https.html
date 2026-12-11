@@ -37,6 +37,19 @@
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
 
 const ALT = get_host_info().HTTPS_NOTSAMESITE_ORIGIN;
+
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup.
+// Activation notification sets it to this document's own site and opens that
+// site's budget. The activation then has to expire, so that pages this
+// document opens are not brought up through user activation.
+promise_setup(async () => {
+  await test_driver.bless('give this document a lookup budget of its own');
+  for (let waited = 0; navigator.userActivation.isActive; waited += 100) {
+    assert_less_than(waited, 30000, 'transient activation expires');
+    await new Promise(resolve => step_timeout(resolve, 100));
+  }
+});
 const WORKER = '/cross-origin-storage/resources/cos-policy-worker.js';
 
 // Reads `hash` from a shared worker of the page behind the RemoteContext
@@ -94,8 +107,7 @@ promise_test(async t => {
     `a null budget site does not refuse it: ${result.name}: ${result.message}`);
 }, 'a null budget site leaves lookups answered by the reader\'s own sharing records unaffected');
 
-// This test opens the alt site's budget and gives this document user
-// activation, so it runs last.
+// This test opens the alt site's budget, so it runs last.
 promise_test(async t => {
   const {hash} = await storeForAlt('shared-worker-opened');
 

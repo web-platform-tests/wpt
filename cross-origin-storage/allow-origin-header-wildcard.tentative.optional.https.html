@@ -31,8 +31,12 @@
 //
 // The global scope is a property of the entry and it persists, so once any
 // earlier run has written these bytes "*", the read below succeeds whatever
-// this run's writer sent. The test is therefore only conclusive against a
-// profile in which this resource was never stored with origins: "*".
+// this run's writer sent. A storing-origins record that an alt-site frame of
+// this site's documents left for these bytes (see
+// top-level-site-keying.tentative.optional.https.html) discloses them to the
+// reader below as well, with the global scope never consulted. The test is
+// therefore only conclusive against a profile in which this resource was never
+// stored with origins: "*" and never stored from an alt-site frame.
 
 const {HTTPS_ORIGIN} = get_host_info();
 

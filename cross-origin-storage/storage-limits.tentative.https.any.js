@@ -5,49 +5,22 @@
 // implementation's actual, implementation-defined limits:
 // https://wicg.github.io/cross-origin-storage/#storage-limits
 //
-// The exact per-origin byte quota and maximum origins list length are both
-// implementation-defined and deliberately unobservable from script -- a
-// caller has no way to query either, and this suite has no test-only hook
-// for them. That means the *boundary* itself -- the specific write that
-// finally trips QuotaExceededError, or the specific list-widening call that
-// finally gets silently capped -- can't be triggered deterministically here,
-// and this file does not attempt to. What the spec text does make
-// implementation-independently testable are two "this must never fail"
-// guarantees; those are what the tests below check.
+// The per-origin byte quota and the maximum origins list length are both
+// implementation-defined, and script has no way to query either. The write
+// that trips QuotaExceededError, or the widening that gets capped, therefore
+// can't be triggered deterministically here. Rewriting bytes an origin already
+// stored is covered by write-limit.tentative.https.any.js, which exercises
+// both the storage limit and the write limit exemption.
 
 'use strict';
 
 promise_test(async t => {
-  // "Because entries are content-addressable, an origin that repeatedly
-  // writes the same bytes under the same hash does not consume additional
-  // quota beyond the first successful write." If repeated writes of
-  // identical content did consume quota, doing this enough times would
-  // eventually risk tripping a real implementation's quota -- so many
-  // back-to-back successes here is reasonable (if not airtight, given the
-  // limit is unknown) evidence that repeats are quota-free, without this
-  // test needing to know the actual limit.
-  const content = cosUniqueContent('quota-free-repeated-identical-write');
-  const hash = cosHash(await cosSha256Hex(content));
-  for (let i = 0; i < 25; i++) {
-    const handle = await navigator.crossOriginStorage.getFileHandle(
-      hash, {create: true});
-    const writable = await handle.createWritable();
-    await writable.write(new Blob([content]));
-    await writable.close();
-  }
-  assert_equals(await cosReadText(hash), content);
-}, 'writing identical bytes under the same hash repeatedly never fails due to quota, per content-addressable deduplication');
-
-promise_test(async t => {
-  // The *cumulative* origins-list-length cap -- reached across many
-  // separate writes, possibly by unrelated origins over a long period of
-  // time -- is explicitly required to never fail the write that happens to
-  // be the one that crosses it; only the origins beyond capacity are
-  // silently dropped from the entry, with a console warning. This is
-  // testable without knowing the actual limit: many small, separate
-  // widenings, each adding exactly one previously-unlisted origin, must
-  // never themselves produce an error, regardless of where (or whether)
-  // the implementation-defined cap is eventually crossed partway through.
+  // "upgrade resource visibility" drops an origin that would take the
+  // entry's origins list past the maximum origins list length, and the write
+  // that carried it still succeeds. Many separate widenings, each adding one
+  // previously unlisted origin, must therefore never fail. Twenty may stay
+  // below an implementation's maximum, so this test cannot show that the
+  // capacity was reached; it only shows that no widening surfaces an error.
   //
   // Each requested origin only reaches the entry if the writing global's
   // `Cross-Origin-Storage-Allow-Origin` ceiling names it: "apply a COS scope

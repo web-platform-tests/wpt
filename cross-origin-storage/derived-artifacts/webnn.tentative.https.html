@@ -18,7 +18,10 @@
 // Cross-Origin Storage entry under another top-level site, but the key of that
 // derived artifact includes every page-chosen input, and the artifact depends
 // on its key alone. The graph structure and operator options are page-chosen,
-// and the byte range a Blob-backed constant reads is part of its source.
+// and the byte range a Blob-backed constant reads belongs in its key as well.
+// Only a constant backed by the Blob read from Cross-Origin Storage carries the
+// entry's provenance to the compiler, so these tests require that overload.
+// With ArrayBuffer constants they would exercise no Cross-Origin Storage path.
 // Each test builds graphs from one stored set of weights under this document's
 // top-level site and under another one, with different graphs, and checks that
 // every site gets the output its own graph describes. Whether a user agent
@@ -39,6 +42,7 @@ function assertOutputs(actual, w, graphs, description) {
 async function runHere(value, graphs) {
   const result = await runWebNN(value, INPUT, graphs);
   assert_implements_optional(!result.unsupported, 'WebNN');
+  assert_implements_optional(result.blobConstants, 'constant() backed by a Blob');
   return result.results;
 }
 
@@ -47,6 +51,7 @@ async function runThere(t, value, graphs) {
     t, HTTPS_NOTSAMESITE_ORIGIN, MODULE, 'runWebNN', [value, INPUT, graphs]);
   assert_true(result.ok, `building on another top-level site, got ${result.name}: ${result.message}`);
   assert_implements_optional(!result.value.unsupported, 'WebNN on another top-level site');
+  assert_true(result.value.blobConstants, 'constant() backed by a Blob on another top-level site');
   return result.value.results;
 }
 

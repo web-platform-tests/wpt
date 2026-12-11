@@ -88,22 +88,19 @@ for (const [origin, reason] of [
 }
 
 for (const origin of [
-  'http://localhost',
-  'http://localhost:8000',
-  'http://app.localhost',
-  'http://127.0.0.1:8000',
   'http://127.1.2.3',
   'http://[::1]',
   'https://localhost',
 ]) {
   promise_test(async t => {
     // A loopback origin is potentially trustworthy, so it passes validation.
-    // This covers the "localhost" name, its subdomains, all of 127.0.0.0/8,
-    // and ::1. Requesting the handle without writing to it leaves no entry.
+    // This covers all of 127.0.0.0/8 and ::1. Requesting the handle without
+    // writing to it leaves no entry. The "localhost" host names are tested in
+    // getFileHandle-validation-localhost.tentative.optional.https.any.js.
     const handle = await navigator.crossOriginStorage.getFileHandle(
       cosMissingHash(), {create: true, origins: [origin]});
     assert_true(handle instanceof FileSystemFileHandle);
-  }, `getFileHandle({create:true}) accepts the loopback http: origin ${origin}`);
+  }, `getFileHandle({create:true}) accepts the potentially trustworthy origin ${origin}`);
 }
 
 promise_test(async t => {
@@ -178,12 +175,6 @@ promise_test(async t => {
 promise_test(async t => {
   await promise_rejects_js(t, TypeError,
     navigator.crossOriginStorage.getFileHandle(
-      cosMissingHash(), {create: true, origins: ['*']}));
-}, 'getFileHandle({create:true}) rejects with TypeError when origins is a list containing "*"');
-
-promise_test(async t => {
-  await promise_rejects_js(t, TypeError,
-    navigator.crossOriginStorage.getFileHandle(
       cosMissingHash(), {create: true, origins: ['https://valid.example', '*']}));
 }, 'getFileHandle({create:true}) rejects with TypeError when "*" appears among listed origins');
 
@@ -251,23 +242,11 @@ for (const algorithm of ['SHA-1', 'sha-1']) {
   }, `getFileHandle() rejects with TypeError for the excluded algorithm "${algorithm}"`);
 }
 
-// The 64-hex-digit format check applies only to "SHA-256". Every other
-// admitted hash algorithm passes validation with its own digest length, so a
-// read for a missing hash answers NotFoundError.
-for (const [algorithm, length] of [['SHA-384', 96], ['SHA-512', 128]]) {
-  promise_test(async t => {
-    const bytes = new Uint8Array(length / 2);
-    crypto.getRandomValues(bytes);
-    const value = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-    await promise_rejects_dom(t, 'NotFoundError',
-      navigator.crossOriginStorage.getFileHandle(cosHash(value, algorithm)));
-  }, `getFileHandle() accepts a ${length}-hex-digit ${algorithm} value and answers NotFoundError for a missing hash`);
-}
-
 for (const algorithm of ['SHA-384', 'SHA-512']) {
   promise_test(async t => {
-    // "verify and store" hashes the written bytes with the algorithm the
-    // handle's hash names, so a non-SHA-256 entry stores and reads back.
+    // The 64-hex-digit format check applies only to "SHA-256", and "verify
+    // and store" hashes the written bytes with the algorithm the handle's hash
+    // names, so a non-SHA-256 entry passes validation, stores, and reads back.
     const content = cosUniqueContent(`validation-roundtrip-${algorithm}`);
     const hash = cosHash(await digestHex(algorithm, content), algorithm);
     const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});

@@ -7,6 +7,8 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
 <body>
@@ -37,9 +39,14 @@
 // wptserve offers exactly two sites: this document's, and the "alt" site that
 // every origin in the cross-site pool belongs to. Every cross-site pool origin
 // is therefore same site with every other one, and a listed cross-site origin
-// admits all of them (see the "same-site extension" test below). Tests that
-// need an origin outside every origins list only origins of this document's own
-// site, and read from the cross-site pool.
+// admits all of them (see the "same-site extension" test below). A test that
+// needs an origin outside every origins list therefore lists only origins of
+// this document's own site, and reads from the cross-site pool.
+//
+// This document stays without user activation until the "wildcard -> list"
+// test gives it some, so "*" writes made before that test only reach the
+// pending global entries of its site
+// (https://wicg.github.io/cross-origin-storage/#user-activation-gate).
 
 const {HTTPS_ORIGIN} = get_host_info();
 
@@ -181,23 +188,6 @@ promise_test(async t => {
 }, 'ceiling: a frame without a Cross-Origin-Storage-Allow-Origin header gets no ceiling from its embedding page');
 
 promise_test(async t => {
-  const {hash, content} = await cosStore(cosUniqueContent('wildcard-storer'), {origins: '*'});
-  assert_equals(await cosReadText(hash), content);
-}, 'wildcard tier: the storing origin can always read back its own resource, independent of PHL status');
-
-promise_test(async t => {
-  // A non-storer cross-site origin reading a "*"-scoped resource qualifies
-  // through the global scope alone, which "determine COS disclosure" gates on
-  // the Public Hash List. Content generated for this run cannot have cleared
-  // the list's popularity bar, so the read is refused deterministically.
-  const {hash} = await cosStore(cosUniqueContent('wildcard-other-reader'), {origins: '*'});
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
-  const result = await cosRemoteRead(ctx, hash);
-  cosAssertNotDisclosed(result,
-    'a non-storer cross-site origin reading a "*"-scoped resource that is not on the PHL');
-}, 'wildcard tier: a non-storer cross-site origin cannot read a "*"-scoped resource that is not on the PHL');
-
-promise_test(async t => {
   // Upgrade: list -> wider list. A cross-site origin absent from the
   // original list must be authorized once a later write (of the same
   // bytes) adds it. List-tier has no PHL gate, so this isolates the
@@ -235,28 +225,17 @@ promise_test(async t => {
 }, 'resource visibility upgrade: a later list write keeps the origins an earlier write listed');
 
 promise_test(async t => {
-  // Upgrade: list -> wildcard. Once an entry is globally disclosable, it stays
-  // so (visibility can be upgraded but never downgraded). The internal state
-  // is not directly observable, but the upgrade path must not throw and the
-  // storer keeps access.
-  const content = cosUniqueContent('upgrade-list-to-wildcard');
-  const {hash} = await cosStore(content, {origins: [cosNextSameSiteOrigin()]});
-
-  await rewrite(hash, content, {origins: '*'});
-
-  assert_equals(await cosReadText(hash), content,
-    'the storer can still read its own resource after upgrading it to "*"');
-}, 'resource visibility upgrade: a later write can upgrade a list-scoped entry to wildcard');
-
-promise_test(async t => {
   // Upgrade: wildcard -> list. The two scopes are independent, so listing an
   // origin on an entry that is already globally disclosable gives that origin
-  // PHL-independent access, while the global scope stays in force. The content is
-  // unique to this run and so not on the PHL: before the list write the
-  // cross-site reader qualifies through the global scope alone and is refused,
-  // after it the reader is listed and must be disclosed.
+  // PHL-independent access, while the global scope stays in force. Activation
+  // releases the "*" write to the global scope, so the entry is globally
+  // disclosable before the list write. The content is unique to this run and
+  // so not on the PHL: before the list write the cross-site reader qualifies
+  // through the global scope alone and is refused by the PHL gate, after it the
+  // reader is listed and must be disclosed.
   const content = cosUniqueContent('upgrade-wildcard-to-list');
   const {hash} = await cosStore(content, {origins: '*'});
+  await cosActivate();
 
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   const readerOrigin = await ctx.execute_script(() => location.origin, []);
@@ -285,9 +264,9 @@ promise_test(async t => {
 }, 'resource visibility upgrade: omitting origins on a later write to an already-"*" entry is a silent no-op, not an error');
 
 promise_test(async t => {
-  // §3.5's closing note: "Any site, including one other than the original
-  // storer, can widen an entry's origins, as long as it also supplies bytes
-  // that hash to the entry's hash." This exercises a different origin (B)
+  // The closing note of "Resource visibility upgrades": "Any site, including
+  // one other than the original storer, can widen an entry's origins, as long
+  // as it also supplies bytes that hash to the entry's hash." This exercises a different origin (B)
   // doing so. B is a same-site sibling of the original storer (A), so the
   // same-site baseline already lets it read A's entry; its own byte-correct
   // write must still widen the entry's origins to include a cross-site
@@ -335,28 +314,11 @@ promise_test(async t => {
 }, 'resource visibility upgrade: a later writer without a ceiling header cannot widen an entry to a cross-site origin');
 
 promise_test(async t => {
-  // "determine COS disclosure" step 2 returns the entry to any origin in
-  // storing origins, not only the original storer. A second, later-arriving
-  // origin becomes a storing origin itself by successfully writing the
-  // identical bytes, and must thereafter read back deterministically.
-  const content = cosUniqueContent('second-storer-wildcard-deterministic');
-  const {hash} = await cosStore(content, {origins: '*'});
-
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
-  const wroteOwnCopy = await cosRemoteStore(ctx, hash, content, {origins: '*'});
-  assert_true(wroteOwnCopy.ok,
-    `the second origin's own write must succeed, got ${wroteOwnCopy.name}: ${wroteOwnCopy.message}`);
-
-  // Having itself written the bytes, this origin is now in storing
-  // origins and must read the entry back deterministically.
-  const result = await cosRemoteRead(ctx, hash);
-  cosAssertDisclosed(result, content, 'a second storing origin reading its own contribution back');
-}, 'wildcard tier: an origin that itself writes the bytes becomes a storing origin and thereafter reads deterministically, independent of PHL/GREASE\'ing');
-
-promise_test(async t => {
-  // "determine COS disclosure" step 3 admits every origin same site with
-  // *some* storing origin. Once a cross-site origin (Z) has written the bytes,
-  // a sibling of Z that nobody listed reads the entry too.
+  // "determine COS disclosure" step 3 admits every origin same site with the
+  // origin of a storing-origins record whose partition is same site with the
+  // reader's. Every frame here runs under this document's top-level site, so
+  // once a cross-site origin (Z) has written the bytes, a sibling of Z that
+  // nobody listed reads the entry too.
   const content = cosUniqueContent('same-site-with-second-storer');
   const {hash} = await cosStore(content); // same-site only; this document is the storer.
 
@@ -373,7 +335,7 @@ promise_test(async t => {
 
   cosAssertDisclosed(await cosRemoteRead(ctxSibling, hash), content,
     'after Z writes, an origin same site with Z');
-}, 'same-site baseline: origins same site with any storing origin are authorized, not only those of the original storer');
+}, 'same-site baseline: origins same site with a later storing origin are authorized under the same top-level site');
 
 promise_test(async t => {
   // In-progress writes: a create request registers nothing, so a hash whose

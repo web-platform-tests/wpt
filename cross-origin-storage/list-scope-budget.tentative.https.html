@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a cross-site lookup budget and origins lists</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#cos-entries
+//
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+//
+// The size of the cross-site lookup budget is implementation-defined, and a
+// read refused over budget rejects with NotFoundError exactly as a miss does,
+// so the charge itself is only observable by exhausting the budget
+// (lookup-budget-exhaustion.tentative.optional.https.html does). These tests
+// pin down the boundary from the uncharged side, which holds for a budget of
+// any size: "is an uncharged lookup" leaves a lookup free when a storing
+// origins record or an origins list record written under the reader's own
+// top-level site answers it, so a user agent that charged these reads would
+// refuse some of them. They make no charged lookups, so they leave the alt
+// site's budget alone for the rest of the run.
+//
+// List-scoped writes from this document rely on the companion .sub.headers
+// file, whose Cross-Origin-Storage-Allow-Origin ceiling names the alt-site
+// origins.
+
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+// More than the 8 to 16 lookups per window the README suggests, so that a
+// user agent charging these reads would refuse some of them.
+const FREE_READS = 24;
+
+async function storeListed(label, origins) {
+  const content = cosUniqueContent(label);
+  const {hash} = await cosStore(content, {origins});
+  return {hash, content};
+}
+
+promise_test(async t => {
+  // The listed origin runs as a frame under this document, so its partition
+  // is the one the list was written under.
+  const entries = [];
+  for (let i = 0; i < FREE_READS; ++i) {
+    entries.push(await storeListed(`list-same-partition-${i}`, [HTTPS_NOTSAMESITE_ORIGIN]));
+  }
+
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  for (const [i, {hash, content}] of entries.entries()) {
+    cosAssertDisclosed(await cosRemoteRead(frame, hash), content,
+      `read ${i + 1} of ${FREE_READS} by the listed origin, framed under the writer's top-level site`);
+  }
+}, 'reads through a list written under the reader\'s own top-level site are never charged');
+
+promise_test(async t => {
+  // The listed origin, top-level on its own site, reads back what it stored
+  // there itself, through its storing origins record ("is an uncharged
+  // lookup" step 2). A user agent that charged these reads would refuse some.
+  const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const content = cosUniqueContent('list-budget-storer-free');
+  const hash = cosHash(await cosSha256Hex(content));
+  const stored = await cosRemoteStore(topLevel, hash, content);
+  assert_true(stored.ok, `the write succeeds, got ${stored.name}: ${stored.message}`);
+  for (let i = 0; i < FREE_READS; ++i) {
+    cosAssertDisclosed(await cosRemoteRead(topLevel, hash), content,
+      `read ${i + 1} of ${FREE_READS} by the storing origin of its own entry`);
+  }
+}, 'a storing origin\'s reads of its own entries are never charged');
+</script>
+</body>

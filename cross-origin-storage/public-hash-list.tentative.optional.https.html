@@ -104,21 +104,19 @@ promise_test(async t => {
 
   const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
 
-  // The listed hash is read first, deliberately. A user agent may bound
-  // cross-site lookups with a budget keyed on the top-level site and shared by
-  // every frame on the page
-  // (https://wicg.github.io/cross-origin-storage/#availability-gating), and a
-  // budget refusal is indistinguishable from a genuine miss. That leaves the
-  // negative assertion below passing either way, and would turn the positive
-  // one into a spurious failure, so the positive assertion spends the budget
-  // first. Whether repeated lookups of one hash are charged once or each time
-  // is up to the user agent.
+  // The listed hash is read first, deliberately. Every charged lookup counts
+  // against the cross-site lookup budget, repeats of one hash included, and
+  // only the budget's size is implementation-defined
+  // (https://wicg.github.io/cross-origin-storage/#lookup-budget). A budget
+  // refusal is indistinguishable from a genuine miss. That leaves the negative
+  // assertion below passing either way, and would turn the positive one into a
+  // spurious failure, so the positive assertion spends the budget first.
   const listed = await readUntilDisclosed(ctx, listedHash);
   assert_true(listed.disclosed,
     `a "*"-scoped entry whose hash is on the PHL must be disclosable to a ` +
     `cross-site origin; ${ATTEMPTS} reads were all rejected ` +
     `(${listed.rejections.join(', ')}), which neither GREASE'ing nor an ` +
-    `exhausted cross-origin probe budget alone explains`);
+    `exhausted cross-site lookup budget alone explains`);
 
   const unlisted = await readUntilDisclosed(ctx, unlistedHash);
   assert_false(unlisted.disclosed,

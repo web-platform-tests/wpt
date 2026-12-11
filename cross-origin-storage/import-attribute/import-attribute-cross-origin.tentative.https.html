@@ -67,12 +67,10 @@ function assertNotServed(result, description) {
 }
 
 promise_test(async t => {
-  const {integrity, hash} = await storeModuleHere('global', '*');
+  const {integrity} = await storeModuleHere('global', '*');
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   assertNotServed(await remoteImportProbe(ctx, integrity, '*'),
     'a "*"-scoped module whose hash is not on the Public Hash List, imported cross-site');
-  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
-    'a cross-site getFileHandle() of the same entry');
 }, 'JS import attribute, cross-origin: a "*"-scoped module that is not on the Public Hash List is never served cross-site');
 
 promise_test(async t => {
@@ -108,11 +106,9 @@ promise_test(async t => {
   // entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity, hash} = await storeModuleHere('list-no-header', origin);
+  const {integrity} = await storeModuleHere('list-no-header', origin);
   assertNotServed(await remoteImportProbe(ctx, integrity, origin),
     'a listed cross-site origin the module does not authorize');
-  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
-    'nor can it read the entry through getFileHandle()');
 }, 'JS import attribute, cross-origin: crossOriginStorage: "<origin>" without the resource\'s header is not served to a listed cross-site origin');
 </script>
 </body>

@@ -20,15 +20,13 @@
 // the entry back through its storing-origins record, same-site origins read it
 // through the same-site baseline, and origins on an explicit list, which the
 // writer authorized with its Cross-Origin-Storage-Allow-Origin header, read it
-// right away. This file checks that side of the gate, which needs no Public
-// Hash List resource. user-activation-gate.tentative.optional.https.html
-// checks the global scope itself.
+// right away. This file checks the storing-origin and same-site side of the
+// gate, which needs no Public Hash List resource. A listed origin's read is
+// covered by origins-scoping.tentative.https.html, and the release of the
+// global scope by user-activation-gate.tentative.optional.https.html.
 //
 // Nothing here may give this document user activation, so the file loads no
-// testdriver. List-scoped writes rely on the companion .sub.headers file,
-// whose Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
-
-const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+// testdriver.
 
 function assertNoActivation() {
   assert_false(navigator.userActivation.hasBeenActive,
@@ -51,27 +49,5 @@ promise_test(async t => {
   cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
     'a same-site origin reads a "*" write through the same-site baseline before user activation');
 }, 'a "*" write is readable by same-site origins before user activation');
-
-promise_test(async t => {
-  assertNoActivation();
-  const content = cosUniqueContent('gate-list');
-  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
-  cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
-    'a listed origin reads a list-scoped write before user activation');
-}, 'a list-scoped write is readable by a listed cross-site origin before user activation');
-
-promise_test(async t => {
-  // The control for the optional file: content invented here cannot be on the
-  // Public Hash List, so the global scope never discloses it, with or without
-  // activation. A cross-site reader must see a plain miss.
-  assertNoActivation();
-  const content = cosUniqueContent('gate-unlisted-cross-site');
-  const {hash} = await cosStore(content, {origins: '*'});
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
-  const result = await cosRemoteRead(ctx, hash);
-  assert_false(result.ok, 'a cross-site origin must not read a "*" write off the PHL');
-  assert_equals(result.name, 'NotFoundError', 'the refusal is a plain miss');
-}, 'a "*" write off the Public Hash List is not readable cross-site before user activation');
 </script>
 </body>

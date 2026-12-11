@@ -39,47 +39,37 @@ promise_setup(async () => {
 });
 
 promise_test(async () => {
-  const mod = await import(REAL_URL + uniqueQuery(), {
+  const mod1 = await import(REAL_URL + uniqueQuery(), {
     with: {integrity: moduleIntegrity, crossOriginStorage: ''},
   });
-  assert_equals(mod.default, EXPECTED_VALUE);
-}, 'JS import attribute: dynamic import() with a real URL and crossOriginStorage: "" (same-site) succeeds and stores into COS');
-
-promise_test(async () => {
-  const brokenUrl = './does-not-exist-' + Math.random() + '.mjs';
-  const mod = await import(brokenUrl, {
+  assert_equals(mod1.default, EXPECTED_VALUE, 'the real URL resolves');
+  const mod2 = await import(cosBrokenUrl('mjs'), {
     with: {integrity: moduleIntegrity, crossOriginStorage: ''},
   });
-  assert_equals(mod.default, EXPECTED_VALUE,
+  assert_equals(mod2.default, EXPECTED_VALUE,
     'a broken specifier with the same integrity hash must still resolve, served from COS');
-}, 'JS import attribute: dynamic import() of a broken URL resolves from COS given a matching integrity hash (same-site)');
+}, 'JS import attribute: a same-site (crossOriginStorage: "") dynamic import() is stored into COS and served from it for a broken URL');
 
-promise_test(async () => {
-  const mod1 = await import(REAL_URL + uniqueQuery(), {
-    with: {integrity: moduleIntegrity, crossOriginStorage: '*'},
-  });
-  assert_equals(mod1.default, EXPECTED_VALUE);
-  const brokenUrl = './does-not-exist-' + Math.random() + '.mjs';
-  const mod2 = await import(brokenUrl, {
-    with: {integrity: moduleIntegrity, crossOriginStorage: '*'},
-  });
-  assert_equals(mod2.default, EXPECTED_VALUE);
-}, 'JS import attribute: crossOriginStorage: "*" opts a dynamic import() into a wildcard-scoped COS entry');
-
-promise_test(async () => {
-  const mod1 = await import(REAL_URL + uniqueQuery(), {
-    with: {integrity: moduleIntegrity, crossOriginStorage: location.origin},
-  });
-  assert_equals(mod1.default, EXPECTED_VALUE);
-  const brokenUrl = './does-not-exist-' + Math.random() + '.mjs';
-  const mod2 = await import(brokenUrl, {
-    with: {integrity: moduleIntegrity, crossOriginStorage: location.origin},
-  });
-  // The module's response carries no Cross-Origin-Storage-Allow-Origin
-  // header, so the list falls back to the same-site default ("apply a COS
-  // scope ceiling"); the storing origin is served either way.
-  assert_equals(mod2.default, EXPECTED_VALUE);
-}, 'JS import attribute: crossOriginStorage: "<origins...>" (space-separated) opts a dynamic import() into COS');
+for (const [label, value] of [
+  ['"*"', '*'],
+  ['a list naming this origin', location.origin],
+]) {
+  promise_test(async () => {
+    // A module unique to this run, so that the read below can only succeed
+    // if this import stored it. The response carries no
+    // Cross-Origin-Storage-Allow-Origin header, so a list falls back to the
+    // same-site default ("apply a COS scope ceiling"), and the storing origin
+    // reads the entry under every scope. Cross-origin disclosure for each
+    // scope is covered in import-attribute-cross-origin.
+    const text = cosUniqueModule('import-scope', EXPECTED_VALUE);
+    const mod = await import(cosResourceUrl(text, 'text/javascript'), {
+      with: {integrity: await cosSha256Integrity(text), crossOriginStorage: value},
+    });
+    assert_equals(mod.default, EXPECTED_VALUE, 'the module resolves from the network');
+    assert_equals(await cosReadText(cosHash(await cosSha256Hex(text))), text,
+      'the fetched module was stored in COS');
+  }, `JS import attribute: crossOriginStorage set to ${label} stores a dynamic import() in COS`);
+}
 
 promise_test(async t => {
   // A module unique to this test, so that "nothing was stored" is observable:

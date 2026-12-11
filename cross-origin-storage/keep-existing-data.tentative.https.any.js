@@ -5,11 +5,9 @@
 // disclosure question.
 // https://wicg.github.io/cross-origin-storage/#creating-and-writing-files
 //
-// The specification now requires this: a create-request writable starts empty
-// regardless of keepExistingData and regardless of the entry's state, because
-// seeding it would be an availability-gating bypass. See
-// https://wicg.github.io/cross-origin-storage/#creating-and-writing-files
-// The reasoning is kept below because it is what the assertions test for.
+// A create-request writable starts empty regardless of keepExistingData and
+// regardless of the entry's state, because seeding it would be an
+// availability-gating bypass.
 
 'use strict';
 
@@ -21,18 +19,16 @@ promise_test(async t => {
   //
   // If keepExistingData seeded the writable with the entry's existing bytes,
   // closing it without writing anything would produce a matching hash. The
-  // caller would become a storing origin -- and so gain read access -- for
+  // caller would become a storing origin, and so gain read access, for
   // bytes it never possessed, with `origins`, the Public Hash List and
   // GREASE'ing never consulted. That is an availability-gating bypass built
   // out of two operations that are each individually permitted.
   //
   // This test uses the same origin storing then re-creating, which is the
-  // benign case; it pins the mechanism, since the attack itself needs a
-  // second origin that has already stored the bytes, which a cross-origin
-  // version cannot set up. The mechanism is what must not exist.
+  // benign case. It pins the mechanism, which is what must not exist.
   //
-  // The DataError below *is* specified -- closing a writable whose bytes do
-  // not hash to the requested value rejects with it -- so what this test adds
+  // The DataError below is specified: closing a writable whose bytes do not
+  // hash to the requested value rejects with it. What this test adds
   // is that writing nothing must reach that path and fail with it. An
   // implementation that reports an I/O-flavored failure for the
   // zero-write case is hiding a verification result behind a disk error.
@@ -49,17 +45,16 @@ promise_test(async t => {
 }, 'createWritable({keepExistingData:true}) does not seed the writable with the entry bytes');
 
 promise_test(async t => {
-  // The same guarantee stated positively: a create-request writable always
-  // starts empty, so what lands is exactly what the caller wrote.
-  const content = cosUniqueContent('keep-existing-data-roundtrip');
+  // A writable seeded with the entry's bytes and then given only their first
+  // half would still hold all of them, since a write at offset 0 overwrites
+  // the start and leaves the rest. A writable that starts empty holds only the
+  // half, which does not hash to the requested value.
+  const content = cosUniqueContent('keep-existing-data-prefix');
   const {hash} = await cosStore(content);
 
   const handle = await navigator.crossOriginStorage.getFileHandle(
     hash, {create: true});
   const writable = await handle.createWritable({keepExistingData: true});
-  await writable.write(new Blob([content]));
-  await writable.close();
-
-  assert_equals(await cosReadText(hash), content,
-    'writing the full contents succeeds regardless of keepExistingData');
-}, 'a keepExistingData writable still accepts a full, matching write');
+  await writable.write(new Blob([content.slice(0, content.length >> 1)]));
+  await promise_rejects_dom(t, 'DataError', writable.close());
+}, 'a keepExistingData writable given only a prefix of the entry bytes rejects with DataError');

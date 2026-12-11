@@ -26,7 +26,9 @@
 // The writes here are performed inside a RemoteContext whose response carries
 // the ceiling header via `pipeHeader`, because the top-level test document has
 // no way to set that header on its own response. The global scope is exercised
-// too, to confirm it needs no header at all.
+// too, to confirm it needs no header at all. A writer with no header at all is
+// covered by origins-scoping.tentative.https.html, inside a page whose own
+// header names the listed origin.
 //
 // wptserve offers exactly two sites, and every cross-site pool origin belongs
 // to the same one, so a listed cross-site origin admits every other
@@ -85,17 +87,6 @@ promise_test(async t => {
   cosAssertNotDisclosed(result,
     'a cross-site origin listed in the write but absent from the ceiling header');
 }, 'ceiling: an origin absent from the Cross-Origin-Storage-Allow-Origin header is dropped from the list, deterministically');
-
-promise_test(async t => {
-  // With no Cross-Origin-Storage-Allow-Origin header at all, every non-same-site
-  // origin is dropped. This is the injected-script case the header defends
-  // against: script that never controls a response header cannot disclose the
-  // origin's data to a cross-site recipient.
-  const {result} = await writeListedAndRead(
-    'no-header-drops-cross-site-origin', null, cosNextCrossSiteOrigin());
-  cosAssertNotDisclosed(result,
-    'a cross-site origin listed by a writer whose response carried no ceiling header');
-}, 'ceiling: a list-scoped write from a document with no Cross-Origin-Storage-Allow-Origin header discloses to no cross-site origin');
 
 promise_test(async t => {
   // The ceiling is a bound on what may be listed, and grants nothing on its
@@ -193,10 +184,10 @@ promise_test(async t => {
 }, 'ceiling: a Cross-Origin-Storage-Allow-Origin token with a path authorizes the origin of that URL');
 
 promise_test(async t => {
-  // The global scope is governed at the read path by the Public Hash List, not by
-  // this header, so a global write needs no Cross-Origin-Storage-Allow-Origin
-  // header and succeeds without one. Content generated for this run is not on
-  // the PHL, so a non-storer cross-site reader is refused deterministically.
+  // The global scope is governed at the read path by the Public Hash List, so a
+  // global write needs no Cross-Origin-Storage-Allow-Origin header and succeeds
+  // without one. public-hash-list.tentative.https.html covers the read path
+  // for content off the PHL, and
   // allow-origin-header-wildcard.tentative.optional.https.html shows the same
   // header-less write disclosed for a resource that is on the PHL.
   const {ctx: writer} = await openWriter(null); // no ceiling header
@@ -204,11 +195,6 @@ promise_test(async t => {
   const hash = cosHash(await cosSha256Hex(content));
   const stored = await cosRemoteStore(writer, hash, content, {origins: '*'});
   assert_true(stored.ok, `a "*" write needs no ceiling header, got ${stored.name}: ${stored.message}`);
-
-  const {ctx: reader} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
-  const result = await cosRemoteRead(reader, hash);
-  cosAssertNotDisclosed(result,
-    'a non-storer reading a "*"-scoped entry that is not on the PHL, written with no ceiling header');
 }, 'ceiling: a "*"-scoped write requires no Cross-Origin-Storage-Allow-Origin header');
 </script>
 </body>

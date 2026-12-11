@@ -4,6 +4,8 @@
 <title>Cross-Origin Storage: a "*" write does not revoke a list-scoped origin's access</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
@@ -39,6 +41,12 @@
 // listed origin's site would itself become a storing origin of that site, and
 // the listed origin would then read the entry through the same-site baseline
 // whether or not the list survived.
+//
+// A "*" write only reaches the global scope once a page of its top-level site
+// has user activation (https://wicg.github.io/cross-origin-storage/#user-activation-gate),
+// so every test activates this document after its "*" write. The reads then
+// run against an entry that is globally disclosable, which is the state a
+// list-dropping bug would show up in.
 
 const {HTTPS_ORIGIN} = get_host_info();
 
@@ -64,6 +72,7 @@ async function storeListThenWildcard(listedOrigin, content, {upgradeFromOwnWrite
   }
   const upgraded = await cosRemoteStore(upgradeCtx, hash, content, {origins: '*'});
   assert_true(upgraded.ok, `the "*" upgrade write must succeed, got ${upgraded.name}: ${upgraded.message}`);
+  await cosActivate();
 
   return hash;
 }
@@ -107,6 +116,7 @@ promise_test(async t => {
   const writable = await handle.createWritable();
   await writable.write(new Blob([content]));
   await writable.close();
+  await cosActivate();
 
   const {ctx: reader} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
   const result = await cosRemoteRead(reader, hash);
@@ -126,6 +136,7 @@ promise_test(async t => {
   const writable = await handle.createWritable();
   await writable.write(new Blob([content]));
   await writable.close();
+  await cosActivate();
 
   assert_equals(await cosReadText(hash), content,
     'a storing origin reads its own entry back after a "*" upgrade, deterministically');

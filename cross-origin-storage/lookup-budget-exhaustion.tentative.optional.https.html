@@ -17,7 +17,8 @@
 
 // https://wicg.github.io/cross-origin-storage/#lookup-budget
 //
-// Every top-level site has a cross-site lookup budget. A charged lookup over
+// Every site has a cross-site lookup budget, which a page brought up by the
+// user draws on for its top-level site. A charged lookup over
 // budget returns NotFoundError, exactly as a miss does, so the budget is only
 // observable on an entry the reader is known to be entitled to. This file uses
 // a first-party list record: this document writes an entry listing an alt-site

@@ -9,9 +9,10 @@
 //
 // Some assertions follow from [FS] directly: name from the locator's path,
 // and createSyncAccessHandle()'s "InvalidStateError" from the
-// bucket-file-system check. The rest are settled by COS itself. move() and
-// remove() are unspecified upstream (WICG/file-system-access#214), so COS
-// follows removeEntry(), the operation [FS] does define for deleting an entry.
+// bucket-file-system check. COS settles the rest, including the answers of
+// queryPermission() and requestPermission(). move() and remove() are
+// unspecified upstream (WICG/file-system-access#214), so COS follows
+// removeEntry(), the operation [FS] does define for deleting an entry.
 
 'use strict';
 
@@ -31,10 +32,10 @@ promise_test(async t => {
 
 promise_test(async t => {
   const {handle, hash} = await storedHandle('name');
-  // Now specified. [FS] defines name as the last path component of the handle's
-  // locator's path, and COS defines a COS entry's locator path as a single item
-  // holding the entry's hash, so name is the hash, with no separate
-  // decision needed. https://wicg.github.io/cross-origin-storage/#cos-file-system
+  // [FS] defines name as the last path component of the handle's locator's
+  // path, and COS defines a COS entry's locator path as a single item holding
+  // the entry's hash, so name is the hash.
+  // https://wicg.github.io/cross-origin-storage/#cos-file-system
   assert_equals(typeof handle.name, 'string',
     'name is a USVString and must be a string even for a nameless entry');
   assert_equals(handle.name, hash.value,
@@ -42,10 +43,9 @@ promise_test(async t => {
 }, 'name is the entry hash, not empty and never undefined');
 
 promise_test(async t => {
-  // Now specified: content-addressability means at most one entry per hash, so
-  // two handles for one hash necessarily address the same entry, and
-  // isSameEntry() must answer. The structural operations below have
-  // nothing to act on and refuse.
+  // Content-addressability means at most one entry per hash, so two handles
+  // for one hash necessarily address the same entry, and isSameEntry() must
+  // answer.
   // https://wicg.github.io/cross-origin-storage/#cos-file-system
   const {hash} = await storedHandle('same-entry');
   const a = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -63,8 +63,7 @@ promise_test(async t => {
 }, 'isSameEntry() is false for handles addressing different hashes');
 
 promise_test(async t => {
-  // Now specified as "NotAllowedError". move() is unspecified upstream, so COS
-  // follows removeEntry(), the operation [FS] does define for deleting an
+  // move() is unspecified upstream, so COS follows removeEntry(), the operation [FS] does define for deleting an
   // entry: it rejects with the access result's error name when readwrite
   // access is not granted.
   const {handle, hash, content} = await storedHandle('move');
@@ -78,7 +77,6 @@ promise_test(async t => {
 }, 'move() rejects and leaves the entry intact');
 
 promise_test(async t => {
-  // Now specified as "NotAllowedError", the alternative this test used to name.
   // An entry can have several storing origins, so honoring remove() would let
   // one site destroy data other sites depend on: the operation is meaningful,
   // present, and denied. remove() is unspecified upstream
@@ -128,3 +126,47 @@ promise_test(async t => {
   // handle from another root addresses a different entry.
   assert_false(await opfsHandle.isSameEntry(handle));
 }, 'isSameEntry() on a COS handle rejects with NotAllowedError for a handle from the origin private file system');
+
+// queryPermission() and requestPermission() are defined by the File System
+// Access specification (https://wicg.github.io/file-system-access/), so each
+// gets its own test and an engine without one of them fails only that test.
+// COS fixes their answers: the COS file system never prompts, so neither
+// reports "prompt"; a write mode on a handle obtained without create reports
+// "denied", because only a create request yields a writable handle; every
+// other combination reports "granted".
+// https://wicg.github.io/cross-origin-storage/#cos-file-system
+//
+// `mode` is the *input* descriptor, and the resolved value is a
+// PermissionState ("granted", "denied", or "prompt").
+
+promise_test(async t => {
+  const {handle} = await storedHandle('query-permission-read-handle');
+  assert_equals(await handle.queryPermission({mode: 'read'}), 'granted',
+    'a handle script is already holding must not report an unusable read');
+  assert_equals(await handle.queryPermission({mode: 'readwrite'}), 'denied',
+    'a handle obtained without create reports no write capability');
+}, 'queryPermission() on a read handle reports "granted" for read and "denied" for readwrite');
+
+promise_test(async t => {
+  const {handle} = await storedHandle('request-permission-read-handle');
+  assert_equals(await handle.requestPermission({mode: 'read'}), 'granted',
+    'requesting permission on a pre-authorized handle must not prompt');
+  assert_equals(await handle.requestPermission({mode: 'readwrite'}), 'denied',
+    'requesting a write mode cannot grant what create was never asked for');
+}, 'requestPermission() on a read handle reports "granted" for read and "denied" for readwrite');
+
+promise_test(async t => {
+  // A create handle reports "granted" for both modes, including before it has
+  // been written through, when getFile() through it still rejects.
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    cosMissingHash(), {create: true});
+  assert_equals(await handle.queryPermission({mode: 'read'}), 'granted');
+  assert_equals(await handle.queryPermission({mode: 'readwrite'}), 'granted');
+}, 'queryPermission() on a create handle reports "granted" for read and readwrite');
+
+promise_test(async t => {
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    cosMissingHash(), {create: true});
+  assert_equals(await handle.requestPermission({mode: 'read'}), 'granted');
+  assert_equals(await handle.requestPermission({mode: 'readwrite'}), 'granted');
+}, 'requestPermission() on a create handle reports "granted" for read and readwrite');

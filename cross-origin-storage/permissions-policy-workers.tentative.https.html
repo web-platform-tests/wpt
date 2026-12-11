@@ -7,6 +7,7 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="/service-workers/service-worker/resources/test-helpers.sub.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
 <body>
@@ -130,13 +131,7 @@ promise_test(async t => {
   const reg = await navigator.serviceWorker.register(
     'resources/cos-permission-sw.js', {scope});
   t.add_cleanup(() => reg.unregister());
-  const sw = reg.installing || reg.waiting || reg.active;
-  await new Promise((resolve) => {
-    if (reg.active) return resolve();
-    sw.addEventListener('statechange', () => {
-      if (sw.state === 'activated') resolve();
-    });
-  });
+  await wait_for_state(t, reg.installing || reg.waiting || reg.active, 'activated');
 
   const result = await new Promise((resolve) => {
     const channel = new MessageChannel();

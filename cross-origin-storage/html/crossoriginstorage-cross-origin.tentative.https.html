@@ -108,12 +108,10 @@ function assertNotServed(result, description) {
 }
 
 promise_test(async t => {
-  const {integrity, hash} = await storeDeclarativelyHere(t, 'global', '*');
+  const {integrity} = await storeDeclarativelyHere(t, 'global', '*');
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   assertNotServed(await remoteDeclarativeProbe(ctx, integrity, '*', MARKER_ID),
     'a "*"-scoped <link> whose hash is not on the Public Hash List, read cross-site');
-  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
-    'a cross-site getFileHandle() of the same entry');
 }, 'HTML, cross-origin: a "*"-scoped <link> that is not on the Public Hash List is never served cross-site');
 
 promise_test(async t => {
@@ -150,11 +148,9 @@ promise_test(async t => {
   // the entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
-  const {integrity, hash} = await storeDeclarativelyHere(t, 'list-no-header', origin);
+  const {integrity} = await storeDeclarativelyHere(t, 'list-no-header', origin);
   assertNotServed(await remoteDeclarativeProbe(ctx, integrity, origin, MARKER_ID),
     'a listed cross-site origin the stylesheet does not authorize');
-  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
-    'nor can it read the entry through getFileHandle()');
 }, 'HTML, cross-origin: a list-scoped <link> without the resource\'s header is not served to a listed cross-site origin');
 </script>
 </body>

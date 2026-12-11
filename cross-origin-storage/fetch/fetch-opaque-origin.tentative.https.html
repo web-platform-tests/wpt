@@ -82,7 +82,7 @@ promise_test(async t => {
   assert_true(fromControl.ok, `the unsandboxed frame's fetch itself succeeds, got ${fromControl.name}`);
   assert_equals(fromControl.text, control.content);
 
-  await cosActivate();
+  await test_driver.bless('release Cross-Origin Storage writes to the global scope');
   assert_equals(await cosReadText(control.hash), control.content,
     'a frame of this document\'s origin stores the bytes it fetched');
   await cosAssertNotStored(t, opaque.hash,

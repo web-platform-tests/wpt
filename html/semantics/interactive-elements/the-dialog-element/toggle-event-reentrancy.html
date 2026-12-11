@@ -40,10 +40,18 @@ for (const initiallyOpen of [false, true]) {
     const events = recordToggles(t, element);
     const [queueEndMarker, ended] = endMarker(t);
     element.addEventListener("toggle", () => {
-      initiallyOpen ? element.show() : element.close();
+      if (initiallyOpen) {
+        element.show();
+      } else {
+        element.close();
+      }
       queueEndMarker();
     }, { once: true });
-    initiallyOpen ? element.close() : element.show();
+    if (initiallyOpen) {
+      element.close();
+    } else {
+      element.show();
+    }
     await ended;
 
     const oldState = initiallyOpen ? "open" : "closed";
@@ -61,6 +69,8 @@ promise_test(async t => {
   const [queueEndMarker, ended] = endMarker(t);
 
   element.addEventListener("toggle", () => {
+    // Queue another DOM manipulation task before the closing toggle task.
+    // Its listener reopens the element after the first dispatch has finished.
     sentinel.addEventListener("toggle", () => {
       element.show();
       queueEndMarker();

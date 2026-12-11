@@ -123,6 +123,32 @@ def test_lint_ignored_file(caplog):
     assert caplog.text == ""
 
 
+def test_lint_test262_web_features_manifest_not_skipped(tmp_path, caplog):
+    (tmp_path / "lint.ignore").write_text("*: third_party/*\n")
+    test262_root = tmp_path / "third_party" / "test262"
+    test262_root.mkdir(parents=True)
+    (test262_root / "WEB_FEATURES_MANIFEST.json").write_text(
+        '{"version": 1, "data": {"array": ["test/missing.js"]}}')
+    (test262_root / "vendored.toml").write_text("")
+
+    rv = lint(str(tmp_path), [os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json"),
+                              os.path.join("third_party", "test262", "vendored.toml")], "normal")
+    assert rv == 1
+    assert "INVALID-TEST262-WEB-FEATURES-MANIFEST" in caplog.text
+
+
+def test_lint_test262_web_features_manifest_ignore_glob(tmp_path, caplog):
+    (tmp_path / "lint.ignore").write_text("*: third_party/*\n")
+    test262_root = tmp_path / "third_party" / "test262"
+    test262_root.mkdir(parents=True)
+    (test262_root / "WEB_FEATURES_MANIFEST.json").write_text(
+        '{"version": 1, "data": {"array": ["test/missing.js"]}}')
+
+    rv = lint(str(tmp_path), [os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json")],
+              "normal", ignore_glob=["third_party/*"])
+    assert rv == 0
+
+
 def test_lint_not_existing_file(caplog):
     with _mock_lint("check_path") as mocked_check_path:
         with _mock_lint("check_file_contents") as mocked_check_file_contents:

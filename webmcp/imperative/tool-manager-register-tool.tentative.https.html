@@ -109,6 +109,55 @@ promise_test(async t => {
       window.toolManager.registerTool({name: 'missing_execute'}),
       'tool without execute');
 }, 'registerTool() throws a TypeError when a required member is missing');
+
+// Tool arguments are always objects, so as in MCP, an inputSchema must say so,
+// with exactly `"type": "object"` at its root.
+const kInputSchemasWithoutObjectType = [
+  ['no "type"', {properties: {query: {type: 'string'}}}],
+  ['a non-object "type"', {type: 'string'}],
+  ['a "type" array, even of just "object"', {type: ['object']}],
+  ['a "type" array that allows null', {type: ['object', 'null']}],
+];
+
+for (const [description, schema] of kInputSchemasWithoutObjectType) {
+  promise_test(async t => {
+    await promise_rejects_js(t, TypeError, window.toolManager.registerTool({
+      name: 'input_schema_without_object_type',
+      execute: () => 'done',
+      naturalLanguageProperties: {
+        description: 'A tool whose inputSchema does not describe an object',
+        inputSchema: schema,
+        outputSchema,
+      },
+    }));
+  }, `registerTool() rejects an inputSchema whose root has ${description}`);
+}
+
+promise_test(async t => {
+  // A "type" that the inputSchema inherits isn't part of its serialization, so
+  // it doesn't count, and its getter must not run.
+  let getterCalls = 0;
+  Object.defineProperty(Object.prototype, 'type', {
+    get() {
+      getterCalls++;
+      return 'object';
+    },
+    configurable: true,
+  });
+  t.add_cleanup(() => {
+    delete Object.prototype.type;
+  });
+  await promise_rejects_js(t, TypeError, window.toolManager.registerTool({
+    name: 'input_schema_with_inherited_type',
+    execute: () => 'done',
+    naturalLanguageProperties: {
+      description: 'A tool whose inputSchema inherits "type"',
+      inputSchema: {},
+      outputSchema,
+    },
+  }));
+  assert_equals(getterCalls, 0, 'the inherited getter is not run');
+}, 'registerTool() ignores a "type" that the inputSchema inherits');
 </script>
 </body>
 </html>

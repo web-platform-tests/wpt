@@ -9,7 +9,9 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <body>
 <script type="module">
 // https://wicg.github.io/cross-origin-storage/#derived-artifacts
@@ -18,17 +20,16 @@
 // site is charged to that site's cross-site lookup budget, and then records
 // the site among the artifact's producers, so its later reuses of the same
 // artifact are free. This test builds one graph under this document's
-// top-level site, then builds the same graph many times under another one,
-// and checks that the other site can still read the weights afterwards. A
-// user agent that charged every reuse would use up the other site's budget
-// long before the last build, and the final read would be refused as a miss.
-// A user agent that reuses nothing charges nothing, so the test holds for it
-// as well.
+// top-level site, then builds the same graph several times under another one,
+// and checks that the other site can still read the weights afterwards.
 //
-// The other site makes three charged lookups at most: two reads and one reuse.
-// A user agent that charges every reuse uses up that site's budget for the
-// rest of its lookup window, which fails later tests that make charged
-// lookups under it.
+// The other site makes three charged lookups at most: two reads and one
+// reuse. The test sets the budget to exactly that through the "Set
+// Cross-Origin Storage limits" WebDriver command
+// (https://wicg.github.io/cross-origin-storage/#automation), so a user agent
+// that charged every reuse would use it up before the last build, and the
+// final read would be refused as a miss. A user agent that reuses nothing
+// charges nothing, so the test holds for it as well.
 //
 // The list-scoped write relies on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origin.
@@ -39,9 +40,10 @@ const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 const INPUT = [2, 2, 2, 2];
 const GRAPH = {op: 'add', maxValue: 10};
 
-// Well above the 8 to 16 lookups per window the README suggests, and above
-// the raised budgets some runners configure for this suite.
-const BUILDS = 512;
+// Two reads and one reuse.
+const MAX_LOOKUPS = 3;
+// Enough builds that charging each reuse would exceed MAX_LOOKUPS.
+const BUILDS = 4;
 
 function runIn(ctx, value, graphs) {
   return ctx.execute_script(async (path, value, input, graphs) => {
@@ -55,6 +57,7 @@ function runIn(ctx, value, graphs) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const w = weights();
   const value = await store(w, [HTTPS_NOTSAMESITE_ORIGIN]);
   const expected = expectedWebNN(w, INPUT, GRAPH);
@@ -69,8 +72,7 @@ promise_test(async t => {
   const there = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
   const first = await runIn(there, value, Array(BUILDS).fill(GRAPH));
   assert_true(first.ok,
-    'the first read on the other site is disclosed; if not, its budget was ' +
-    `already used up when this test started (got ${first.name}: ${first.message})`);
+    `the first read on the other site is disclosed (got ${first.name}: ${first.message})`);
   assert_implements_optional(!first.value.unsupported, 'WebNN on another top-level site');
   assert_true(first.value.blobConstants, 'constant() backed by a Blob on another top-level site');
   assert_equals(first.value.results.length, BUILDS, 'number of outputs');

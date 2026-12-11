@@ -114,6 +114,40 @@ promise_test(async t => {
     'after user activation, the page draws on the alt site\'s used-up budget');
 }, 'user activation moves such a page to its own site\'s budget');
 
+// Reads `hash` from a dedicated worker that the page behind the RemoteContext
+// `page` keeps across calls, or, with `nested`, from a dedicated worker that
+// worker starts.
+function dedicatedWorkerRead(page, hash, {nested = false} = {}) {
+  return page.execute_script((url, hash, op) => new Promise((resolve) => {
+    self.cosBudgetWorker ??= new Worker(url);
+    self.cosBudgetWorker.onmessage = ({data}) => resolve(data);
+    self.cosBudgetWorker.onerror = () => resolve({ok: false, name: 'WorkerLoadError'});
+    self.cosBudgetWorker.postMessage({op, hash});
+  }), ['/cross-origin-storage/resources/cos-policy-worker.js', hash, nested ? 'nested' : 'read']);
+}
+
+promise_test(async t => {
+  // A dedicated worker uses the COS budget site of its first owner, and a
+  // nested one that of the worker that owns it, so both follow the page.
+  const {hash, content} = await setUp(t, 'budget-site-dedicated-worker');
+  await exhaustAltBudget(t, hash, content);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  for (const nested of [false, true]) {
+    const result = await dedicatedWorkerRead(page, hash, {nested});
+    assert_true(result.ok,
+      `a ${nested ? 'nested ' : ''}dedicated worker of the page draws on this document's ` +
+      `site's budget, got ${result.name}: ${result.message}`);
+  }
+
+  await cosActivateRemote(page);
+  cosAssertNotDisclosed(await dedicatedWorkerRead(page, hash),
+    'after the page\'s user activation, the worker draws on the alt site\'s used-up budget');
+  cosAssertNotDisclosed(await dedicatedWorkerRead(page, hash, {nested: true}),
+    'and so does the nested worker');
+}, 'a dedicated worker draws on the budget of the page that owns it');
+
 promise_test(async t => {
   const {hash, content} = await setUp(t, 'budget-site-chain');
   await exhaustAltBudget(t, hash, content);

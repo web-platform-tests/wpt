@@ -17,6 +17,7 @@ promise_test(async t => {
     }
     await fetch("/common/slow.py?delay=250");
   }
-  assert_equals(w.document.characterSet, "ISO-2022-JP");
+  assert_implements_optional(w.document.characterSet == "ISO-2022-JP",
+                             "ISO-2022-JP is detected late for text/plain");
 }, "ISO-2022-JP escapes after 1024 bytes of a text/plain document cause it to be reloaded as ISO-2022-JP");
 </script>

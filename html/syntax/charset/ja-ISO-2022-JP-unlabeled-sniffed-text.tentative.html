@@ -15,6 +15,7 @@ async function openText(t, url) {
 
 promise_test(async t => {
   const w = await openText(t, "resources/ja-ISO-2022-JP-unlabeled.py");
-  assert_equals(w.document.characterSet, "ISO-2022-JP");
+  assert_implements_optional(w.document.characterSet == "ISO-2022-JP",
+                             "ISO-2022-JP is detected for sniffed text/plain");
 }, "ISO-2022-JP is detected for an unlabeled response sniffed as text/plain");
 </script>

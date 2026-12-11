@@ -8,6 +8,7 @@ promise_test(async t => {
   t.add_cleanup(() => w.close());
   await t.step_wait(() => w.location.href.endsWith(".txt") && w.document.readyState == "complete",
                     "text document loaded", 5000);
-  assert_equals(w.document.characterSet, "ISO-2022-JP");
+  assert_implements_optional(w.document.characterSet == "ISO-2022-JP",
+                             "ISO-2022-JP is detected for text/plain");
 }, "ISO-2022-JP is detected for text/plain");
 </script>

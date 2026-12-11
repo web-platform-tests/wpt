@@ -1,0 +1,13 @@
+<!doctype html>
+<title>ja ISO-2022-JP in text/plain</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script>
+promise_test(async t => {
+  const w = window.open("support/ja-ISO-2022-JP.txt");
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.endsWith(".txt") && w.document.readyState == "complete",
+                    "text document loaded", 5000);
+  assert_equals(w.document.characterSet, "ISO-2022-JP");
+}, "ISO-2022-JP is detected for text/plain");
+</script>

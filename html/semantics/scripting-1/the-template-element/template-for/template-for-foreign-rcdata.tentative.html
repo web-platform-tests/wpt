@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>HTML partial updates: no patching into SVG and MathML title, style, script, and noscript</title>
+<link rel="help" href="https://github.com/whatwg/html/issues/11397">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+const NS = {
+  html: "http://www.w3.org/1999/xhtml",
+  svg: "http://www.w3.org/2000/svg",
+  math: "http://www.w3.org/1998/Math/MathML",
+};
+const targets = [
+  ["svg", "title"],
+  ["svg", "style"],
+  ["svg", "script"],
+  ["svg", "noscript"],
+  ["math", "title"],
+  ["math", "style"],
+  ["math", "script"],
+  ["math", "noscript"],
+];
+// Patching into other elements works.
+const controls = [
+  ["html", "div"],
+  ["svg", "g"],
+  ["svg", "desc"],
+  ["math", "mi"],
+];
+
+function kinds(node) {
+  node.normalize();
+  return Array.from(node.childNodes, n => {
+    switch (n.nodeType) {
+      case Node.TEXT_NODE: return `text:${n.data}`;
+      case Node.COMMENT_NODE: return `comment:${n.data}`;
+      case Node.PROCESSING_INSTRUCTION_NODE: return `pi:${n.target} ${n.data}`;
+      default: return `element:${n.localName}`;
+    }
+  });
+}
+
+// The parser doesn't create processing instructions in these elements, so the markers are
+// created with DOM APIs, and the templates are parsed in a later script.
+for (const [i, [ns, name]] of [...targets, ...controls].entries()) {
+  const root = ns === "html" ? document.createElement("div") : document.createElementNS(NS[ns], ns);
+  const el = document.createElementNS(NS[ns], name);
+  el.id = `target${i}`;
+  if (name === "script") {
+    el.setAttribute("type", "text/x-not-script");
+  }
+  el.append("old",
+    document.createProcessingInstruction("start", `name="s${i}"`),
+    "between",
+    document.createProcessingInstruction("end", ""),
+    document.createProcessingInstruction("marker", `name="m${i}"`));
+  root.append(el);
+  document.body.append(root);
+}
+</script>
+<script>
+for (const i of [...targets, ...controls].keys()) {
+  document.write(`<template id="ts${i}" for="s${i}">new</template>` +
+                 `<template id="tm${i}" for="m${i}">x<!-- c --><b>y</b></template>`);
+}
+</script>
+<script>
+for (const [i, [ns, name]] of targets.entries()) {
+  test(() => {
+    const el = document.getElementById(`target${i}`);
+    assert_array_equals(kinds(el), ["text:old", `pi:start name="s${i}"`, "text:between",
+                                    "pi:end ", `pi:marker name="m${i}"`]);
+    assert_equals(document.getElementById(`ts${i}`).localName, "template",
+                  "the template for the range is inserted as a normal template");
+    assert_equals(document.getElementById(`tm${i}`).localName, "template",
+                  "the template for the marker is inserted as a normal template");
+    assert_equals(document.getElementById(`tm${i}`).content.textContent, "xy");
+  }, `Patching into ${ns} ${name} fails`);
+}
+
+for (const [j, [ns, name]] of controls.entries()) {
+  const i = targets.length + j;
+  test(() => {
+    const el = document.getElementById(`target${i}`);
+    assert_array_equals(kinds(el), ["text:oldnewx", "comment: c ", "element:b"]);
+    assert_equals(document.getElementById(`ts${i}`), null);
+    assert_equals(document.getElementById(`tm${i}`), null);
+  }, `Patching into ${ns} ${name} works`);
+}
+</script>

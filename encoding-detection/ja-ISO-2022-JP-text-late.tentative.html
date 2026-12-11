@@ -8,9 +8,15 @@
 promise_test(async t => {
   const w = window.open("support/ja-ISO-2022-JP.py?late");
   t.add_cleanup(() => w.close());
-  await t.step_wait(() => w.location.href.includes("ja-ISO-2022-JP.py") &&
-                          w.document.readyState == "complete" &&
-                          w.document.characterSet == "ISO-2022-JP",
-                    "text document reloaded as ISO-2022-JP", 5000);
+  // Wait with network round trips rather than timers, which can be suspended while the popup is in
+  // front.
+  for (let i = 0; i < 20; i++) {
+    if (w.location.href.includes("ja-ISO-2022-JP.py") && w.document.readyState == "complete" &&
+        w.document.characterSet == "ISO-2022-JP") {
+      return;
+    }
+    await fetch("/common/slow.py?delay=250");
+  }
+  assert_equals(w.document.characterSet, "ISO-2022-JP");
 }, "ISO-2022-JP escapes after 1024 bytes of a text/plain document cause it to be reloaded as ISO-2022-JP");
 </script>

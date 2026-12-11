@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: HTML integration</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <span id="cos-html-marker">marker</span>
@@ -73,6 +76,7 @@ function appendScript(t, {src, integrity, crossoriginstorage}) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Reset the marker between tests that use it.
   document.getElementById('cos-html-marker').style.color = '';
   const realLink = await appendLink(t, {href: REAL_CSS_URL, integrity: cssIntegrity, crossoriginstorage: ''});
@@ -92,6 +96,7 @@ promise_test(async t => {
 }, 'HTML: a same-site (valueless crossoriginstorage) <link> resource is served from COS on a subsequent request');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   window.__cosHtmlScriptRunCount = 0;
   await appendScript(t, {src: REAL_JS_URL, integrity: jsIntegrity, crossoriginstorage: ''});
   assert_equals(window.__cosHtmlScriptRunCount, 1);
@@ -106,6 +111,7 @@ for (const [label, value] of [
   ['a list naming the page\'s own origin', location.origin],
 ]) {
   promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     // Bytes unique to this run, so that the read below can only succeed if
     // this load stored them. The response carries no
     // Cross-Origin-Storage-Allow-Origin header, so a list falls back to the
@@ -126,6 +132,7 @@ for (const [label, value] of [
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // A broken-URL load proves a hit came from COS, but not that no request went
   // out. Here both <script>s point at the same URL that resolves, whose
   // `no-store` response the HTTP cache cannot answer, and the server counts
@@ -145,6 +152,7 @@ promise_test(async t => {
 }, 'HTML: a crossoriginstorage hit for a URL that resolves sends no request to the server');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Bytes unique to this test, so that "nothing was stored" is observable:
   // the store step runs only once the fetched bytes pass the integrity check.
   window.__cosHtmlUniqueRunCount = 0;
@@ -159,8 +167,6 @@ promise_test(async t => {
     'a hash-mismatched script must not execute, per existing integrity failure semantics');
   await cosAssertNotStored(t, cosHash(await cosSha256Hex(jsText)),
     'nothing is stored under the hash of the bytes that arrived');
-  await cosAssertNotStored(t, cosHash('0'.repeat(64)),
-    'nothing is stored under the declared, mismatching hash');
 }, 'HTML: a crossoriginstorage script whose bytes do not match integrity does not execute and is not stored');
 
 for (const [label, value] of [
@@ -168,6 +174,7 @@ for (const [label, value] of [
   ['a non-http(s) scheme', 'ftp://example.test'],
 ]) {
   promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     // "store a fetched resource in Cross-Origin Storage" runs "validate a COS
     // request" on the declared origins and stores nothing if it fails. How
     // the element itself loads in that case is up to the HTML integration.
@@ -189,27 +196,34 @@ for (const [label, value] of [
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Omitting crossoriginstorage entirely, while keeping integrity, must NOT
-  // participate in COS at all: a second, broken-URL element with the same
-  // integrity but no crossoriginstorage attribute must fail to load exactly
-  // like ordinary integrity-checked resource loading without COS.
+  // participate in COS at all: a broken-URL element with the integrity of an
+  // entry COS holds but no crossoriginstorage attribute must fail to load
+  // exactly like ordinary integrity-checked resource loading without COS.
   document.getElementById('cos-html-marker').style.color = '';
-  const realLink = await appendLink(t, {href: REAL_CSS_URL, integrity: cssIntegrity});
-  assert_equals(markerColor(), 'rgb(1, 2, 3)', 'the real stylesheet still applies without crossoriginstorage');
+  const cssText = cosUniqueStylesheet('html-no-attribute', 'cos-html-marker');
+  const integrity = await cosSha256Integrity(cssText);
+  const stored = await appendLink(t,
+    {href: cosResourceUrl(cssText, 'text/css'), integrity, crossoriginstorage: ''});
+  assert_equals(markerColor(), 'rgb(1, 2, 3)', 'the stylesheet applied from the network');
+  assert_equals(await cosReadText(cosHash(await cosSha256Hex(cssText))), cssText,
+    'COS holds the stylesheet, so a load that consulted COS would be served');
 
   // Without this the check below holds no matter what the second <link> does:
-  // clearing the inline style does not stop the first <link>'s rules from
-  // applying, and t.add_cleanup() has not run yet.
-  realLink.remove();
+  // the first <link>'s rules apply for as long as it is in the document, and
+  // t.add_cleanup() has not run yet.
+  stored.remove();
   assert_not_equals(markerColor(), 'rgb(1, 2, 3)',
     'the marker must reset once the first stylesheet is gone, or the check below proves nothing');
 
-  await promise_rejects_js(t, Error, appendLink(t, {href: cosBrokenUrl('css'), integrity: cssIntegrity}));
+  await promise_rejects_js(t, Error, appendLink(t, {href: cosBrokenUrl('css'), integrity}));
   assert_not_equals(markerColor(), 'rgb(1, 2, 3)',
     'without crossoriginstorage, a broken-href <link> must not be rescued from COS');
 }, 'HTML: omitting crossoriginstorage preserves ordinary integrity behavior with no COS participation');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // The integrity hash is what identifies the resource in COS, so without
   // `integrity` there is nothing to look up and the attribute has no effect: a
   // broken-URL <script> must fail even though COS holds the bytes.

@@ -4,11 +4,14 @@
 <title>Cross-Origin Storage: writing through a transferred handle is gated on the writing context</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -68,7 +71,13 @@ function writeInFrame(t, handle, content, {pipe, allow} = {}) {
   });
 }
 
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {content, hash, handle} = await createHandle('transfer-write-allowed');
   const result = await writeInFrame(t, handle, content);
   assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
@@ -77,6 +86,7 @@ promise_test(async t => {
 }, 'a same-origin frame allowed to use Cross-Origin Storage can write through a transferred handle');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {content, hash, handle} = await createHandle('transfer-write-policy-denied');
   const result = await writeInFrame(t, handle, content,
     {pipe: 'header(Permissions-Policy,cross-origin-storage=\\(\\))'});
@@ -90,6 +100,7 @@ promise_test(async t => {
 }, 'a frame whose Permissions Policy disables Cross-Origin Storage cannot write through a transferred handle');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {content, hash, handle} = await createHandle('transfer-write-service-worker');
   const scope = `resources/cos-sw-scope-${token()}/`;
   const reg = await navigator.serviceWorker.register(
@@ -123,25 +134,27 @@ promise_test(async t => {
   // This document's ceiling names the alt-site origin. The writing frame
   // sends no ceiling of its own, so the write succeeds but adds no record for
   // the listed origin.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {content, hash, handle} = await createHandle('transfer-write-no-ceiling',
     {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
   const result = await writeInFrame(t, handle, content);
   assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
 
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
     'the listed origin, which the writing frame\'s ceiling does not name');
 }, 'the writing context\'s ceiling narrows the requested origins of a transferred handle');
 
 promise_test(async t => {
   // The same write, with the frame's ceiling also naming the listed origin.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {content, hash, handle} = await createHandle('transfer-write-both-ceilings',
     {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
   const result = await writeInFrame(t, handle, content,
     {pipe: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
   assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
 
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
     'the listed origin, which both ceilings name');
 }, 'a transferred handle keeps a requested origin that both contexts\' ceilings name');
@@ -150,6 +163,7 @@ promise_test(async t => {
   // This document's ceiling does not name `listed`, so creating the handle
   // already drops it. The writing frame's ceiling names it, which cannot add
   // it back.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = `https://www1.${NOTSAMESITE_HOST}${HTTPS_PORT_ELIDED}`;
   const {content, hash, handle} = await createHandle('transfer-write-no-widening',
     {origins: [listed]});
@@ -157,7 +171,7 @@ promise_test(async t => {
     {pipe: cosAllowOriginPipe(listed)});
   assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
 
-  const {ctx} = await cosOpenRemoteContext(listed);
+  const {ctx} = await cosOpenRemoteContext(listed, {t});
   cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
     'the listed origin, which only the writing frame\'s ceiling names');
 }, 'the writing context\'s ceiling cannot widen the requested origins of a transferred handle');

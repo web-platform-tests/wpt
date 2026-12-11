@@ -4,12 +4,15 @@
 <title>Cross-Origin Storage: the Permissions Policy check covers workers</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="/service-workers/service-worker/resources/test-helpers.sub.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -66,7 +69,8 @@ promise_test(async t => {
   // Baseline: in a context where COS is allowed (default "self" allowlist,
   // same-origin), a blob: worker's read reaches the read path and rejects only
   // with NotFoundError for a hash that was never stored -- never NotAllowedError.
-  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {allow: null});
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t, allow: null});
   const result = await blobWorkerRead(ctx, cosMissingHash());
   assert_false(result.ok);
   assert_equals(result.name, 'NotFoundError',
@@ -79,7 +83,9 @@ promise_test(async t => {
   // must NOT bypass the policy. The blob: worker inherits the creating page's
   // origin and COS view, so the check -- resolved through the owner set -- must
   // reject with NotAllowedError just as a call in the document itself would.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+    t,
     allow: null,
     pipeHeader: 'header(Permissions-Policy,cross-origin-storage=\\(\\))',
   });
@@ -93,7 +99,9 @@ promise_test(async t => {
   // The policy check runs before hash validation for a worker too: a
   // policy-blocked worker gets NotAllowedError even for an otherwise-invalid
   // request.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+    t,
     allow: null,
     pipeHeader: 'header(Permissions-Policy,cross-origin-storage=\\(\\))',
   });
@@ -127,6 +135,7 @@ promise_test(async t => {
   // workers, so "check Cross-Origin Storage permission" returns false and the
   // call fails closed with NotAllowedError -- even from a top-level,
   // same-origin, policy-allowed page.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const scope = `resources/cos-sw-scope-${token()}/`;
   const reg = await navigator.serviceWorker.register(
     'resources/cos-permission-sw.js', {scope});
@@ -190,7 +199,8 @@ async function urlWorkerRead(ctx, kind, hash,
 
 for (const kind of ['dedicated', 'shared', 'nested']) {
   promise_test(async t => {
-    const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {allow: null});
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+    const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t, allow: null});
     const result = await urlWorkerRead(ctx, kind, cosMissingHash());
     assert_false(result.ok);
     assert_equals(result.name, 'NotFoundError',
@@ -200,7 +210,9 @@ for (const kind of ['dedicated', 'shared', 'nested']) {
 
 for (const kind of ['dedicated', 'nested']) {
   promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+      t,
       allow: null,
       pipeHeader: BLOCKED,
     });
@@ -214,7 +226,8 @@ for (const kind of ['dedicated', 'nested']) {
 promise_test(async t => {
   // A shared worker gets only what its creator delegates. Created without
   // `allow`, it lacks the feature even in a document that permits it.
-  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {allow: null});
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t, allow: null});
   const result = await urlWorkerRead(ctx, 'shared', cosMissingHash(), {allow: null});
   assert_false(result.ok);
   assert_equals(result.name, 'NotAllowedError',
@@ -224,7 +237,9 @@ promise_test(async t => {
 promise_test(async t => {
   // The escape this closes: a document whose own policy disables the feature
   // cannot delegate it, so asking for it through `allow` fails the connection.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+    t,
     allow: null,
     pipeHeader: BLOCKED,
   });
@@ -237,13 +252,15 @@ promise_test(async t => {
   // A shared worker's policy is fixed when it is created. A document that
   // cannot delegate the feature fails to connect, so it never becomes an owner
   // and the worker keeps serving the document that created it.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const name = token();
-  const {ctx: allowedCtx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {allow: null});
+  const {ctx: allowedCtx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t, allow: null});
   const before = await urlWorkerRead(allowedCtx, 'shared', cosMissingHash(), {name});
   assert_equals(before.name, 'NotFoundError',
     'the shared worker created by an allowed document is not policy-blocked');
 
   const {ctx: blockedCtx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {
+    t,
     allow: null,
     pipeHeader: BLOCKED,
   });

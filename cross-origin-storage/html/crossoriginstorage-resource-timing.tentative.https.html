@@ -1,0 +1,83 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: HTML integration and Resource Timing</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<span id="cos-timing-marker">marker</span>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#resource-timing
+// https://github.com/w3c/resource-timing/issues/439
+//
+// A resource that a host integration serves from COS is reported to Resource
+// Timing with `deliveryType` "cross-origin-storage", `transferSize` 0, and
+// `encodedBodySize` and `decodedBodySize` equal to the stored byte length.
+// fetch/fetch-resource-timing covers fetch(). Each test stores bytes unique to
+// the run, then loads them from a URL that 404s, which only a COS hit serves.
+
+// Resolves with the resource timing entry for `url`.
+function resourceTimingEntry(url) {
+  return new Promise((resolve) => {
+    const observer = new PerformanceObserver((list) => {
+      const entry = list.getEntriesByName(url)[0];
+      if (entry) {
+        observer.disconnect();
+        resolve(entry);
+      }
+    });
+    observer.observe({type: 'resource', buffered: true});
+  });
+}
+
+function appendElement(t, tag, attributes) {
+  return new Promise((resolve, reject) => {
+    const element = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      element.setAttribute(name, value);
+    }
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error(`<${tag}> failed to load`));
+    t.add_cleanup(() => element.remove());
+    (tag === 'script' ? document.body : document.head).appendChild(element);
+  });
+}
+
+function assertHitTiming(entry, byteLength) {
+  assert_equals(entry.deliveryType, 'cross-origin-storage',
+    'a COS hit reports the "cross-origin-storage" delivery type');
+  assert_equals(entry.transferSize, 0, 'a COS hit transfers nothing over the network');
+  assert_equals(entry.encodedBodySize, byteLength,
+    'encodedBodySize is the size of the stored resource');
+  assert_equals(entry.decodedBodySize, byteLength,
+    'decodedBodySize is the size of the stored resource');
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const text = `// ${cosUniqueContent('html-resource-timing-script')}\n`;
+  await cosStore(text);
+  const url = cosBrokenUrl('js');
+  await appendElement(t, 'script',
+    {src: url, integrity: await cosSha256Integrity(text), crossoriginstorage: ''});
+  assertHitTiming(await resourceTimingEntry(url), new TextEncoder().encode(text).byteLength);
+}, 'HTML: a <script crossoriginstorage> hit is reported to Resource Timing as "cross-origin-storage"');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const text = cosUniqueStylesheet('html-resource-timing-link', 'cos-timing-marker');
+  await cosStore(text);
+  const url = cosBrokenUrl('css');
+  await appendElement(t, 'link', {
+    rel: 'stylesheet', href: url, integrity: await cosSha256Integrity(text), crossoriginstorage: '',
+  });
+  assertHitTiming(await resourceTimingEntry(url), new TextEncoder().encode(text).byteLength);
+}, 'HTML: a <link rel=stylesheet crossoriginstorage> hit is reported to Resource Timing as "cross-origin-storage"');
+</script>
+</body>

@@ -39,6 +39,12 @@ const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 
 const MAX_LOOKUPS = 3;
 
+// The last test reads from a frame of this document and from a page this
+// document opens without user activation, which both draw on this document's
+// COS budget site. This document is opened by script, so that budget site is
+// the one its opener passed along, possibly null.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
 promise_test(async t => {
   await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const content = cosUniqueContent('budget-exhaustion');
@@ -131,5 +137,32 @@ promise_test(async t => {
   assert_false((await cosRemoteRead(reader, hash)).ok,
     'the new window has the same budget, which this read exceeds');
 }, 'a spent budget comes back once its lookup window has passed');
+
+promise_test(async t => {
+  // Every frame on a page draws on the budget of the page's top-level site,
+  // whatever the frame's own site. An alt-site page opened by this document
+  // without user activation draws on that budget too, which shows what is
+  // left of it.
+  await cosAutomationSetup(t, {maxLookups: 2});
+  const content = cosUniqueContent('budget-frame');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  assert_false(navigator.userActivation.isActive,
+    'this document must open the page without user activation');
+  const borrower = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(borrower, hash), content,
+    'the first of the two charged lookups of this document\'s site');
+
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  const miss = await cosRemoteRead(frame, cosMissingHash());
+  assert_equals(miss.name, 'NotFoundError', 'the alt-site frame\'s lookup is a miss');
+
+  cosAssertNotDisclosed(await cosRemoteRead(borrower, hash),
+    'the alt-site frame\'s miss spent the second lookup of this document\'s site');
+
+  const own = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(own, hash), content,
+    'the frame\'s miss was not charged to the alt site\'s own budget');
+}, 'a cross-site frame\'s charged lookup draws on the budget of the top-level site it runs under');
 </script>
 </body>

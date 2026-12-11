@@ -3,8 +3,11 @@
 <title>Cross-Origin Storage: transferring a handle</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="resources/helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -66,6 +69,7 @@ function transferToWorker(t, message) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-to-worker');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -80,6 +84,7 @@ promise_test(async t => {
 }, 'a readable handle transferred to a same-origin worker stays readable');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-to-same-origin-frame');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -102,6 +107,7 @@ promise_test(async t => {
   // https://wicg.github.io/cross-origin-storage/#transferring-handles
   // [FS] places the same restriction on every file system handle, covered
   // generically by /fs/script-tests/FileSystemBaseHandle-postMessage-Error.js.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-cross-origin');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -117,6 +123,7 @@ promise_test(async t => {
   // unreadable, including after the original has become readable. Evaluating
   // it on arrival would let a caller re-roll GREASE'ing by transferring one
   // handle repeatedly.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-captures-readability');
   const hash = cosHash(await cosSha256Hex(content));
   const handle = await navigator.crossOriginStorage.getFileHandle(
@@ -144,6 +151,7 @@ promise_test(async t => {
   // through its own `getFileHandle()` call, since every entry carries a
   // same-site baseline. A handle the storing origin obtained still cannot be
   // deserialized there.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-same-site-cross-origin');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -156,6 +164,7 @@ promise_test(async t => {
 promise_test(async t => {
   // A create handle that has been written through has `may read` set to true,
   // and that value travels with it.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('transfer-written-create-handle');
   const hash = cosHash(await cosSha256Hex(content));
   const handle = await navigator.crossOriginStorage.getFileHandle(

@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: HTML integration lookups are charged to the cross-site lookup budget</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// The <script> counterpart of fetch/fetch-lookup-budget.tentative.https.html.
+// A cross-site <script crossoriginstorage="*"> answered through the global
+// scope is charged to the cross-site lookup budget: a budget of zero refuses
+// it, and raising it to one serves the same load. This document gets user
+// activation, so that the write clears the user activation gate and this
+// document's site pays for the lookups of its frames, and GREASE'ing is off.
+
+// Appends a <script crossoriginstorage="*"> for a URL that 404s inside `ctx`
+// and reports whether it ran from the stored bytes.
+function remoteScriptProbe(ctx, integrity) {
+  return ctx.execute_script(async (integrity) => {
+    window.__cosBudgetMarker = null;
+    const script = document.createElement('script');
+    script.src = './does-not-exist-' + Math.random() + '.js';
+    script.integrity = integrity;
+    script.setAttribute('crossoriginstorage', '*');
+    const loaded = await new Promise((resolve) => {
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+    script.remove();
+    return {loaded, marker: window.__cosBudgetMarker};
+  }, [integrity]);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: 0});
+  const marker = cosUniqueContent('html-lookup-budget');
+  const text = `window.__cosBudgetMarker = ${JSON.stringify(marker)};\n`;
+  const integrity = await cosSha256Integrity(text);
+  await test_driver.add_to_cross_origin_storage_public_hash_list(
+    [cosHash(await cosSha256Hex(text))]);
+
+  // The storing load's own lookup misses and is refused too, so it falls
+  // through to the network, and the store step runs.
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = cosResourceUrl(text, 'text/javascript');
+    script.integrity = integrity;
+    script.setAttribute('crossoriginstorage', '*');
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('the storing script failed to load'));
+    t.add_cleanup(() => script.remove());
+    document.body.appendChild(script);
+  });
+  assert_equals(await cosReadText(cosHash(await cosSha256Hex(text))), text,
+    'the storing <script> stored its bytes');
+  await cosActivate();
+
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
+  const refused = await remoteScriptProbe(ctx, integrity);
+  assert_false(refused.loaded,
+    'with no lookup budget, a cross-site <script> of a "*"-scoped Public Hash List entry is not served');
+  assert_equals(refused.marker, null, 'the script did not run');
+
+  await test_driver.set_cross_origin_storage_limits({maxLookups: 1});
+  const served = await remoteScriptProbe(ctx, integrity);
+  assert_true(served.loaded, 'with a budget of one, the same <script> is served from COS');
+  assert_equals(served.marker, marker, 'the stored script ran');
+}, 'a cross-site <script crossoriginstorage="*"> is charged to the cross-site lookup budget');
+</script>
+</body>

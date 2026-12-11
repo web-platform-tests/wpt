@@ -11,6 +11,7 @@
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -43,9 +44,11 @@
 // needs an origin outside every origins list therefore lists only origins of
 // this document's own site, and reads from the cross-site pool.
 //
-// This document stays without user activation until the "wildcard -> list"
-// test gives it some, so "*" writes made before that test only reach the
-// pending global entries of its site
+// Every test starts from a cleared state with GREASE'ing off and limits out of
+// the way, through the WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation), so a single read
+// decides. The setup gives this document user activation, so its "*" writes
+// clear the user activation gate at once
 // (https://wicg.github.io/cross-origin-storage/#user-activation-gate).
 
 const {HTTPS_ORIGIN} = get_host_info();
@@ -60,24 +63,32 @@ async function rewrite(hash, content, options) {
   await writable.close();
 }
 
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
 promise_test(async t => {
   // origins omitted -> same-site baseline. The storer (this document's own
   // origin) can always read its own write back, unconditionally.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await cosStore(cosUniqueContent('samesite-storer'));
   assert_equals(await cosReadText(hash), content);
 }, 'same-site baseline: the storing origin can always read back its own resource');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await cosStore(cosUniqueContent('samesite-samesite-reader'));
-  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t});
   const result = await cosRemoteRead(ctx, hash);
   cosAssertDisclosed(result, content,
     'a same-site sibling origin reading a same-site-scoped resource');
 }, 'same-site baseline: a same-site sibling origin is authorized, deterministically');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash} = await cosStore(cosUniqueContent('samesite-crosssite-reader'));
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const result = await cosRemoteRead(ctx, hash);
   cosAssertNotDisclosed(result, 'a cross-site origin reading a same-site-scoped resource');
 }, 'same-site baseline: a cross-site origin is never authorized, deterministically');
@@ -85,7 +96,8 @@ promise_test(async t => {
 promise_test(async t => {
   // Naming an origin of the storer's own site adds nothing: the same-site
   // baseline already admits it. The read is still deterministic.
-  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t});
   const listOrigin = await ctx.execute_script(() => location.origin, []);
   const {hash, content} = await cosStore(
     cosUniqueContent('list-samesite-reader'), {origins: [listOrigin]});
@@ -97,7 +109,8 @@ promise_test(async t => {
   // List-tier disclosure is never subject to the PHL gate or to GREASE'ing:
   // "determine COS disclosure" returns the entry for a listed origin before it
   // reaches either.
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const listOrigin = await ctx.execute_script(() => location.origin, []);
   const {hash, content} = await cosStore(
     cosUniqueContent('list-listed-crosssite-reader'), {origins: [listOrigin]});
@@ -110,28 +123,31 @@ promise_test(async t => {
   // Access extends to every origin same site with a listed one, so listing one
   // origin of the "alt" site admits a different origin of that site that was
   // never named.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listOrigin = cosNextCrossSiteOrigin();
   const {hash, content} = await cosStore(
     cosUniqueContent('list-same-site-extension'), {origins: [listOrigin]});
   const readerOrigin = cosNextCrossSiteOrigin();
   assert_not_equals(readerOrigin, listOrigin, 'the pool must yield a distinct origin');
-  const {ctx} = await cosOpenRemoteContext(readerOrigin);
+  const {ctx} = await cosOpenRemoteContext(readerOrigin, {t});
   const result = await cosRemoteRead(ctx, hash);
   cosAssertDisclosed(result, content,
     'an unlisted origin same site with a listed cross-site origin');
 }, 'list tier: an origin same site with a listed origin is authorized, deterministically');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash} = await cosStore(
     cosUniqueContent('list-unlisted-reader'), {origins: [cosNextSameSiteOrigin()]});
   // A cross-site origin, same site with neither the storer nor the listed
   // origin, must never be authorized.
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const result = await cosRemoteRead(ctx, hash);
   cosAssertNotDisclosed(result, 'an origin absent from an explicit origins list');
 }, 'list tier: an origin absent from the explicit list is never authorized, deterministically');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await cosStore(
     cosUniqueContent('list-storer-not-self-listed'), {origins: [cosNextCrossSiteOrigin()]});
   // The storer is not itself in the origins list it chose, yet it must
@@ -145,7 +161,8 @@ promise_test(async t => {
   // rejecting paths; this confirms it is honored on a successful
   // create-then-read roundtrip, equivalent to passing a one-element array.
   // The listed origin is cross-site, so only the list can authorize it.
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const listOrigin = await ctx.execute_script(() => location.origin, []);
   const {hash, content} = await cosStore(
     cosUniqueContent('bare-string-origins-form'), {origins: listOrigin});
@@ -160,9 +177,10 @@ promise_test(async t => {
   // admits the origins same site with its storing origins, whatever its
   // explicit origins list holds. An explicit empty list is therefore
   // equivalent to omitting origins.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await cosStore(
     cosUniqueContent('empty-origins-list-keeps-same-site'), {origins: []});
-  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t});
   const result = await cosRemoteRead(ctx, hash);
   cosAssertDisclosed(result, content,
     'a same-site sibling reading an entry stored with an explicit empty origins list ([])');
@@ -171,31 +189,15 @@ promise_test(async t => {
 }, 'list tier: origins: [] keeps the same-site baseline, so a same-site sibling is authorized under it');
 
 promise_test(async t => {
-  // The ceiling is the writing document's own. This document's response
-  // names every pool origin, yet a same-origin iframe whose response carries
-  // no header cannot list a cross-site origin: the listed origin is dropped
-  // and the entry falls back to the same-site baseline.
-  const listOrigin = cosNextCrossSiteOrigin();
-  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_ORIGIN);
-  const content = cosUniqueContent('ceiling-is-the-writers-own');
-  const hash = cosHash(await cosSha256Hex(content));
-  const stored = await cosRemoteStore(writer, hash, content, {origins: [listOrigin]});
-  assert_true(stored.ok, `the write succeeds, got ${stored.name}: ${stored.message}`);
-
-  const {ctx: reader} = await cosOpenRemoteContext(listOrigin);
-  cosAssertNotDisclosed(await cosRemoteRead(reader, hash),
-    'a cross-site origin listed by a frame without a ceiling header, inside a page whose header names it');
-}, 'ceiling: a frame without a Cross-Origin-Storage-Allow-Origin header gets no ceiling from its embedding page');
-
-promise_test(async t => {
   // Upgrade: list -> wider list. A cross-site origin absent from the
   // original list must be authorized once a later write (of the same
   // bytes) adds it. List-tier has no PHL gate, so this isolates the
   // upgrade mechanism itself from PHL nondeterminism.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('upgrade-list-to-wider-list');
   const {hash} = await cosStore(content, {origins: [cosNextSameSiteOrigin()]});
 
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const readerOrigin = await ctx.execute_script(() => location.origin, []);
   const notListedYet = await cosRemoteRead(ctx, hash);
   cosAssertNotDisclosed(notListedYet, 'before the upgrade, the not-yet-listed origin');
@@ -213,8 +215,9 @@ promise_test(async t => {
   // "upgrade resource visibility" only appends to the origins list. A later
   // list write that does not name an origin leaves the earlier access of that
   // origin in place.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('list-merge-is-additive');
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const firstOrigin = await ctx.execute_script(() => location.origin, []);
   const {hash} = await cosStore(content, {origins: [firstOrigin]});
 
@@ -233,11 +236,12 @@ promise_test(async t => {
   // so not on the PHL: before the list write the cross-site reader qualifies
   // through the global scope alone and is refused by the PHL gate, after it the
   // reader is listed and must be disclosed.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('upgrade-wildcard-to-list');
   const {hash} = await cosStore(content, {origins: '*'});
   await cosActivate();
 
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const readerOrigin = await ctx.execute_script(() => location.origin, []);
   cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
     'before the list write, a cross-site reader of a "*"-scoped entry that is not on the PHL');
@@ -250,18 +254,26 @@ promise_test(async t => {
 
 promise_test(async t => {
   // Downgrade attempt: wildcard -> omitted (same-site). Per "upgrade resource
-  // visibility", a null request adds nothing and removes nothing, so the
-  // write succeeds and the storer keeps reading its own resource.
+  // visibility", a null request adds nothing and removes nothing, so the write
+  // succeeds and the global scope stays in force. The hash is on the PHL, so a
+  // cross-site top-level reader, which qualifies through the global scope
+  // alone, reads the entry both before and after the rewrite.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('downgrade-attempt-noop');
-  const {hash} = await cosStore(content, {origins: '*'});
+  const {hash} = await cosStoreOnPHL(content);
+  await cosActivate();
 
-  // Attempt to "restrict" back to same-site by omitting origins.
+  const reader = await cosOpenTopLevel(t, cosNextCrossSiteOrigin());
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'before the rewrite, a cross-site reader of a "*"-scoped entry on the PHL');
+
+  // Attempt to "restrict" back to same-site by omitting origins. The write
+  // itself must succeed: it is a no-op on scoping.
   await rewrite(hash, content, {});
 
-  // The write itself must succeed (it's a no-op on scoping, not an error),
-  // and the storer must still be able to read its own resource.
-  assert_equals(await cosReadText(hash), content);
-}, 'resource visibility upgrade: omitting origins on a later write to an already-"*" entry is a silent no-op, not an error');
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'after a rewrite that omits origins, the same cross-site reader');
+}, 'resource visibility upgrade: omitting origins on a later write to an already-"*" entry leaves the global scope in place');
 
 promise_test(async t => {
   // The closing note of "Resource visibility upgrades": "Any site, including
@@ -271,6 +283,7 @@ promise_test(async t => {
   // same-site baseline already lets it read A's entry; its own byte-correct
   // write must still widen the entry's origins to include a cross-site
   // origin (C), same site with neither A nor B.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('non-storer-widens-origins');
   const {hash} = await cosStore(content); // same-site only; this document (A) is the storer.
 
@@ -281,8 +294,8 @@ promise_test(async t => {
   // covered by this file's .sub.headers.
   const originC = cosNextCrossSiteOrigin();
   const {ctx: ctxB} = await cosOpenRemoteContext(
-    cosNextSameSiteOrigin(), {pipeHeader: cosAllowOriginPipe(originC)});
-  const {ctx: ctxC} = await cosOpenRemoteContext(originC);
+    cosNextSameSiteOrigin(), {t, pipeHeader: cosAllowOriginPipe(originC)});
+  const {ctx: ctxC} = await cosOpenRemoteContext(originC, {t});
 
   const beforeWiden = await cosRemoteRead(ctxC, hash);
   cosAssertNotDisclosed(beforeWiden, 'before a non-storer widens the entry, an unrelated origin (C)');
@@ -297,21 +310,24 @@ promise_test(async t => {
 }, 'resource visibility upgrade: an origin other than the original storer can widen an entry\'s origins list, as long as it supplies the correct bytes');
 
 promise_test(async t => {
-  // The ceiling applies to each writer separately. A later writer whose own
-  // response carries no Cross-Origin-Storage-Allow-Origin header cannot add a
-  // cross-site origin to an existing entry, even by supplying the right bytes.
+  // The ceiling is each writer's own. This document's response names every
+  // pool origin, yet a later writer whose own response carries no
+  // Cross-Origin-Storage-Allow-Origin header cannot add a cross-site origin to
+  // an existing entry, even by supplying the right bytes, and even as a
+  // same-origin frame inside this document.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('later-writer-without-ceiling');
   const {hash} = await cosStore(content); // same-site only; this document is the storer.
 
   const listOrigin = cosNextCrossSiteOrigin();
-  const {ctx: writer} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
+  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t});
   const stored = await cosRemoteStore(writer, hash, content, {origins: [listOrigin]});
   assert_true(stored.ok, `the later write succeeds, got ${stored.name}: ${stored.message}`);
 
-  const {ctx: reader} = await cosOpenRemoteContext(listOrigin);
+  const {ctx: reader} = await cosOpenRemoteContext(listOrigin, {t});
   cosAssertNotDisclosed(await cosRemoteRead(reader, hash),
     'a cross-site origin listed by a later writer that carried no ceiling header');
-}, 'resource visibility upgrade: a later writer without a ceiling header cannot widen an entry to a cross-site origin');
+}, 'ceiling: a later writer without a ceiling header cannot widen an entry to a cross-site origin, whatever its embedding page\'s header');
 
 promise_test(async t => {
   // "determine COS disclosure" step 3 admits every origin same site with the
@@ -319,17 +335,18 @@ promise_test(async t => {
   // reader's. Every frame here runs under this document's top-level site, so
   // once a cross-site origin (Z) has written the bytes, a sibling of Z that
   // nobody listed reads the entry too.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('same-site-with-second-storer');
   const {hash} = await cosStore(content); // same-site only; this document is the storer.
 
   const originZ = cosNextCrossSiteOrigin();
   const siblingOfZ = cosNextCrossSiteOrigin();
   assert_not_equals(siblingOfZ, originZ, 'the pool must yield a distinct origin');
-  const {ctx: ctxSibling} = await cosOpenRemoteContext(siblingOfZ);
+  const {ctx: ctxSibling} = await cosOpenRemoteContext(siblingOfZ, {t});
   cosAssertNotDisclosed(await cosRemoteRead(ctxSibling, hash),
     'before Z writes, a cross-site origin same site with Z');
 
-  const {ctx: ctxZ} = await cosOpenRemoteContext(originZ);
+  const {ctx: ctxZ} = await cosOpenRemoteContext(originZ, {t});
   const stored = await cosRemoteStore(ctxZ, hash, content);
   assert_true(stored.ok, `Z's write must succeed, got ${stored.name}: ${stored.message}`);
 
@@ -349,6 +366,7 @@ promise_test(async t => {
   // subset of them on one site, and read that subset back on another, with no
   // bytes written and with origins scoping, the Public Hash List and
   // GREASE'ing never consulted.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('in-flight-not-observable');
   const hash = cosHash(await cosSha256Hex(content));
 
@@ -356,7 +374,7 @@ promise_test(async t => {
   await navigator.crossOriginStorage.getFileHandle(
     hash, {create: true, origins: '*'});
 
-  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   const inFlight = await cosRemoteRead(ctx, hash);
   cosAssertNotDisclosed(inFlight, 'a cross-site origin reading a hash whose write is in flight');
 

@@ -39,16 +39,16 @@ promise_test(async t => {
   const first = sized('storage-limit-first', 600);
   const second = sized('storage-limit-second', 600);
   await cosStore(first);
-  await promise_rejects_dom(t, 'QuotaExceededError', cosStore(second),
+  await promise_rejects_quotaexceedederror(t, cosStore(second), null, null,
     'this origin would hold 1200 bytes, over its limit of 1000');
   await cosStore(first);
 
   await test_driver.end_cross_origin_storage_windows();
-  await promise_rejects_dom(t, 'QuotaExceededError', cosStore(second),
+  await promise_rejects_quotaexceedederror(t, cosStore(second), null, null,
     'the storage limit has no window, so ending the windows does not lift it');
 
   // Another origin, even one of this site, has a limit of its own.
-  const {ctx} = await cosOpenRemoteContext(HTTPS_REMOTE_ORIGIN);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_REMOTE_ORIGIN, {t});
   const hash = cosHash(await cosSha256Hex(second));
   const stored = await cosRemoteStore(ctx, hash, second);
   assert_true(stored.ok,

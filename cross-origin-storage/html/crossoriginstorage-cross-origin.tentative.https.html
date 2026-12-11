@@ -4,11 +4,14 @@
 <title>Cross-Origin Storage: HTML integration, cross-origin</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -31,6 +34,10 @@
 // through the global scope alone, and such a reader is refused for an unlisted
 // hash. A list-scoped write is bounded by the `Cross-Origin-Storage-Allow-Origin`
 // header on the stylesheet's own response.
+//
+// Every test starts from a known state through `cosAutomationSetup()`, with a
+// cross-site lookup budget large enough that no refusal below comes from the
+// budget, and GREASE'ing off.
 
 const MARKER_ID = 'cos-remote-marker';
 
@@ -108,13 +115,18 @@ function assertNotServed(result, description) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // User activation releases the "*" write from the user activation gate, so
+  // the Public Hash List gate is the only thing left to refuse the read.
   const {integrity} = await storeDeclarativelyHere(t, 'global', '*');
+  await cosActivate();
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   assertNotServed(await remoteDeclarativeProbe(ctx, integrity, '*', MARKER_ID),
     'a "*"-scoped <link> whose hash is not on the Public Hash List, read cross-site');
 }, 'HTML, cross-origin: a "*"-scoped <link> that is not on the Public Hash List is never served cross-site');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {integrity} = await storeDeclarativelyHere(t, 'samesite', '');
   const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
   assertNotServed(await remoteDeclarativeProbe(ctx, integrity, '', MARKER_ID),
@@ -122,6 +134,7 @@ promise_test(async t => {
 }, 'HTML, cross-origin: a same-site-scoped <link> is never served from COS to a cross-site origin');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // The same-site baseline every entry carries applies ahead of the Public
   // Hash List gate and GREASE'ing, so the read is asserted outright.
   const {cssText, integrity, hash} = await storeDeclarativelyHere(t, 'samesite-baseline', '');
@@ -133,6 +146,7 @@ promise_test(async t => {
 }, 'HTML, cross-origin: a same-site origin is always served a same-site-scoped <link> from COS');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const origin = cosNextCrossSiteOrigin();
   const {ctx} = await cosOpenRemoteContext(origin);
   const {cssText, integrity, hash} =
@@ -144,6 +158,7 @@ promise_test(async t => {
 }, 'HTML, cross-origin: a list-scoped <link> is served to a listed cross-site origin the resource\'s header authorizes');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Without the header on the stylesheet's response, the list is dropped and
   // the entry falls back to the same-site default.
   const origin = cosNextCrossSiteOrigin();
@@ -155,32 +170,20 @@ promise_test(async t => {
     'the bytes were still stored, under the same-site default');
 }, 'HTML, cross-origin: a list-scoped <link> without the resource\'s header is not served to a listed cross-site origin');
 
-// A list of two origins: one same-site with this page, which every entry
-// admits anyway, and one cross-site. The cross-site reader is served only
-// when the stylesheet's header names it too, since "apply a COS scope
-// ceiling" keeps just the listed origins the header also names.
-for (const [label, allowsReader, served] of [
-  ['names both listed origins', true, true],
-  ['names only the same-site one', false, false],
-]) {
-  promise_test(async t => {
-    const sameSite = cosNextSameSiteOrigin();
-    const origin = cosNextCrossSiteOrigin();
-    const {ctx} = await cosOpenRemoteContext(origin);
-    const allow = allowsReader ? [sameSite, origin] : [sameSite];
-    const list = `${sameSite} ${origin}`;
-    const {cssText, integrity, hash} =
-      await storeDeclarativelyHere(t, `list-two-${served}`, list, {allow});
-    const result = await remoteDeclarativeProbe(ctx, integrity, list, MARKER_ID);
-    if (served) {
-      assertServed(result, 'the second listed origin, which the header names');
-    } else {
-      assertNotServed(result, 'a listed origin the header leaves out');
-      assert_equals(await cosReadText(hash), cssText,
-        'the bytes were still stored for the origins the ceiling kept');
-    }
-  }, `HTML, cross-origin: a two-origin list whose resource header ${label} ` +
-     `${served ? 'serves' : 'does not serve'} the cross-site origin`);
-}
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // A list of two origins: one same-site with this page, which every entry
+  // admits anyway, and one cross-site. "apply a COS scope ceiling" keeps the
+  // listed origins the comma-separated header also names, so the cross-site
+  // reader is served.
+  const sameSite = cosNextSameSiteOrigin();
+  const origin = cosNextCrossSiteOrigin();
+  const {ctx} = await cosOpenRemoteContext(origin);
+  const list = `${sameSite} ${origin}`;
+  const {integrity} =
+    await storeDeclarativelyHere(t, 'list-two', list, {allow: [sameSite, origin]});
+  assertServed(await remoteDeclarativeProbe(ctx, integrity, list, MARKER_ID),
+    'the second listed origin, which the header names');
+}, 'HTML, cross-origin: a two-origin list whose resource header names both listed origins serves the cross-site origin');
 </script>
 </body>

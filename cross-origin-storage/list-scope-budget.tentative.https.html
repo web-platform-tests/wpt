@@ -42,7 +42,7 @@ promise_test(async t => {
 
   // The listed origin runs as a frame under this document, so its partition
   // is the one the list was written under.
-  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(frame, hash), content,
     'the listed origin, framed under the writer\'s top-level site, reads uncharged');
 }, 'reads through a list written under the reader\'s own top-level site are never charged');

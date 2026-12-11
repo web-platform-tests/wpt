@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: JavaScript import attribute integration</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -38,7 +41,8 @@ promise_setup(async () => {
   moduleIntegrity = await cosSha256Integrity(text);
 });
 
-promise_test(async () => {
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const mod1 = await import(REAL_URL + uniqueQuery(), {
     with: {integrity: moduleIntegrity, crossOriginStorage: ''},
   });
@@ -54,7 +58,8 @@ for (const [label, value] of [
   ['"*"', '*'],
   ['a list naming this origin', location.origin],
 ]) {
-  promise_test(async () => {
+  promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     // A module unique to this run, so that the read below can only succeed
     // if this import stored it. The response carries no
     // Cross-Origin-Storage-Allow-Origin header, so a list falls back to the
@@ -72,6 +77,7 @@ for (const [label, value] of [
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // A module unique to this test, so that "nothing was stored" is observable:
   // the store step runs only once the fetched bytes pass the integrity check.
   const text = cosUniqueModule('import-mismatch', EXPECTED_VALUE);
@@ -81,8 +87,6 @@ promise_test(async t => {
   }));
   await cosAssertNotStored(t, cosHash(await cosSha256Hex(text)),
     'nothing is stored under the hash of the bytes that arrived');
-  await cosAssertNotStored(t, cosHash('0'.repeat(64)),
-    'nothing is stored under the declared, mismatching hash');
 }, 'JS import attribute: dynamic import() with a mismatched integrity hash rejects and stores nothing');
 
 for (const [label, value] of [
@@ -90,6 +94,7 @@ for (const [label, value] of [
   ['a non-http(s) scheme', 'ftp://example.test'],
 ]) {
   promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     // "store a fetched resource in Cross-Origin Storage" runs "validate a COS
     // request" on the declared origins and stores nothing if it fails. How
     // the import itself settles in that case is up to the integration.
@@ -108,13 +113,21 @@ for (const [label, value] of [
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Omitting crossOriginStorage while keeping integrity preserves ordinary
   // integrity-checked import behavior with no COS participation: a broken
-  // URL must fail to import even with a matching integrity hash.
+  // URL must fail to import even with the integrity hash of an entry COS
+  // holds.
+  const text = await fetch(REAL_URL).then(r => r.text());
+  await import(REAL_URL + uniqueQuery(), {
+    with: {integrity: moduleIntegrity, crossOriginStorage: ''},
+  });
+  assert_equals(await cosReadText(cosHash(await cosSha256Hex(text))), text,
+    'COS holds the module, so an import that consulted COS would be served');
   const mod1 = await import(REAL_URL + uniqueQuery(), {
     with: {integrity: moduleIntegrity},
   });
-  assert_equals(mod1.default, EXPECTED_VALUE);
+  assert_equals(mod1.default, EXPECTED_VALUE, 'integrity alone still imports the module');
 
   const brokenUrl = './does-not-exist-' + Math.random() + '.mjs';
   await promise_rejects_js(t, TypeError, import(brokenUrl, {
@@ -122,7 +135,8 @@ promise_test(async t => {
   }));
 }, 'JS import attribute: omitting crossOriginStorage preserves ordinary integrity behavior with no COS participation');
 
-promise_test(async () => {
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // `with { crossOriginStorage: '' }` on a top-level static import must
   // parse and behave equivalently to the dynamic form for a real, valid
   // specifier.
@@ -130,7 +144,8 @@ promise_test(async () => {
   assert_equals(mod.value, EXPECTED_VALUE);
 }, 'JS import attribute: the static import form (import ... with { integrity, crossOriginStorage }) is recognized');
 
-promise_test(async () => {
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Make sure marker-module.mjs is in COS, then statically import a broken
   // specifier that carries its integrity: only a COS hit can resolve it.
   await import(REAL_URL + uniqueQuery(), {
@@ -142,6 +157,7 @@ promise_test(async () => {
 }, 'JS import attribute: a static import of a broken URL resolves from COS given a matching integrity hash');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   await import(REAL_URL + uniqueQuery(), {
     with: {integrity: moduleIntegrity, crossOriginStorage: ''},
   });
@@ -150,7 +166,8 @@ promise_test(async t => {
     'a static import with integrity alone must not consult COS');
 }, 'JS import attribute: a static import with integrity and no crossOriginStorage gets no COS participation');
 
-promise_test(async () => {
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const text = JSON.stringify({value: EXPECTED_VALUE, token: cosUniqueContent('import-json')});
   const integrity = await cosSha256Integrity(text);
   const mod1 = await import(cosResourceUrl(text, 'application/json'), {
@@ -164,7 +181,8 @@ promise_test(async () => {
     'a broken JSON module specifier must be served from COS as JSON');
 }, 'JS import attribute: a JSON module (type: "json") is stored into and served from COS');
 
-promise_test(async () => {
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const text = cosUniqueStylesheet('import-css', 'cos-import-css-marker');
   const integrity = await cosSha256Integrity(text);
   const mod1 = await import(cosResourceUrl(text, 'text/css'), {

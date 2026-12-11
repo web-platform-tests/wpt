@@ -1,6 +1,6 @@
 // Shared helpers for the Cross-Origin Storage (COS) host integration tests
-// (fetch/, html/, css/, import-attribute/, cross-mechanism-interop). Requires
-// resources/helpers.js to already be loaded.
+// (fetch/, html/, css/, import-attribute/). Requires resources/helpers.js to
+// already be loaded.
 //
 // https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
 
@@ -144,4 +144,25 @@ async function cosServiceWorkerFetcher(t) {
     channel.port1.onmessage = ({data}) => resolve(data);
     reg.active.postMessage({port: channel.port2, url, init}, [channel.port2]);
   });
+}
+
+// Runs a COS-opted-in fetch() of `url` inside the RemoteContext `ctx` and
+// reports a plain, serializable result, {ok: true, text} or {ok: false, name}.
+// A refused lookup becomes an ordinary network failure, not a COS error. A
+// relative `url` resolves against the remote page.
+async function cosRemoteFetch(ctx, url, integrity, crossOriginStorage) {
+  return ctx.execute_script(async (url, integrity, crossOriginStorage) => {
+    try {
+      const response = await fetch(url, {integrity, crossOriginStorage});
+      return {ok: response.ok, text: await response.text(), name: null};
+    } catch (e) {
+      return {ok: false, text: null, name: e.name};
+    }
+  }, [url, integrity, crossOriginStorage]);
+}
+
+// A URL relative to a remote executor page that 404s there, so that a remote
+// load of it that succeeds can only have been served from COS.
+function cosRemoteBrokenUrl(extension = 'txt') {
+  return `./does-not-exist-${Math.random()}.${extension}`;
 }

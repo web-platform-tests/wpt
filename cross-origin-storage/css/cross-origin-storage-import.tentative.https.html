@@ -4,7 +4,10 @@
 <link rel="help" href="https://github.com/w3c/csswg-drafts/issues/14056">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <span id="cos-import-marker">marker</span>
@@ -33,6 +36,7 @@ function importStylesheet(t, url, integrity, modifierArgs) {
 
 for (const [label, modifierArgs] of [['same-site', ''], ['wildcard', '*']]) {
   promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
     const cssText = cosUniqueStylesheet(`css-import-${label}`, 'cos-import-marker');
     const integrity = await cosSha256Integrity(cssText);
 

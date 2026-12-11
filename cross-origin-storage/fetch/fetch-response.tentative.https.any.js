@@ -1,5 +1,6 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=../resources/helpers.js
+// META: script=../resources/automation-helpers.js
 // META: script=../resources/integration-helpers.js
 //
 // https://github.com/WICG/cross-origin-storage#fetch-integration
@@ -18,9 +19,14 @@
 // the MIME type the caller declares through the dictionary form of the member,
 //   crossOriginStorage: {origins, contentType}
 // where the string and array forms are shorthands for `{origins}`, and it
-// carries no other headers, since no network fetch took place. The explainer
-// applies a declared `contentType` on a miss as well, so both report the same
-// Content-Type.
+// carries no other headers, since no network fetch took place. The
+// specification defines the Content-Type of a hit only. The explainer applies
+// a declared `contentType` on a miss as well, which
+// fetch-response-content-type.tentative.optional.https.html covers.
+//
+// fetch-response-dedicatedworker.tentative.https.html runs this file in a
+// dedicated worker (see fetch.tentative.https.any.js for why the generated
+// worker wrapper is not used).
 
 'use strict';
 
@@ -36,6 +42,7 @@ async function cosHitResponse(content, crossOriginStorage = '*') {
 }
 
 promise_test(async t => {
+  await cosSetup(t);
   const content = cosUniqueContent('fetch-hit-bytes');
   const response = await cosHitResponse(content);
 
@@ -50,6 +57,7 @@ promise_test(async t => {
 }, 'fetch response: a COS hit is a 200 OK response carrying the stored bytes');
 
 promise_test(async t => {
+  await cosSetup(t);
   // The reason the integration exists at all: the hand-written miss path is
   // ~30 lines of tee()/pipeTo() to keep download and consumption overlapping.
   // Every Response body is a ReadableStream, so the check below only pins
@@ -81,6 +89,7 @@ promise_test(async t => {
 }, 'fetch response: a COS hit delivers its body as a readable stream');
 
 promise_test(async t => {
+  await cosSetup(t);
   // No network fetch took place and the entry holds no headers to replay, so
   // without a declared contentType a hit carries no headers at all.
   const response = await cosHitResponse(cosUniqueContent('fetch-hit-no-headers'));
@@ -90,6 +99,7 @@ promise_test(async t => {
 }, 'fetch response: a COS hit without a declared contentType carries no headers');
 
 promise_test(async t => {
+  await cosSetup(t);
   const response = await cosHitResponse(
     cosUniqueContent('fetch-hit-only-content-type'),
     {origins: '*', contentType: 'text/x-cos-test'});
@@ -100,6 +110,7 @@ promise_test(async t => {
 }, 'fetch response: a COS hit with a declared contentType carries only Content-Type');
 
 promise_test(async t => {
+  await cosSetup(t);
   const content = cosUniqueContent('fetch-dict-store');
   const integrity = await cosSha256Integrity(content);
 
@@ -115,6 +126,7 @@ promise_test(async t => {
 }, 'fetch, dictionary form: crossOriginStorage: {origins} stores an integrity-verified response in COS');
 
 promise_test(async t => {
+  await cosSetup(t);
   // `{}` has no `origins` member, which matches a write that omits `origins`
   // in getFileHandle(): the same-site default.
   const content = cosUniqueContent('fetch-dict-serve');
@@ -127,27 +139,26 @@ promise_test(async t => {
 }, 'fetch, dictionary form: crossOriginStorage: {} serves a stored entry');
 
 promise_test(async t => {
-  // The declared type applies on a miss and on a hit alike, so both report
-  // the same Content-Type whichever way the fetch was answered. The resource
-  // is served as text/plain, so a miss that reported the network's type would
-  // differ from the hit below.
+  await cosSetup(t);
+  // The dictionary form with `contentType` alone stores like the shorthands
+  // on a miss, and a later hit reports the declared type. The resource is
+  // served as text/plain, so a hit that replayed the network's type would
+  // differ.
   const content = cosUniqueContent('fetch-dict-content-type');
   const integrity = await cosSha256Integrity(content);
   const init = {integrity, crossOriginStorage: {contentType: 'text/x-cos-test'}};
 
   const miss = await fetch(cosResourceUrl(content), init);
-  await miss.text();
+  assert_equals(await miss.text(), content, 'the miss is served from the network');
   const hit = await fetch(cosBrokenUrl(), init);
   assert_true(hit.ok, 'the second fetch can only succeed if it was served from COS');
   await hit.text();
-
-  assert_equals(miss.headers.get('content-type'), 'text/x-cos-test',
-    'a miss reports the declared contentType');
   assert_equals(hit.headers.get('content-type'), 'text/x-cos-test',
     'a hit reports the declared contentType');
-}, 'fetch, dictionary form: a declared contentType applies on a miss and on a hit alike');
+}, 'fetch, dictionary form: a hit reports the declared contentType of an entry a miss stored');
 
 promise_test(async t => {
+  await cosSetup(t);
   // The explainer's motivating example, end to end.
   //
   // WebAssembly.instantiateStreaming() refuses anything that is not

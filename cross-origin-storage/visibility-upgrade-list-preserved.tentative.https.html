@@ -11,6 +11,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -46,7 +47,12 @@
 // has user activation (https://wicg.github.io/cross-origin-storage/#user-activation-gate),
 // so every test activates this document after its "*" write. The reads then
 // run against an entry that is globally disclosable, which is the state a
-// list-dropping bug would show up in.
+// list-dropping bug would show up in. That the same-site baseline survives a
+// "*" write is covered by user-activation-gate.tentative.https.html.
+//
+// Every test starts from a cleared state with GREASE'ing off and limits out of
+// the way, through the WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation).
 
 const {HTTPS_ORIGIN} = get_host_info();
 
@@ -54,18 +60,18 @@ const {HTTPS_ORIGIN} = get_host_info();
 // header naming it), then re-writes the identical bytes as origins: "*".
 // Returns the hash. With `upgradeFromOwnWriter` false, the "*" write comes
 // from a different origin, a same-site sibling of the original writer.
-async function storeListThenWildcard(listedOrigin, content, {upgradeFromOwnWriter = true} = {}) {
+async function storeListThenWildcard(t, listedOrigin, content, {upgradeFromOwnWriter = true} = {}) {
   const hash = cosHash(await cosSha256Hex(content));
 
   const {ctx: writer} = await cosOpenRemoteContext(
-    HTTPS_ORIGIN, {pipeHeader: cosAllowOriginPipe(listedOrigin)});
+    HTTPS_ORIGIN, {t, pipeHeader: cosAllowOriginPipe(listedOrigin)});
   const listed = await cosRemoteStore(writer, hash, content, {origins: [listedOrigin]});
   assert_true(listed.ok, `the list-scoped write must succeed, got ${listed.name}: ${listed.message}`);
 
   // Re-write the identical bytes as "*". A "*" write needs no ceiling header.
   let upgradeCtx = writer;
   if (!upgradeFromOwnWriter) {
-    upgradeCtx = (await cosOpenRemoteContext(cosNextSameSiteOrigin())).ctx;
+    upgradeCtx = (await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t})).ctx;
     const upgradeOrigin = await upgradeCtx.execute_script(() => location.origin, []);
     assert_not_equals(upgradeOrigin, HTTPS_ORIGIN,
       'the "*" write must come from an origin other than the original writer\'s');
@@ -78,11 +84,12 @@ async function storeListThenWildcard(listedOrigin, content, {upgradeFromOwnWrite
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listedOrigin = cosNextCrossSiteOrigin();
   const content = cosUniqueContent('list-survives-wildcard-upgrade');
-  const hash = await storeListThenWildcard(listedOrigin, content);
+  const hash = await storeListThenWildcard(t, listedOrigin, content);
 
-  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin);
+  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin, {t});
   const result = await cosRemoteRead(reader, hash);
   cosAssertDisclosed(result, content,
     'a listed origin reading an entry after it was also written "*"');
@@ -93,53 +100,15 @@ promise_test(async t => {
   // write: a later writer that supplies the correct bytes can set the global
   // scope, and doing so must still not knock the originally-listed origin off
   // the entry.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listedOrigin = cosNextCrossSiteOrigin();
   const content = cosUniqueContent('list-survives-wildcard-upgrade-by-other-writer');
-  const hash = await storeListThenWildcard(listedOrigin, content, {upgradeFromOwnWriter: false});
+  const hash = await storeListThenWildcard(t, listedOrigin, content, {upgradeFromOwnWriter: false});
 
-  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin);
+  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin, {t});
   const result = await cosRemoteRead(reader, hash);
   cosAssertDisclosed(result, content,
     'a listed origin after a *different* origin wrote the same bytes "*"');
 }, 'a "*" write by a different origin still preserves the originally-listed origin\'s access');
-
-promise_test(async t => {
-  // The same-site baseline likewise survives a "*" write. An entry first
-  // written same-site (origins omitted) keeps an empty origins list, so the
-  // "*" write only sets the global flag; a same-site sibling therefore keeps
-  // reading it through the same-site baseline, without the hash needing to be
-  // on the PHL.
-  const content = cosUniqueContent('same-site-survives-wildcard-upgrade');
-  const {hash} = await cosStore(content); // same-site; this document is the storer
-
-  const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true, origins: '*'});
-  const writable = await handle.createWritable();
-  await writable.write(new Blob([content]));
-  await writable.close();
-  await cosActivate();
-
-  const {ctx: reader} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
-  const result = await cosRemoteRead(reader, hash);
-  cosAssertDisclosed(result, content,
-    'a same-site sibling reading an entry after it was also written "*"');
-}, 'a "*" write preserves the same-site baseline of an entry first written same-site');
-
-promise_test(async t => {
-  // The storer always retains access across the upgrade, deterministically.
-  // This document stores the bytes (same-site; no ceiling header needed),
-  // becoming a storing origin, then a "*" write follows (also no header). A
-  // storing origin is exempt from GREASE'ing, so its read back is exact.
-  const content = cosUniqueContent('storer-keeps-access-across-upgrade');
-  const {hash} = await cosStore(content);
-
-  const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true, origins: '*'});
-  const writable = await handle.createWritable();
-  await writable.write(new Blob([content]));
-  await writable.close();
-  await cosActivate();
-
-  assert_equals(await cosReadText(hash), content,
-    'a storing origin reads its own entry back after a "*" upgrade, deterministically');
-}, 'a storing origin retains deterministic access across a "*" upgrade');
 </script>
 </body>

@@ -1,5 +1,10 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=resources/helpers.js
+// META: script=resources/automation-helpers.js
+//
+// The worker variants run through dedicatedworker.tentative.https.html and
+// sharedworker.tentative.https.html, whose window runs the Cross-Origin
+// Storage automation commands for the worker (see `cosServeAutomation()`).
 //
 // Tests the core create/write/read lifecycle:
 // https://wicg.github.io/cross-origin-storage/#reading-files
@@ -35,6 +40,7 @@ promise_test(async t => {
   // A handle that is never written through stays just as inert: it pins
   // nothing, so it cannot suppress later reads or block a later writer.
   // https://wicg.github.io/cross-origin-storage/#in-progress-writes
+  await cosSetup(t);
   const content = cosUniqueContent('in-flight-and-abandoned-write');
   const hash = cosHash(await cosSha256Hex(content));
 
@@ -65,6 +71,7 @@ promise_test(async t => {
   // A subsequent plain read for that hash must therefore reject with an
   // ordinary NotFoundError, exactly as if the failed write had never
   // happened.
+  await cosSetup(t);
   const content = cosUniqueContent('hash-mismatch-cleaned-up');
   const value = await cosSha256Hex(content);
   const hash = cosHash(value);
@@ -81,6 +88,7 @@ promise_test(async t => {
   // Because the failed write left nothing behind, a later create request for
   // the same hash starts fresh, with no stuck entry to recover, and succeeds
   // normally when it supplies the correct bytes.
+  await cosSetup(t);
   const content = cosUniqueContent('hash-mismatch-then-recovered');
   const value = await cosSha256Hex(content);
   const hash = cosHash(value);
@@ -106,6 +114,7 @@ promise_test(async t => {
   // race and one supplies wrong bytes while the other supplies correct bytes,
   // the success must be stored and readable afterward however the two closes
   // happen to interleave.
+  await cosSetup(t);
   const content = cosUniqueContent('concurrent-fail-and-succeed');
   const value = await cosSha256Hex(content);
   const hash = cosHash(value);
@@ -133,6 +142,7 @@ promise_test(async t => {
 promise_test(async t => {
   // Content-addressability: writing the exact same bytes under the same
   // hash a second time must succeed (not error as "already exists").
+  await cosSetup(t);
   const content = cosUniqueContent('idempotent-rewrite');
   const {hash} = await cosStore(content);
   const handle2 = await navigator.crossOriginStorage.getFileHandle(
@@ -145,6 +155,7 @@ promise_test(async t => {
 }, 'writing identical bytes under an already-stored hash succeeds and reads back unchanged');
 
 promise_test(async t => {
+  await cosSetup(t);
   const content = cosUniqueContent('getFile-returns-File');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -159,6 +170,7 @@ promise_test(async t => {
   // that handle readable and leaves every other create handle for the same
   // hash unreadable until it is written through itself.
   // https://wicg.github.io/cross-origin-storage/#verify-and-store
+  await cosSetup(t);
   const content = cosUniqueContent('may-read-is-per-handle');
   const hash = cosHash(await cosSha256Hex(content));
   const handleA = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
@@ -179,6 +191,7 @@ promise_test(async t => {
   // the same terms as for an absent hash, so `getFile()` through it must not
   // disclose the stored bytes before this handle supplies them.
   // https://wicg.github.io/cross-origin-storage/#cos-file-system
+  await cosSetup(t);
   const content = cosUniqueContent('create-handle-on-existing-entry-unreadable');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
@@ -188,6 +201,7 @@ promise_test(async t => {
 promise_test(async t => {
   // "verify and store" sets `may read` only once the bytes verify. A handle
   // whose write failed verification stays unreadable.
+  await cosSetup(t);
   const content = cosUniqueContent('may-read-after-data-error');
   const hash = cosHash(await cosSha256Hex(content));
   const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
@@ -200,6 +214,7 @@ promise_test(async t => {
 promise_test(async t => {
   // The empty byte sequence is a valid entry when the requested hash is its
   // digest: closing a writable without writing anything stores it.
+  await cosSetup(t);
   const emptyHash = cosHash(await cosSha256Hex(''));
   assert_equals(emptyHash.value,
     'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
@@ -214,6 +229,7 @@ promise_test(async t => {
   // Only a create request yields a handle that can be written through.
   // `createWritable()` on a handle from a read request rejects.
   // https://wicg.github.io/cross-origin-storage/#cos-file-system
+  await cosSetup(t);
   const content = cosUniqueContent('create-writable-on-read-handle');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);

@@ -4,11 +4,14 @@
 <title>Cross-Origin Storage: fetch() integration stores nothing in a policy-blocked context</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -38,6 +41,7 @@ async function fetchAndStoreIn(ctx, url, integrity) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('policy-allowed-fetch-store');
   const integrity = await cosSha256Integrity(content);
   const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN);
@@ -50,6 +54,7 @@ promise_test(async t => {
 }, 'fetch: a crossOriginStorage fetch in a context the policy allows stores the bytes');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('policy-blocked-fetch-store');
   const integrity = await cosSha256Integrity(content);
   const {ctx} = await cosOpenRemoteContext(HTTPS_ORIGIN, {

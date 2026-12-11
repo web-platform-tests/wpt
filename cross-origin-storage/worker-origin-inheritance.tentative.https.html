@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: a blob: worker inherits its creator's origin</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -63,6 +66,7 @@ function ask(worker, message) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('blob-worker-write-is-its-creators');
   const hash = cosHash(await cosSha256Hex(content));
 
@@ -75,6 +79,7 @@ promise_test(async t => {
 }, "a blob: worker's write is keyed to its creator's origin, not to the blob: URL");
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await cosStore(
     cosUniqueContent('page-write-visible-to-blob-worker'));
 

@@ -3,8 +3,11 @@
 <title>Cross-Origin Storage: cross-mechanism interop</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
-<script src="resources/helpers.js"></script>
-<script src="resources/integration-helpers.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
 <body>
 <span id="cos-interop-marker">marker</span>
 <script>
@@ -39,6 +42,7 @@ async function storeImperatively(content, options = {}) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Store: imperative getFileHandle({create: true}).
   // Read: HTML <link crossoriginstorage>.
   const cssText = cosUniqueStylesheet('interop-imperative-to-html', 'cos-interop-marker');
@@ -71,6 +75,7 @@ promise_test(async t => {
 }, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by HTML crossoriginstorage');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Store: imperative getFileHandle({create: true}).
   // Read: CSS cross-origin-storage() in @font-face src.
   const {bytes} = await cosIntegrityOfUrl(cosUniqueFontUrl('interop-imperative-to-css'));
@@ -92,6 +97,7 @@ promise_test(async t => {
 }, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by CSS cross-origin-storage()');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Store: imperative getFileHandle({create: true}).
   // Read: JS import attribute (crossOriginStorage on a dynamic import()).
   const moduleText = cosUniqueModule('interop-imperative-to-import', EXPECTED_MODULE_VALUE);
@@ -106,6 +112,7 @@ promise_test(async t => {
 }, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by the JS import attribute');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Store: imperative getFileHandle({create: true, origins: '*'}).
   // Read: HTML <script crossoriginstorage="*">, same document.
   //
@@ -142,6 +149,7 @@ promise_test(async t => {
 }, 'cross-mechanism interop: a wildcard-scoped entry written imperatively is served, deterministically, to its own storer by HTML crossoriginstorage="*"');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Store: fetch() with crossOriginStorage.
   // Read: HTML <script crossoriginstorage>, from a broken src.
   //

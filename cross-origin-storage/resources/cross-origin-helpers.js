@@ -9,8 +9,9 @@
 // RemoteContext for running script inside it. `pipeHeader`, if given, is a
 // wptserve pipe `header(...)` (or `|`-joined multiple headers) directive
 // applied to the executor response itself, e.g. to set an explicit
-// Permissions-Policy or Cross-Origin-Storage-Allow-Origin header.
-async function cosOpenRemoteContext(origin, {allow = 'cross-origin-storage', pipeHeader} = {}) {
+// Permissions-Policy or Cross-Origin-Storage-Allow-Origin header. `t`, if
+// given, is the test that removes the iframe when it finishes.
+async function cosOpenRemoteContext(origin, {allow = 'cross-origin-storage', pipeHeader, t} = {}) {
   const uuid = token();
   let url = `${origin}/common/dispatcher/remote-executor.html`;
   const params = new URLSearchParams({uuid});
@@ -29,6 +30,9 @@ async function cosOpenRemoteContext(origin, {allow = 'cross-origin-storage', pip
   }
   iframe.src = url;
   document.body.appendChild(iframe);
+  if (t) {
+    t.add_cleanup(() => iframe.remove());
+  }
 
   const ctx = new RemoteContext(uuid);
   // Ping until the executor is ready to receive commands.

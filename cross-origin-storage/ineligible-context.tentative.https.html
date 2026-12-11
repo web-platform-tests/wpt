@@ -14,7 +14,8 @@
 // and the top-level origin are http: or https: tuple origins that are
 // potentially trustworthy. A sandboxed srcdoc frame and a data: worker both
 // run in a secure context, so the API is exposed to them, but their origin is
-// opaque. The check runs before hash validation and before the Permissions
+// opaque. An https: frame inside a top-level page whose origin is opaque has a
+// tuple origin of its own, and its top-level origin fails the check. The check runs before hash validation and before the Permissions
 // Policy check, so neither an invalid hash nor a disabled policy changes the
 // error name.
 //
@@ -95,6 +96,26 @@ promise_test(async t => {
 promise_test(async t => {
   assertSecurityErrors(await dataWorker(t));
 }, 'a data: worker with an opaque origin gets SecurityError, also for an invalid hash');
+
+promise_test(async t => {
+  // The top-level page is served with `Content-Security-Policy: sandbox
+  // allow-scripts`, which gives it an opaque origin. The frame it embeds is
+  // on this document's origin.
+  const frame = new URL('resources/cos-eligibility-probe.html', location.href).href;
+  const win = window.open(
+    `resources/cos-opaque-top-level.html?frame=${encodeURIComponent(frame)}`, '_blank');
+  t.add_cleanup(() => win.close());
+  const result = await new Promise(resolve => {
+    const onMessage = ({source, data}) => {
+      if (source !== win) return;
+      window.removeEventListener('message', onMessage);
+      resolve(data);
+    };
+    window.addEventListener('message', onMessage);
+    t.add_cleanup(() => window.removeEventListener('message', onMessage));
+  });
+  assertSecurityErrors(result);
+}, 'an https: frame under a top-level page with an opaque origin gets SecurityError');
 
 promise_test(async t => {
   // The same probe, run by this page, passes the eligibility check: the read

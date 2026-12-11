@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: HTML integration, module scripts</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -46,6 +49,7 @@ function appendModulePreload(t, {href, integrity}) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const label = cosUniqueContent('html-module-script');
   const counter = `__cosHtmlModuleRuns_${label.replace(/\W/g, '_')}`;
   const jsText = `self.${counter} = (self.${counter} || 0) + 1;\n// ${label}\n`;
@@ -62,6 +66,7 @@ promise_test(async t => {
 }, 'HTML: a crossoriginstorage module <script> is served from COS on a subsequent request');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const label = cosUniqueContent('html-modulepreload');
   const jsText = cosUniqueModule('html-modulepreload', label);
   const integrity = await cosSha256Integrity(jsText);

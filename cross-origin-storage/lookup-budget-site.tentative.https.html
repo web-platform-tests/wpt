@@ -166,6 +166,12 @@ promise_test(async t => {
   cosAssertNotDisclosed(await cosRemoteRead(end, hash),
     'the last page draws on the budget of the page where the chain began, the alt ' +
     'site\'s used-up one, which the page on this document\'s site passed along');
+
+  // A null budget site would refuse the read as well. Ending the windows
+  // refills the alt site's budget and leaves a null one refusing.
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(end, hash), content,
+    'once the alt site\'s window has ended, the last page reads on its budget');
 }, 'a chain of navigations without user activation shares the budget of the page where it began');
 
 promise_test(async t => {
@@ -212,6 +218,12 @@ promise_test(async t => {
   cosAssertNotDisclosed(await cosRemoteRead(page, hash),
     'a server-side redirect continues the activated navigation, so the page it ' +
     'lands on draws on the alt site\'s own, used-up budget');
+
+  // A null budget site would refuse the read as well. Ending the windows
+  // refills the alt site's budget and leaves a null one refusing.
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'once the alt site\'s window has ended, the page reads on its budget');
 }, 'a server-side redirect keeps the user activation of the navigation it continues');
 </script>
 </body>

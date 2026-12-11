@@ -9,7 +9,9 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <body>
 <script type="module">
 // https://wicg.github.io/cross-origin-storage/#derived-artifacts
@@ -22,9 +24,21 @@
 // document's top-level site and under another one, with different inputs, and
 // checks that every site gets the output its own inputs describe. Whether a
 // user agent reuses anything is not observable here, so these tests hold
-// whether or not it does. No WebGPU API carries an input's Cross-Origin
-// Storage provenance to the compiler yet (createShaderModule() takes a string),
-// so these tests currently exercise no Cross-Origin Storage specific path.
+// whether or not it does.
+//
+// Optional: no WebGPU API carries an input's Cross-Origin Storage provenance to
+// the compiler yet. `createShaderModule()` takes a string, so a user agent
+// cannot tell shader code read from Cross-Origin Storage from any other, and
+// these tests exercise no Cross-Origin Storage specific path until a host
+// integration defines one (https://github.com/gpuweb/gpuweb/issues/11110).
+// They stay as a check that a user agent which reuses pipelines across sites
+// keys them on every page-chosen input.
+//
+// The other site reads the shader once and creates two pipelines, each a
+// reuse with page-chosen inputs that may be charged. Each test therefore makes
+// at most three charged lookups there, and sets the cross-site lookup budget to
+// that through the "Set Cross-Origin Storage limits" WebDriver command
+// (https://wicg.github.io/cross-origin-storage/#automation).
 import {runWebGPU, shader, store} from '../resources/derived-artifacts.mjs';
 
 const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';
@@ -44,7 +58,11 @@ async function runThere(t, value, computeList) {
   return result.value.results;
 }
 
+// One read and at most two charged reuses on the other site.
+const MAX_LOOKUPS = 3;
+
 async function check(t, mine, theirs) {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const value = await store(shader(), [HTTPS_NOTSAMESITE_ORIGIN]);
   assert_array_equals(await runHere(value, [mine.compute]), [mine.expected],
     'this site, with its inputs');

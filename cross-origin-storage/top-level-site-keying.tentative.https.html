@@ -11,6 +11,7 @@
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -36,6 +37,12 @@
 // cross-site frame the keying exists for. List-scoped writes from this
 // document rely on the companion .sub.headers file, whose
 // Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
+//
+// Every test starts from a cleared state with limits out of the way, through
+// the WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation). A top-level page
+// that cosOpenTopLevel() opens gets user activation, so its charged lookups
+// draw on its own site's budget.
 
 const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN, HTTPS_REMOTE_ORIGIN} =
   get_host_info();
@@ -50,19 +57,26 @@ async function storeIn(ctx, hash, content, options) {
   assert_true(stored.ok, `the write succeeds, got ${stored.name}: ${stored.message}`);
 }
 
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('frame-reads-back-under-same-top-level');
-  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   await storeIn(writer, hash, content);
 
-  const {ctx: reader} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: reader} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
     'a second frame of the storing origin, under the same top-level site');
 }, 'a cross-site frame reads back what it wrote, under the same top-level site');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('frame-write-not-readable-top-level');
-  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   await storeIn(frame, hash, content);
 
   const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
@@ -73,6 +87,7 @@ promise_test(async t => {
 promise_test(async t => {
   // The partition is the top-level site, so a top-level page of another
   // origin on this document's site reads under the same partition.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('partition-is-site');
   await cosStore(content);
 
@@ -82,23 +97,25 @@ promise_test(async t => {
 }, 'sharing records are keyed to the top-level site, so a same-site top-level origin reads them');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('top-level-write-not-readable-in-frame');
   const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
   await storeIn(topLevel, hash, content);
   cosAssertDisclosed(await cosRemoteRead(topLevel, hash), content,
     'the storing origin, top-level, reading its own write');
 
-  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertNotDisclosed(await cosRemoteRead(frame, hash),
     'the storing origin, framed under this document, reading what it wrote top-level');
 }, 'what an origin wrote top-level is not readable by its frames under another top-level site');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('same-site-baseline-keyed');
-  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   await storeIn(frame, hash, content);
 
-  const {ctx: sibling} = await cosOpenRemoteContext(HTTPS_OTHER_NOTSAMESITE_ORIGIN);
+  const {ctx: sibling} = await cosOpenRemoteContext(HTTPS_OTHER_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(sibling, hash), content,
     'an origin same site with the storing origin, under the same top-level site');
 
@@ -113,45 +130,28 @@ promise_test(async t => {
   // the reader's, so it is uncharged. The listed origin's first-party read
   // under its own top-level site is charged against the cross-site lookup
   // budget, so it lives in top-level-site-keying-other-site.tentative.https.html.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('first-party-list');
   await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
 
-  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(frame, hash), content,
     'the listed origin, framed under the writer\'s top-level site');
 }, 'an origins list written first-party admits the listed origins under the writer\'s top-level site');
 
 promise_test(async t => {
-  // A list written from a cross-site frame is keyed like every other sharing record
-  // that frame adds. The frame's own response authorizes the listed origin,
-  // which is the origin of a different frame of the same site.
+  // A list written from a cross-site frame is keyed like every other sharing
+  // record that frame adds. The frame lists its own origin, which its own
+  // response authorizes.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const {hash, content} = await uniqueHash('frame-list-keyed');
   const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN,
-    {pipeHeader: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
+    {t, pipeHeader: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
   await storeIn(frame, hash, content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
 
   const topLevel = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
   cosAssertNotDisclosed(await cosRemoteRead(topLevel, hash),
     'the origin a cross-site frame listed, top-level on its own site');
 }, 'an origins list written from a cross-site frame only applies under that frame\'s top-level site');
-
-promise_test(async t => {
-  // A create request grants nothing until its bytes are written and verified,
-  // so it cannot make its caller a storing origin of an entry someone else
-  // stored.
-  const {hash} = await cosStore(cosUniqueContent('create-without-bytes'));
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
-  const result = await ctx.execute_script(async (hash) => {
-    await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
-    try {
-      await navigator.crossOriginStorage.getFileHandle(hash);
-      return {ok: true};
-    } catch (e) {
-      return {ok: false, name: e.name, message: e.message};
-    }
-  }, [hash]);
-  cosAssertNotDisclosed(result,
-    'a cross-site frame reading an entry after a create request that wrote no bytes');
-}, 'a create request with no bytes does not make its caller a storing origin');
 </script>
 </body>

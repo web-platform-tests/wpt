@@ -4,11 +4,14 @@
 <title>Cross-Origin Storage: a worker's Cross-Origin-Storage-Allow-Origin ceiling comes from its creator</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -34,8 +37,8 @@ const WORKER_URL = '/cross-origin-storage/resources/cos-ceiling-worker.js';
 
 // Opens a same-origin owner frame whose response carries `ceiling` as its
 // Cross-Origin-Storage-Allow-Origin header, or no header for null.
-async function openOwner(ceiling) {
-  const opts = {};
+async function openOwner(t, ceiling) {
+  const opts = {t};
   if (ceiling !== null) {
     opts.pipeHeader = cosAllowOriginPipe(ceiling);
   }
@@ -90,8 +93,8 @@ async function storeFromSharedWorker(ctx, hash, content, origins) {
   }, [hash, content, origins]);
 }
 
-async function readAs(origin, hash) {
-  const {ctx} = await cosOpenRemoteContext(origin);
+async function readAs(t, origin, hash) {
+  const {ctx} = await cosOpenRemoteContext(origin, {t});
   return cosRemoteRead(ctx, hash);
 }
 
@@ -100,68 +103,78 @@ async function newContent(label) {
   return {content, hash: cosHash(await cosSha256Hex(content))};
 }
 
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosNextCrossSiteOrigin();
-  const owner = await openOwner(listed);
+  const owner = await openOwner(t, listed);
   const {content, hash} = await newContent('worker-inherits-owner-ceiling');
   const stored = await storeFromDedicatedWorker(owner, hash, content, [listed]);
   assert_true(stored.ok, `the worker's write must succeed, got ${stored.name}: ${stored.message}`);
-  cosAssertDisclosed(await readAs(listed, hash), content,
+  cosAssertDisclosed(await readAs(t, listed, hash), content,
     'a cross-site origin listed by a dedicated worker whose owner document authorizes it');
 }, 'dedicated worker: the owner document\'s ceiling authorizes the worker\'s list-scoped write');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosNextCrossSiteOrigin();
-  const owner = await openOwner(listed);
+  const owner = await openOwner(t, listed);
   const {content, hash} = await newContent('blob-worker-inherits-owner-ceiling');
   const stored = await storeFromDedicatedWorker(owner, hash, content, [listed], {fromBlob: true});
   assert_true(stored.ok, `the worker's write must succeed, got ${stored.name}: ${stored.message}`);
-  cosAssertDisclosed(await readAs(listed, hash), content,
+  cosAssertDisclosed(await readAs(t, listed, hash), content,
     'a cross-site origin listed by a blob: worker whose owner document authorizes it');
 }, 'blob: dedicated worker: the owner document\'s ceiling authorizes the worker\'s list-scoped write');
 
 promise_test(async t => {
   // The worker's script response names the listed origin, and its owner
   // document sends no header. Only the owners count, so the origin is dropped.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosNextCrossSiteOrigin();
-  const owner = await openOwner(null);
+  const owner = await openOwner(t, null);
   const scriptUrl = `${WORKER_URL}?pipe=${encodeURIComponent(cosAllowOriginPipe(listed))}`;
   const {content, hash} = await newContent('worker-script-header-ignored');
   const stored = await storeFromDedicatedWorker(owner, hash, content, [listed], {scriptUrl});
   assert_true(stored.ok, `the worker's write must succeed, got ${stored.name}: ${stored.message}`);
-  cosAssertNotDisclosed(await readAs(listed, hash),
+  cosAssertNotDisclosed(await readAs(t, listed, hash),
     'a cross-site origin named only by the worker script\'s own response header');
 }, 'dedicated worker: a Cross-Origin-Storage-Allow-Origin header on the worker script response authorizes nothing');
 
 promise_test(async t => {
   // The creator names the listed origin. A second owner that sends no header
   // connects afterwards and asks for the write, and the origin is kept.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosNextCrossSiteOrigin();
-  const creator = await openOwner(listed);
-  const later = await openOwner(null);
+  const creator = await openOwner(t, listed);
+  const later = await openOwner(t, null);
   const name = `cos-ceiling-${token()}`;
   await connectSharedWorker(creator, name);
   await connectSharedWorker(later, name);
   const {content, hash} = await newContent('shared-worker-later-owner-cannot-narrow');
   const stored = await storeFromSharedWorker(later, hash, content, [listed]);
   assert_true(stored.ok, `the worker's write must succeed, got ${stored.name}: ${stored.message}`);
-  cosAssertDisclosed(await readAs(listed, hash), content,
+  cosAssertDisclosed(await readAs(t, listed, hash), content,
     'a cross-site origin the creator authorizes, listed through an owner that authorizes nothing');
 }, 'shared worker: an owner that connects later does not narrow the creator\'s ceiling');
 
 promise_test(async t => {
   // The creator sends no header. A second owner that names the listed origin
   // connects afterwards and asks for the write, and the origin is dropped.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosNextCrossSiteOrigin();
-  const creator = await openOwner(null);
-  const later = await openOwner(listed);
+  const creator = await openOwner(t, null);
+  const later = await openOwner(t, listed);
   const name = `cos-ceiling-${token()}`;
   await connectSharedWorker(creator, name);
   await connectSharedWorker(later, name);
   const {content, hash} = await newContent('shared-worker-later-owner-cannot-widen');
   const stored = await storeFromSharedWorker(later, hash, content, [listed]);
   assert_true(stored.ok, `the worker's write must succeed, got ${stored.name}: ${stored.message}`);
-  cosAssertNotDisclosed(await readAs(listed, hash),
+  cosAssertNotDisclosed(await readAs(t, listed, hash),
     'a cross-site origin only an owner that connected after the creator authorizes');
 }, 'shared worker: an owner that connects later does not widen the creator\'s ceiling');
 </script>

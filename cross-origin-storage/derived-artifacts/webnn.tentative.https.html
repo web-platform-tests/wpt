@@ -9,7 +9,9 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <body>
 <script type="module">
 // https://wicg.github.io/cross-origin-storage/#derived-artifacts
@@ -27,6 +29,13 @@
 // every site gets the output its own graph describes. Whether a user agent
 // reuses anything is not observable here, so these tests hold whether or not
 // it does.
+//
+// The other site reads the weights once and builds two graphs, each a reuse
+// with page-chosen inputs that may be charged. Each test therefore makes at
+// most three charged lookups there, and sets the cross-site lookup budget to
+// that through the "Set Cross-Origin Storage limits" WebDriver command
+// (https://wicg.github.io/cross-origin-storage/#automation), so the read never
+// depends on a budget of unknown size that earlier files may have spent.
 import {expectedWebNN, runWebNN, store, weights} from '../resources/derived-artifacts.mjs';
 
 const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';
@@ -55,7 +64,11 @@ async function runThere(t, value, graphs) {
   return result.value.results;
 }
 
+// One read and at most two charged reuses on the other site.
+const MAX_LOOKUPS = 3;
+
 async function check(t, mine, theirs) {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const w = weights();
   const value = await store(w, [HTTPS_NOTSAMESITE_ORIGIN]);
   assertOutputs(await runHere(value, [mine]), w, [mine], 'this site, with its graph');

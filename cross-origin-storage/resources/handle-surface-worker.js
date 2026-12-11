@@ -1,13 +1,16 @@
-// META: global=dedicatedworker
-// META: script=resources/helpers.js
+'use strict';
+
+importScripts('/resources/testharness.js', 'helpers.js', 'automation-helpers.js');
+
+// Runs in a dedicated worker started by
+// ../handle-surface-worker.tentative.https.html.
 //
 // createSyncAccessHandle() is [Exposed=DedicatedWorker], so it does not exist
 // on a COS handle in a Window at all and can only be exercised here.
 // https://wicg.github.io/cross-origin-storage/#cos-file-system
 
-'use strict';
-
 promise_test(async t => {
+  await cosSetup(t);
   const content = cosUniqueContent('sync-access-handle');
   const {hash} = await cosStore(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -35,3 +38,5 @@ promise_test(async t => {
   assert_equals(await (await after.getFile()).text(), content,
     'the entry must be unchanged after a refused createSyncAccessHandle()');
 }, 'createSyncAccessHandle() rejects: it would allow mutating verified bytes');
+
+done();

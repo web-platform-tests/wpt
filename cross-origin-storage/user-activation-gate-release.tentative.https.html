@@ -24,12 +24,15 @@
 // a page of its top-level site has user activation. Observing that needs a
 // hash on the Public Hash List, so each test adds bytes unique to the run to
 // the list through the "Add to the Public Hash List" WebDriver command, and
-// turns GREASE'ing off, so a single read decides.
+// turns GREASE'ing off, so a single read decides. Each reader is a top-level
+// page with user activation of its own, so its reads draw on its own site's
+// budget, which the limits leave room for at least two lookups.
 //
-// The tests run in order: the first two need a document without user
-// activation, and the later ones rely on the activation the second ends with.
+// The tests run in order. The first three need a document without user
+// activation, and the third gives it activation, which cannot be taken back.
+// The later tests activate this document themselves.
 
-const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_REMOTE_ORIGIN} = get_host_info();
 const WRITE_WORKER = 'resources/cos-ceiling-worker.js';
 
 // Adds bytes unique to the run to the Public Hash List and returns them with
@@ -56,7 +59,7 @@ function assertWithheld(result) {
 
 // https://wicg.github.io/cross-origin-storage/#has-cos-user-activation
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   assert_false(navigator.userActivation.hasBeenActive,
     'the worker\'s owner must not have user activation');
   const {content, hash} = await listedBytes('gate-unactivated-dedicated-worker');
@@ -71,7 +74,27 @@ promise_test(async t => {
 }, 'a "*" write from a dedicated worker of a page without user activation waits for it');
 
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  // The pending global entries belong to the top-level site, so activation of
+  // any page of this document's site releases this document's writes.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  assert_false(navigator.userActivation.hasBeenActive,
+    'the write must come from a document without user activation');
+  const {content, hash} = await listedBytes('gate-release-other-page');
+  await cosStore(content, {origins: '*'});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  assertWithheld(await cosRemoteRead(reader, hash));
+
+  // cosOpenTopLevel() gives the page it opens user activation.
+  await cosOpenTopLevel(t, HTTPS_REMOTE_ORIGIN);
+  assert_false(navigator.userActivation.hasBeenActive,
+    'this document is still without user activation');
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the write reaches the global scope once another page of its top-level site has user activation');
+}, 'user activation of another page of the same top-level site releases a pending "*" write');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   assert_false(navigator.userActivation.hasBeenActive,
     'the write must come from a document without user activation');
   const {content, hash} = await listedBytes('gate-release');
@@ -88,7 +111,7 @@ promise_test(async t => {
 
 // https://wicg.github.io/cross-origin-storage/#has-cos-user-activation
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   await cosActivate();
   const {content, hash} = await listedBytes('gate-dedicated-worker');
   const worker = new Worker(WRITE_WORKER);
@@ -103,7 +126,7 @@ promise_test(async t => {
 }, 'a "*" write from a dedicated worker of an activated page reaches other top-level sites at once');
 
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   await cosActivate();
   const {content, hash} = await listedBytes('gate-shared-worker');
   const worker = new SharedWorker(WRITE_WORKER, {name: token(), allow: 'cross-origin-storage'});

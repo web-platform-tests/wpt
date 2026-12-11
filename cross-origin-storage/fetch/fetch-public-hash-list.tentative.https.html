@@ -24,11 +24,13 @@
 // A "*"-scoped entry whose hash is on the Public Hash List is served to a
 // cross-site origin through the fetch integration. The test adds bytes unique
 // to the run to the list through the "Add to the Public Hash List" WebDriver
-// command, and turns GREASE'ing off, so a single fetch decides.
+// command, and turns GREASE'ing off, so a single fetch decides. The storing
+// fetch's lookup misses and the cross-site fetch's lookup is answered through
+// the global scope, and both are charged, so the budget is set to two.
 // fetch-cross-origin.tentative.https.html covers the negative direction.
 
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, {maxLookups: 2});
   const text = cosUniqueContent('fetch-phl');
   const integrity = await cosSha256Integrity(text);
   await test_driver.add_to_cross_origin_storage_public_hash_list(

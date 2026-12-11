@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: fetch() integration lookup in a service worker</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -21,6 +24,7 @@
 // absent.
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('sw-fetch-lookup');
   await cosStore(content);
   const integrity = await cosSha256Integrity(content);

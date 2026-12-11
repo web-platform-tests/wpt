@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: HTML integration, preloads</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -31,6 +34,7 @@ function appendElement(t, tag, attributes) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const jsText = `// ${cosUniqueContent('html-preload-script')}\n`;
   const integrity = await cosSha256Integrity(jsText);
   await appendElement(t, 'script', {
@@ -43,6 +47,7 @@ promise_test(async t => {
 }, 'HTML: a crossoriginstorage <link rel=preload as=script> is served from COS');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const cssText = cosUniqueStylesheet('html-preload-style', 'cos-preload-marker');
   const integrity = await cosSha256Integrity(cssText);
   await appendElement(t, 'link', {
@@ -55,6 +60,7 @@ promise_test(async t => {
 }, 'HTML: a crossoriginstorage <link rel=preload as=style> is served from COS');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Without the attribute, a preload is an ordinary fetch, so a broken href
   // fails even though COS holds bytes with the same integrity.
   const jsText = `// ${cosUniqueContent('html-preload-without-attribute')}\n`;

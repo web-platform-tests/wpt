@@ -24,12 +24,14 @@
 // A "*"-scoped <script> whose hash is on the Public Hash List is served to a
 // cross-site origin. The test adds a script unique to the run to the list
 // through the "Add to the Public Hash List" WebDriver command, and turns
-// GREASE'ing off, so a single load decides.
+// GREASE'ing off, so a single load decides. The storing load's lookup misses
+// and the cross-site load's lookup is answered through the global scope, and
+// both are charged, so the budget is set to two.
 // crossoriginstorage-cross-origin.tentative.https.html covers the negative
 // direction.
 
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, {maxLookups: 2});
   const marker = cosUniqueContent('html-phl');
   const text = `window.__cosPhlMarker = ${JSON.stringify(marker)};\n`;
   const integrity = await cosSha256Integrity(text);

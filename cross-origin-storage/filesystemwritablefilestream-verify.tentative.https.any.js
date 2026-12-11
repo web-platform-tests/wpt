@@ -1,5 +1,10 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=resources/helpers.js
+// META: script=resources/automation-helpers.js
+//
+// The worker variants run through dedicatedworker.tentative.https.html and
+// sharedworker.tentative.https.html, whose window runs the Cross-Origin
+// Storage automation commands for the worker (see `cosServeAutomation()`).
 //
 // COS's "verify and store" steps run whenever a FileSystemWritableFileStream
 // addressing a COS entry closes, regardless of how its final byte sequence
@@ -12,6 +17,7 @@ promise_test(async t => {
   // The final bytes, not the naive concatenation of write() calls in call
   // order, must be what gets hashed: write forward, then seek back and
   // overwrite part of what was already written.
+  await cosSetup(t);
   const finalContent = 'AAAAABBBBB';
   const value = await cosSha256Hex(finalContent);
   const hash = cosHash(value);
@@ -28,6 +34,7 @@ promise_test(async t => {
 promise_test(async t => {
   // Write more than intended, then truncate down to the bytes that actually
   // hash to the requested value.
+  await cosSetup(t);
   const finalContent = 'kept-bytes';
   const value = await cosSha256Hex(finalContent);
   const hash = cosHash(value);
@@ -44,6 +51,7 @@ promise_test(async t => {
   // A ReadableStream piped into the writable also closes it (by default),
   // which must trigger the same verify-and-store behavior as an explicit
   // close() call.
+  await cosSetup(t);
   const content = cosUniqueContent('piped-close');
   const value = await cosSha256Hex(content);
   const hash = cosHash(value);
@@ -58,6 +66,7 @@ promise_test(async t => {
 promise_test(async t => {
   // A piped stream whose final bytes don't hash to the requested value must
   // surface the same DataError as an explicit mismatched write().
+  await cosSetup(t);
   const hash = cosMissingHash();
   const handle = await navigator.crossOriginStorage.getFileHandle(
     hash, {create: true});
@@ -70,6 +79,7 @@ promise_test(async t => {
   // "verify and store" runs when the stream is closed. An aborted stream is
   // never closed, so even the correct bytes, written and then aborted, store
   // nothing, and the handle stays unreadable.
+  await cosSetup(t);
   const content = cosUniqueContent('aborted-writable');
   const hash = cosHash(await cosSha256Hex(content));
   const handle = await navigator.crossOriginStorage.getFileHandle(

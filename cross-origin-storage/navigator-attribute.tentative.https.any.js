@@ -2,7 +2,7 @@
 //
 // `navigator.crossOriginStorage` is a [SameObject] attribute that returns the
 // global's CrossOriginStorageManager:
-// https://wicg.github.io/cross-origin-storage/#api
+// https://wicg.github.io/cross-origin-storage/#the-crossoriginstoragemanager-interface
 
 'use strict';
 

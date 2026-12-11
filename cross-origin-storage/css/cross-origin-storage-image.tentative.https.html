@@ -4,7 +4,10 @@
 <link rel="help" href="https://github.com/w3c/csswg-drafts/issues/14056">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <style>
   .cos-image { display: inline-block; }
@@ -56,6 +59,7 @@ async function imageWidth(t, url, integrity, modifierArgs) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const url = cosUniqueImageUrl('css-image');
   const {integrity, hash} = await cosIntegrityOfUrl(url);
 
@@ -66,6 +70,7 @@ promise_test(async t => {
 }, 'CSS: an image with cross-origin-storage() is served from COS on a subsequent request');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   // Without the modifier, a broken URL fails even though COS holds the bytes.
   const url = cosUniqueImageUrl('css-image-without-modifier');
   const {integrity, hash} = await cosIntegrityOfUrl(url);

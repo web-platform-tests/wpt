@@ -1,5 +1,10 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=resources/helpers.js
+// META: script=resources/automation-helpers.js
+//
+// The worker variants run through dedicatedworker.tentative.https.html and
+// sharedworker.tentative.https.html, whose window runs the Cross-Origin
+// Storage automation commands for the worker (see `cosServeAutomation()`).
 //
 // Tests "validate a COS request" (the synchronous-ish rejection checks that
 // run before any registry lookup, fetch, or write):
@@ -104,20 +109,6 @@ for (const origin of [
 }
 
 promise_test(async t => {
-  const hash = cosMissingHash();
-  // The "maximum origins list length" is implementation-defined, a positive
-  // integer with no normative upper bound, so this test assumes a value. The
-  // assumption follows the guidance in
-  // https://wicg.github.io/cross-origin-storage/#cross-site-probing: the
-  // limit fits "a handful of related origins under common control" and stays
-  // far short of any approximation of every origin. A list of 100,000
-  // origins is well past that by any reading.
-  const origins = Array.from({length: 100000}, (_, i) => `https://origin-${i}.example`);
-  await promise_rejects_js(t, TypeError,
-    navigator.crossOriginStorage.getFileHandle(hash, {create: true, origins}));
-}, 'getFileHandle({create:true}) rejects with TypeError when the origins list exceeds the implementation-defined maximum length');
-
-promise_test(async t => {
   // A validation failure must not create a registry entry: a subsequent read
   // for the same hash must behave exactly as if the call had never been made.
   // No create request registers anything in any case, so this holds for the
@@ -132,6 +123,7 @@ promise_test(async t => {
 promise_test(async t => {
   // Sanity check: a well-formed, differently-cased algorithm name is
   // accepted (case-insensitive match against "SHA-256").
+  await cosSetup(t);
   const content = cosUniqueContent('validation-case-insensitive-algorithm');
   const value = await cosSha256Hex(content);
   const handle = await navigator.crossOriginStorage.getFileHandle(
@@ -244,9 +236,10 @@ for (const algorithm of ['SHA-1', 'sha-1']) {
 
 for (const algorithm of ['SHA-384', 'SHA-512']) {
   promise_test(async t => {
-    // The 64-hex-digit format check applies only to "SHA-256", and "verify
-    // and store" hashes the written bytes with the algorithm the handle's hash
-    // names, so a non-SHA-256 entry passes validation, stores, and reads back.
+    // "verify and store" hashes the written bytes with the algorithm the
+    // handle's hash names, so a non-SHA-256 entry with a well-formed value
+    // passes validation, stores, and reads back.
+    await cosSetup(t);
     const content = cosUniqueContent(`validation-roundtrip-${algorithm}`);
     const hash = cosHash(await digestHex(algorithm, content), algorithm);
     const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
@@ -255,6 +248,27 @@ for (const algorithm of ['SHA-384', 'SHA-512']) {
     await writable.close();
     assert_equals(await cosReadText(hash), content);
   }, `a ${algorithm} entry roundtrips through getFileHandle()`);
+}
+
+// Every algorithm's value is lowercase hex of exactly twice its digest length
+// in bytes, so 96 characters for "SHA-384".
+promise_test(async t => {
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    cosHash('a'.repeat(96), 'SHA-384'), {create: true});
+  assert_true(handle instanceof FileSystemFileHandle);
+}, 'getFileHandle({create:true}) accepts a lowercase 96-character SHA-384 value');
+
+promise_test(async t => {
+  await promise_rejects_js(t, TypeError,
+    navigator.crossOriginStorage.getFileHandle(cosHash('A'.repeat(96), 'SHA-384')));
+}, 'getFileHandle() rejects with TypeError for an uppercase SHA-384 value');
+
+for (const length of [64, 95, 97]) {
+  promise_test(async t => {
+    await promise_rejects_js(t, TypeError,
+      navigator.crossOriginStorage.getFileHandle(
+        cosHash('a'.repeat(length), 'SHA-384'), {create: true}));
+  }, `getFileHandle({create:true}) rejects with TypeError for a ${length}-character SHA-384 value`);
 }
 
 // Both members of CrossOriginStorageGetFileHandleHash are `required`, so

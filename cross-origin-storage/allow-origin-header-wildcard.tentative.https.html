@@ -30,14 +30,14 @@
 const {HTTPS_ORIGIN} = get_host_info();
 
 promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const content = cosUniqueContent('wildcard-no-header');
   const hash = cosHash(await cosSha256Hex(content));
   await test_driver.add_to_cross_origin_storage_public_hash_list([hash]);
 
   // The writer is a same-origin frame whose response carries no
   // Cross-Origin-Storage-Allow-Origin header.
-  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_ORIGIN);
+  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t});
   const stored = await cosRemoteStore(writer, hash, content, {origins: '*'});
   assert_true(stored.ok, `a "*" write needs no ceiling header, got ${stored.name}: ${stored.message}`);
   // A "*" write waits for user activation on a page of its top-level site
@@ -45,7 +45,7 @@ promise_test(async t => {
   // https://wicg.github.io/cross-origin-storage/#user-activation-gate
   await cosActivate();
 
-  const {ctx: reader} = await cosOpenRemoteContext(cosNextCrossSiteOrigin());
+  const {ctx: reader} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
   cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
     'a "*"-scoped entry whose hash is on the PHL is disclosed to a cross-site origin, ' +
     'whether or not its writer sent a ceiling header');

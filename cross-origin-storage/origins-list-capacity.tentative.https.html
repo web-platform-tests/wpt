@@ -46,7 +46,7 @@ promise_test(async t => {
 
 promise_test(async t => {
   await cosAutomationSetup(t, {maxOriginsListLength: 1});
-  const {ctx: reader} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx: reader} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
 
   // The first write fills the list with a same-site origin. The second, of
   // the same bytes, asks to add the cross-site reader, which is dropped.

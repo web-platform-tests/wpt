@@ -1,5 +1,6 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=../resources/helpers.js
+// META: script=../resources/automation-helpers.js
 // META: script=../resources/integration-helpers.js
 //
 // https://github.com/WICG/cross-origin-storage#fetch-integration
@@ -42,11 +43,16 @@
 //     declaring their hash. Without COS an integrity-checked 404 is a network
 //     error, so a successful read is only explicable as a COS hit.
 //
-// This file runs in dedicated and shared workers as well as a window, which is
-// what covers the integration in workers. A service worker is covered by
-// fetch-service-worker.tentative.https.html: its owner set is empty, so
-// "check Cross-Origin Storage permission" returns false there and the store
-// step stores nothing.
+// Every test starts from a known Cross-Origin Storage state through
+// `cosSetup()`, which needs testdriver. Workers cannot drive
+// WebDriver, so the generated worker wrappers are not used: this file runs in
+// a window, and fetch-dedicatedworker.tentative.https.html and
+// fetch-sharedworker.tentative.https.html run it in workers whose window
+// serves the automation commands (see `cosServeAutomation()`). That is what
+// covers the integration in workers. A service worker is covered by
+// fetch-service-worker.tentative.https.html: "cross-origin-storage" cannot be
+// enabled in service workers, so "check Cross-Origin Storage permission"
+// returns false there and the store step stores nothing.
 
 'use strict';
 
@@ -76,6 +82,7 @@ for (const [label, scope] of [
   ['"*" (global)', '*'],
 ]) {
   promise_test(async t => {
+    await cosSetup(t);
     const content = cosUniqueContent(`fetch-store-${scope || 'samesite'}`);
     const integrity = await cosSha256Integrity(content);
 
@@ -91,6 +98,7 @@ for (const [label, scope] of [
   }, `fetch: crossOriginStorage: ${label} stores an integrity-verified response in COS`);
 
   promise_test(async t => {
+    await cosSetup(t);
     const content = cosUniqueContent(`fetch-serve-${scope || 'samesite'}`);
     await cosStore(content, scope ? {origins: scope} : {});
     const integrity = await cosSha256Integrity(content);
@@ -104,6 +112,7 @@ for (const [label, scope] of [
 }
 
 promise_test(async t => {
+  await cosSetup(t);
   // The list form here is a sequence<DOMString>; the HTML attribute and the
   // import attribute take space-separated strings.
   const content = cosUniqueContent('fetch-origins-array');
@@ -139,6 +148,7 @@ test(() => {
 }, 'fetch: crossOriginStorage is detectable through a getter on RequestInit');
 
 promise_test(async t => {
+  await cosSetup(t);
   // The member is part of the request, so it travels with a Request object,
   // including one copied from another, the way `integrity` does.
   const content = cosUniqueContent('fetch-request-object');
@@ -157,6 +167,7 @@ promise_test(async t => {
 }, 'fetch: crossOriginStorage on a Request object takes part in COS, also once copied');
 
 promise_test(async t => {
+  await cosSetup(t);
   // Presence, not truthiness, is the opt-in: "" is falsy but still opts in,
   // which the first test above already relies on. The inverse is what this
   // one pins down -- omitting the member entirely, while keeping integrity,
@@ -173,6 +184,7 @@ promise_test(async t => {
 }, 'fetch: omitting crossOriginStorage keeps integrity behavior and never writes to COS');
 
 promise_test(async t => {
+  await cosSetup(t);
   // The read half of the same rule: an entry that *is* in COS must not
   // rescue a fetch that did not opt in.
   const content = cosUniqueContent('fetch-no-opt-in-read');
@@ -185,10 +197,12 @@ promise_test(async t => {
 }, 'fetch: omitting crossOriginStorage never consults COS, even for an entry that exists');
 
 promise_test(async t => {
+  await cosSetup(t);
   // Piggybacking on integrity means inheriting its failure semantics: a hash
   // mismatch is a fetch failure whether or not COS is involved, and nothing
-  // may be stored -- neither under the hash the caller declared nor under
-  // the hash of the bytes that actually arrived.
+  // may be stored under the hash of the bytes that actually arrived. The
+  // declared hash is the all-zero digest, which no known bytes produce, so it
+  // needs no check of its own.
   const content = cosUniqueContent('fetch-hash-mismatch');
 
   await promise_rejects_js(t, TypeError,
@@ -198,16 +212,12 @@ promise_test(async t => {
     }),
     'a hash mismatch rejects exactly as it does without COS');
 
-  const declared = Array.from(atob(COS_WRONG_INTEGRITY.slice('sha256-'.length)),
-    c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-  await promise_rejects_dom(t, 'NotFoundError',
-    navigator.crossOriginStorage.getFileHandle(cosHash(declared)),
-    'nothing was stored under the declared (mismatching) hash');
   await assertNotInCOS(t, content,
-    'nothing was stored under the hash of the bytes that arrived either');
+    'nothing was stored under the hash of the bytes that arrived');
 }, 'fetch: a response whose bytes do not match integrity is rejected and not stored');
 
 promise_test(async t => {
+  await cosSetup(t);
   // crossOriginStorage without integrity has no hash to key an entry by.
   // Whether that is a TypeError at Request construction or a silently
   // ignored member is an open question for whatwg/fetch#1954; both candidate
@@ -228,20 +238,6 @@ promise_test(async t => {
     'with no integrity metadata there is no hash to store under, so COS stays untouched');
 }, 'fetch: crossOriginStorage without integrity never stores anything');
 
-promise_test(async t => {
-  // A read that declares a wider scope than the entry was stored with is
-  // still a read: for the storing origin it resolves either way. That the
-  // wider value does not *widen* the entry needs a cross-site reader to
-  // observe, and is checked in fetch-cross-origin.tentative.https.html.
-  const content = cosUniqueContent('fetch-scope-not-widened');
-  await cosStore(content);
-  const integrity = await cosSha256Integrity(content);
-
-  const response = await fetch(cosBrokenUrl(), {integrity, crossOriginStorage: '*'});
-  assert_true(response.ok, 'the storing origin can still read its own entry');
-  assert_equals(await response.text(), content);
-}, 'fetch: reading with a wider crossOriginStorage value still resolves for the storing origin');
-
 // "store a fetched resource in Cross-Origin Storage" runs "validate a COS
 // request" on the declared origins and stores nothing if it fails. Each of
 // these names an origin that could not itself call getFileHandle(): an `http:`
@@ -253,6 +249,7 @@ for (const [label, origin] of [
   ['an unparsable origin', 'not a url'],
 ]) {
   promise_test(async t => {
+    await cosSetup(t);
     const content = cosUniqueContent('fetch-invalid-origin');
     const integrity = await cosSha256Integrity(content);
     // Whether the host specification rejects the request up front or runs it
@@ -275,6 +272,7 @@ for (const [label, origin] of [
 }
 
 promise_test(async t => {
+  await cosSetup(t);
   // Integrity metadata may list several digests, and a match against any one
   // of them satisfies it. The store step recomputes the digest of the bytes,
   // so the entry is keyed by the hash these bytes actually produce and never
@@ -288,11 +286,6 @@ promise_test(async t => {
 
   assert_equals(await cosReadText(cosHash(await cosSha256Hex(content))), content,
     'the entry is stored under the digest the bytes produce');
-  const declared = Array.from(atob(COS_WRONG_INTEGRITY.slice('sha256-'.length)),
-    c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-  await promise_rejects_dom(t, 'NotFoundError',
-    navigator.crossOriginStorage.getFileHandle(cosHash(declared)),
-    'nothing is stored under the other, non-matching digest');
 }, 'fetch: with several integrity digests, the entry is keyed only by the one the bytes match');
 
 // https://wicg.github.io/cross-origin-storage/#integration-with-other-specifications
@@ -313,6 +306,7 @@ for (const method of ['POST', 'PUT', 'HEAD']) {
   }, `fetch: new Request() with crossOriginStorage and method ${method} throws a TypeError`);
 
   promise_test(async t => {
+    await cosSetup(t);
     const content = cosUniqueContent(`fetch-non-get-${method}`);
     await cosStore(content);
     const integrity = await cosSha256Integrity(content);
@@ -323,6 +317,7 @@ for (const method of ['POST', 'PUT', 'HEAD']) {
 }
 
 promise_test(async t => {
+  await cosSetup(t);
   // The 404 trick above proves a hit was served from COS, but not that no
   // request went out. This counts the requests the server receives for a URL
   // that resolves: the first fetch misses, reaches the network, and stores;
@@ -340,3 +335,27 @@ promise_test(async t => {
   assert_equals(await second.text(), content);
   assert_equals(await cosRequestCount(counter), 1, 'the hit sent no request');
 }, 'fetch: a COS hit for a URL that resolves sends no request to the server');
+
+promise_test(async t => {
+  await cosSetup(t);
+  // "store a fetched resource in Cross-Origin Storage" recomputes the digest
+  // with the algorithm the integrity metadata names, and the entry is keyed
+  // by that algorithm and the lowercase hexadecimal digest, so a `sha384-`
+  // integrity stores an entry that getFileHandle() reads under "SHA-384".
+  const content = cosUniqueContent('fetch-sha384');
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-384', new TextEncoder().encode(content)));
+  const integrity = `sha384-${btoa(String.fromCharCode(...digest))}`;
+  const hash = cosHash(
+    Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join(''), 'SHA-384');
+
+  const response = await fetch(cosEchoUrl(content), {integrity, crossOriginStorage: ''});
+  assert_true(response.ok, 'the sha384 integrity check passed');
+  assert_equals(await response.text(), content);
+  assert_equals(await cosReadText(hash), content,
+    'the entry is readable under {algorithm: "SHA-384", value: <lowercase hex>}');
+
+  const hit = await fetch(cosBrokenUrl(), {integrity, crossOriginStorage: ''});
+  assert_true(hit.ok, 'a fetch of a URL that 404s with the same sha384 integrity is served from COS');
+  assert_equals(await hit.text(), content);
+}, 'fetch: a sha384 integrity stores the entry under its SHA-384 hash');

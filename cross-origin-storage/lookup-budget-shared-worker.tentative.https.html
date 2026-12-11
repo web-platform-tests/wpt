@@ -133,5 +133,23 @@ promise_test(async t => {
     'the alt site\'s budget has been opened and has lookups left, so the ' +
     `shared worker's charged read is disclosed: ${result.name}: ${result.message}`);
 }, 'a shared worker draws on its site\'s budget once a navigation the user made opened it');
+
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  const {hash} = await storeForAlt('shared-worker-activation');
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertNotDisclosed(await cosSharedWorkerRead(page, hash),
+    'before the page has user activation, the alt site\'s budget has not been ' +
+    'opened, so the shared worker\'s charged read is refused');
+
+  // Activation notification for a page opens its site's budget.
+  await cosActivateRemote(page);
+  const result = await cosSharedWorkerRead(page, hash);
+  assert_true(result.ok,
+    'once an alt-site page has user activation, the alt site\'s budget is open, so ' +
+    `the shared worker's charged read is disclosed: ${result.name}: ${result.message}`);
+}, 'a shared worker draws on its site\'s budget once the user interacts with a page of that site');
 </script>
 </body>

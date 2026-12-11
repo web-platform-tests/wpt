@@ -4,11 +4,14 @@
 <title>Cross-Origin Storage: the Cross-Origin-Storage-Allow-Origin header bounds list-scoped writes</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -25,10 +28,14 @@
 //
 // The writes here are performed inside a RemoteContext whose response carries
 // the ceiling header via `pipeHeader`, because the top-level test document has
-// no way to set that header on its own response. The global scope is exercised
-// too, to confirm it needs no header at all. A writer with no header at all is
-// covered by origins-scoping.tentative.https.html, inside a page whose own
-// header names the listed origin.
+// no way to set that header on its own response. A writer with no header at
+// all is covered by origins-scoping.tentative.https.html, inside a page whose
+// own header names the listed origin, and a "*" write with no header by
+// allow-origin-header-wildcard.tentative.https.html.
+//
+// Every test starts from a cleared state with GREASE'ing off and limits out of
+// the way, through the WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation).
 //
 // wptserve offers exactly two sites, and every cross-site pool origin belongs
 // to the same one, so a listed cross-site origin admits every other
@@ -39,36 +46,37 @@ const {HTTPS_ORIGIN} = get_host_info();
 
 // Opens a writer context at this document's own origin (same-origin, so the
 // default "self" Permissions Policy allowlist admits it) whose response
-// declares `ceiling` as its Cross-Origin-Storage-Allow-Origin header. Pass
-// ceiling: null for a writer with no header at all.
-async function openWriter(ceiling) {
-  const opts = {};
-  if (ceiling !== null) {
-    opts.pipeHeader = cosAllowOriginPipe(ceiling);
-  }
-  return cosOpenRemoteContext(HTTPS_ORIGIN, opts);
+// declares `ceiling` as its Cross-Origin-Storage-Allow-Origin header.
+function openWriter(t, ceiling) {
+  return cosOpenRemoteContext(HTTPS_ORIGIN, {t, pipeHeader: cosAllowOriginPipe(ceiling)});
 }
 
 // Opens a writer whose header is `ceiling`, has it list `originListed`, and
 // returns what `originListed` reads back. Shaped as cosRemoteRead()'s result,
 // plus the stored `content`.
-async function writeListedAndRead(label, ceiling, originListed) {
-  const {ctx: writer} = await openWriter(ceiling);
+async function writeListedAndRead(t, label, ceiling, originListed) {
+  const {ctx: writer} = await openWriter(t, ceiling);
   const content = cosUniqueContent(label);
   const hash = cosHash(await cosSha256Hex(content));
   const stored = await cosRemoteStore(writer, hash, content, {origins: [originListed]});
   assert_true(stored.ok,
     `the write succeeds whatever the ceiling, got ${stored.name}: ${stored.message}`);
 
-  const {ctx: reader} = await cosOpenRemoteContext(originListed);
+  const {ctx: reader} = await cosOpenRemoteContext(originListed, {t});
   return {result: await cosRemoteRead(reader, hash), content};
 }
+
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
 
 promise_test(async t => {
   // An origin the ceiling names is authorized: a list write from a document
   // whose header lists it is honored, and the listed origin reads it back.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originAllowed = cosNextCrossSiteOrigin();
-  const {result, content} = await writeListedAndRead(
+  const {result, content} = await writeListedAndRead(t,
     'ceiling-authorizes-listed-origin', originAllowed, originAllowed);
   cosAssertDisclosed(result, content,
     'an origin named by both the origins list and the ceiling header');
@@ -79,10 +87,11 @@ promise_test(async t => {
   // dropped list left empty, the entry falls back to the same-site baseline,
   // so a cross-site origin that was "listed" but not in the ceiling is refused
   // deterministically, by the header alone.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originInCeiling = cosNextCrossSiteOrigin();
   const originDropped = cosNextCrossSiteOrigin();
   // The ceiling names a DIFFERENT origin.
-  const {result} = await writeListedAndRead(
+  const {result} = await writeListedAndRead(t,
     'ceiling-drops-unlisted-origin', originInCeiling, originDropped);
   cosAssertNotDisclosed(result,
     'a cross-site origin listed in the write but absent from the ceiling header');
@@ -93,15 +102,16 @@ promise_test(async t => {
   // own. The header names a cross-site origin, the write lists only an origin
   // of the writer's own site, and the origin the header names stays out of
   // scope.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originInCeiling = cosNextCrossSiteOrigin();
   const originSameSite = cosNextSameSiteOrigin();
-  const {ctx: writer} = await openWriter([originInCeiling, originSameSite]);
+  const {ctx: writer} = await openWriter(t, [originInCeiling, originSameSite]);
   const content = cosUniqueContent('ceiling-is-a-bound-not-access');
   const hash = cosHash(await cosSha256Hex(content));
   const stored = await cosRemoteStore(writer, hash, content, {origins: [originSameSite]});
   assert_true(stored.ok, `write must succeed, got ${stored.name}: ${stored.message}`);
 
-  const {ctx: reader} = await cosOpenRemoteContext(originInCeiling);
+  const {ctx: reader} = await cosOpenRemoteContext(originInCeiling, {t});
   const result = await cosRemoteRead(reader, hash);
   cosAssertNotDisclosed(result,
     'an origin in the ceiling but not in this entry\'s origins list');
@@ -113,8 +123,9 @@ promise_test(async t => {
   // origin is potentially trustworthy but whose scheme is not http(s)) fails
   // the whole header closed, so even the origin the header does name
   // correctly is dropped.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result} = await writeListedAndRead(
+  const {result} = await writeListedAndRead(t,
     'ceiling-rejects-non-http-scheme', [originListed, 'wss://example.com'], originListed);
   cosAssertNotDisclosed(result,
     'a cross-site origin named by a ceiling header that also carries a wss: origin');
@@ -123,8 +134,9 @@ promise_test(async t => {
 promise_test(async t => {
   // Likewise for a plain http: origin on a non-loopback host, which is not
   // potentially trustworthy.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result} = await writeListedAndRead(
+  const {result} = await writeListedAndRead(t,
     'ceiling-rejects-untrustworthy-http', [originListed, 'http://example.com'], originListed);
   cosAssertNotDisclosed(result,
     'a cross-site origin named by a ceiling header that also carries a non-loopback http: origin');
@@ -133,8 +145,9 @@ promise_test(async t => {
 promise_test(async t => {
   // "*" does not parse to an origin, so a header carrying it fails closed
   // like any other bad token: the header can only enumerate concrete origins.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result} = await writeListedAndRead(
+  const {result} = await writeListedAndRead(t,
     'ceiling-rejects-wildcard-token', [originListed, '*'], originListed);
   cosAssertNotDisclosed(result,
     'a cross-site origin named by a ceiling header that also carries "*"');
@@ -142,8 +155,9 @@ promise_test(async t => {
 
 promise_test(async t => {
   // A token the URL parser rejects fails the whole header closed too.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result} = await writeListedAndRead(
+  const {result} = await writeListedAndRead(t,
     'ceiling-rejects-unparsable-token', [originListed, 'not-a-url'], originListed);
   cosAssertNotDisclosed(result,
     'a cross-site origin named by a ceiling header that also carries an unparsable token');
@@ -154,8 +168,9 @@ promise_test(async t => {
   // carries one alongside a valid origin stays intact, and the valid origin
   // keeps its access. Compare the tests above, where one bad token fails the
   // whole header closed.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result, content} = await writeListedAndRead(
+  const {result, content} = await writeListedAndRead(t,
     'ceiling-admits-loopback-http',
     [originListed, 'http://localhost:8000', 'http://127.0.0.1', 'http://[::1]'],
     originListed);
@@ -166,8 +181,9 @@ promise_test(async t => {
 promise_test(async t => {
   // "parse a COS scope ceiling" strips whitespace around each token and skips
   // empty ones, so stray commas do not fail the header closed.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result, content} = await writeListedAndRead(
+  const {result, content} = await writeListedAndRead(t,
     'ceiling-skips-empty-tokens', ['', ` ${originListed} `, '', ''], originListed);
   cosAssertDisclosed(result, content,
     'an origin named by a ceiling header that also carries empty tokens');
@@ -176,25 +192,12 @@ promise_test(async t => {
 promise_test(async t => {
   // A token is parsed as a URL and contributes that URL's origin, so a token
   // with a path still authorizes its origin.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const originListed = cosNextCrossSiteOrigin();
-  const {result, content} = await writeListedAndRead(
+  const {result, content} = await writeListedAndRead(t,
     'ceiling-token-with-path', `${originListed}/some/path/`, originListed);
   cosAssertDisclosed(result, content,
     'an origin named by a ceiling header token that carries a path');
 }, 'ceiling: a Cross-Origin-Storage-Allow-Origin token with a path authorizes the origin of that URL');
-
-promise_test(async t => {
-  // The global scope is governed at the read path by the Public Hash List, so a
-  // global write needs no Cross-Origin-Storage-Allow-Origin header and succeeds
-  // without one. public-hash-list.tentative.https.html covers the read path
-  // for content off the PHL, and
-  // allow-origin-header-wildcard.tentative.https.html shows the same
-  // header-less write disclosed for a resource that is on the PHL.
-  const {ctx: writer} = await openWriter(null); // no ceiling header
-  const content = cosUniqueContent('wildcard-needs-no-ceiling-header');
-  const hash = cosHash(await cosSha256Hex(content));
-  const stored = await cosRemoteStore(writer, hash, content, {origins: '*'});
-  assert_true(stored.ok, `a "*" write needs no ceiling header, got ${stored.name}: ${stored.message}`);
-}, 'ceiling: a "*"-scoped write requires no Cross-Origin-Storage-Allow-Origin header');
 </script>
 </body>

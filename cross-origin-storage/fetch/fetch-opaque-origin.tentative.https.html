@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: the fetch() integration stores nothing from an opaque origin</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
+// https://wicg.github.io/cross-origin-storage/#cos-entries
+//
+// "store a fetched resource in Cross-Origin Storage" returns at once when the
+// context is not a COS-eligible context, which a sandboxed frame without
+// allow-same-origin is not: its origin is opaque. The sandboxed frame fetches
+// bytes whose hash is on the Public Hash List with crossOriginStorage "*".
+// This document then gets user activation, which would release a pending "*"
+// write made under its top-level site, and reads the hash with GREASE'ing off,
+// so any entry the frame's fetch had stored would be disclosed to it. An
+// unsandboxed frame of this document's origin, making the same kind of fetch,
+// is the control showing that a frame's fetch does store.
+
+// Runs a COS-opted-in fetch() of `url` with crossOriginStorage "*" in a srcdoc
+// frame with the given `sandbox` attribute, or none, and resolves with
+// {ok, text} or {ok: false, name}.
+function fetchInFrame(t, url, integrity, sandbox) {
+  return new Promise((resolve) => {
+    const iframe = document.createElement('iframe');
+    if (sandbox !== undefined) {
+      iframe.sandbox = sandbox;
+    }
+    const onMessage = (e) => {
+      if (e.source === iframe.contentWindow) {
+        window.removeEventListener('message', onMessage);
+        resolve(e.data);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    t.add_cleanup(() => {
+      window.removeEventListener('message', onMessage);
+      iframe.remove();
+    });
+    iframe.srcdoc = `<script>
+      fetch(${JSON.stringify(url)},
+            {integrity: ${JSON.stringify(integrity)}, crossOriginStorage: '*'})
+        .then((r) => r.text())
+        .then((text) => parent.postMessage({ok: true, text}, '*'),
+              (e) => parent.postMessage({ok: false, name: e.name}, '*'));
+    <\/script>`;
+    document.body.appendChild(iframe);
+  });
+}
+
+// Bytes unique to the run, on the Public Hash List, served with CORS headers
+// so that an opaque origin can fetch them in CORS mode.
+async function listedResource(label) {
+  const content = cosUniqueContent(label);
+  const hash = cosHash(await cosSha256Hex(content));
+  await test_driver.add_to_cross_origin_storage_public_hash_list([hash]);
+  return {
+    content,
+    hash,
+    integrity: await cosSha256Integrity(content),
+    url: cosResourceUrl(content, 'text/plain', {origin: location.origin}),
+  };
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const opaque = await listedResource('fetch-opaque-origin');
+  const control = await listedResource('fetch-opaque-origin-control');
+
+  const fromOpaque = await fetchInFrame(t, opaque.url, opaque.integrity, 'allow-scripts');
+  assert_true(fromOpaque.ok, `the sandboxed frame's fetch itself succeeds, got ${fromOpaque.name}`);
+  assert_equals(fromOpaque.text, opaque.content);
+  const fromControl = await fetchInFrame(t, control.url, control.integrity);
+  assert_true(fromControl.ok, `the unsandboxed frame's fetch itself succeeds, got ${fromControl.name}`);
+  assert_equals(fromControl.text, control.content);
+
+  await cosActivate();
+  assert_equals(await cosReadText(control.hash), control.content,
+    'a frame of this document\'s origin stores the bytes it fetched');
+  await cosAssertNotStored(t, opaque.hash,
+    'a frame with an opaque origin stores nothing, so the top document cannot read it');
+}, 'fetch: a crossOriginStorage fetch() from a sandboxed opaque-origin frame stores nothing');
+</script>
+</body>

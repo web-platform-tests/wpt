@@ -3,7 +3,10 @@
 <title>Cross-Origin Storage: HTML integration, elements in markup</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <script src="../resources/integration-helpers.js"></script>
 <body>
 <script>
@@ -42,6 +45,7 @@ function markup({cssUrl, cssIntegrity, jsUrl, jsIntegrity}) {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const cssText = cosUniqueStylesheet('html-parser-inserted', 'cos-parser-marker');
   const jsText =
     `window.cosParserRuns = (window.cosParserRuns || 0) + 1;\n// ${cosUniqueContent('html-parser-inserted')}\n`;

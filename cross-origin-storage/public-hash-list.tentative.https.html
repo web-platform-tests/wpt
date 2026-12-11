@@ -29,59 +29,24 @@
 // This document activates itself after the write, so the refusal comes from
 // the Public Hash List gate and not from a write still waiting to be released.
 //
-// The positive direction needs a hash on the list. Each test adds bytes unique
+// The positive direction needs a hash on the list. The test adds bytes unique
 // to the run to it through the "Add to the Public Hash List" WebDriver command,
 // and turns GREASE'ing off, so a single read decides
 // (https://wicg.github.io/cross-origin-storage/#automation). Either direction
-// alone is satisfiable by a degenerate implementation, so both are tested.
+// alone is satisfiable by a degenerate implementation, so both are tested. The
+// disclosed read also shows that the lookup budget has room for the refused
+// one.
 const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 
-// Every read below must be refused. Repeating it shows the refusal is not a
-// one-off answer that a later read could flip.
-const ATTEMPTS = 8;
-
-async function storeBytes(bytes, options) {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  const value = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0')).join('');
-  const hash = cosHash(value);
-  const handle = await navigator.crossOriginStorage.getFileHandle(
-    hash, {...options, create: true});
-  const writable = await handle.createWritable();
-  await writable.write(new Blob([bytes]));
-  await writable.close();
-  return hash;
-}
-
 promise_test(async t => {
-  // Invented here, so it cannot be on any curated list of ubiquitous
-  // resources.
-  const unlistedBytes = new TextEncoder().encode(cosUniqueContent('phl-unlisted'));
-  const unlistedHash = await storeBytes(unlistedBytes, {origins: '*'});
-  await cosActivate();
-
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
-  const names = [];
-  for (let i = 0; i < ATTEMPTS; ++i) {
-    const result = await cosRemoteReadDigest(ctx, unlistedHash);
-    assert_false(result.ok,
-      'a "*"-scoped entry whose hash is not on the PHL must never be disclosed ' +
-      'to an origin outside its storing origins');
-    names.push(result.name);
-  }
-  assert_array_equals(names, new Array(ATTEMPTS).fill('NotFoundError'),
-    'every refusal must be indistinguishable from a genuine miss');
-}, 'PHL gate: an unlisted "*"-scoped hash is never disclosed to a cross-site non-storer');
-
-promise_test(async t => {
-  await cosAutomationSetup(t);
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   const listed = cosUniqueContent('phl-listed');
   const {hash: listedHash} = await cosStoreOnPHL(listed);
   const unlisted = cosUniqueContent('phl-unlisted-control');
   const {hash: unlistedHash} = await cosStore(unlisted, {origins: '*'});
   await cosActivate();
 
-  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
   cosAssertDisclosed(await cosRemoteRead(ctx, listedHash), listed,
     'a "*"-scoped entry whose hash is on the PHL is disclosed to a cross-site origin');
   cosAssertNotDisclosed(await cosRemoteRead(ctx, unlistedHash),

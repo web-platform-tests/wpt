@@ -9,7 +9,9 @@
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
 <script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
 <body>
 <script type="module">
 // https://wicg.github.io/cross-origin-storage/#derived-artifacts
@@ -22,6 +24,14 @@
 // with different options, and checks that every site gets the module its own
 // options describe. Whether a user agent reuses anything is not observable
 // here, so these tests hold whether or not it does.
+//
+// The other site reads the module once and compiles it with default options,
+// which have no page-chosen inputs and so are free to reuse, and with the
+// test's options, which a reuse charges. Each test therefore makes at most two
+// charged lookups there, and sets the cross-site lookup budget to that through
+// the "Set Cross-Origin Storage limits" WebDriver command
+// (https://wicg.github.io/cross-origin-storage/#automation), so the read never
+// depends on a budget of unknown size that earlier files may have spent.
 import {jsStringBuiltinsModule, runWasm, store, stringConstantsModule}
   from '../resources/derived-artifacts.mjs';
 
@@ -40,7 +50,11 @@ async function runThere(t, value, optionsList) {
   return result.value;
 }
 
+// One read and at most one charged reuse on the other site.
+const MAX_LOOKUPS = 2;
+
 async function check(t, bytes, options, feature, withOptions, withoutOptions) {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
   const value = await store(bytes, [HTTPS_NOTSAMESITE_ORIGIN]);
   const [first] = await runWasm(value, [options]);
   assert_implements_optional(first.imports.length === 0, feature);

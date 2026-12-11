@@ -1,5 +1,10 @@
-// META: global=window,dedicatedworker
+// META: global=window
 // META: script=resources/helpers.js
+// META: script=resources/automation-helpers.js
+//
+// The dedicated worker variant runs through
+// dedicatedworker.tentative.https.html, whose window runs the Cross-Origin
+// Storage automation commands for the worker (see `cosServeAutomation()`).
 //
 // A COS entry is reached through an ordinary FileSystemFileHandle [FS], so a
 // COS handle carries the whole FileSystemHandle surface whether or not that
@@ -25,12 +30,14 @@ async function storedHandle(label) {
 }
 
 promise_test(async t => {
+  await cosSetup(t);
   const {handle} = await storedHandle('kind');
   assert_equals(handle.kind, 'file',
     'a COS entry is a file entry, never a directory');
 }, 'kind is "file"');
 
 promise_test(async t => {
+  await cosSetup(t);
   const {handle, hash} = await storedHandle('name');
   // [FS] defines name as the last path component of the handle's locator's
   // path, and COS defines a COS entry's locator path as a single item holding
@@ -47,6 +54,7 @@ promise_test(async t => {
   // for one hash necessarily address the same entry, and isSameEntry() must
   // answer.
   // https://wicg.github.io/cross-origin-storage/#cos-file-system
+  await cosSetup(t);
   const {hash} = await storedHandle('same-entry');
   const a = await navigator.crossOriginStorage.getFileHandle(hash);
   const b = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -56,6 +64,7 @@ promise_test(async t => {
 }, 'isSameEntry() is true for two handles addressing the same hash');
 
 promise_test(async t => {
+  await cosSetup(t);
   const {handle: a} = await storedHandle('same-entry-negative-a');
   const {handle: b} = await storedHandle('same-entry-negative-b');
   assert_false(await a.isSameEntry(b),
@@ -66,6 +75,7 @@ promise_test(async t => {
   // move() is unspecified upstream, so COS follows removeEntry(), the operation [FS] does define for deleting an
   // entry: it rejects with the access result's error name when readwrite
   // access is not granted.
+  await cosSetup(t);
   const {handle, hash, content} = await storedHandle('move');
   await promise_rejects_dom(t, 'NotAllowedError', handle.move('renamed'));
 
@@ -81,6 +91,7 @@ promise_test(async t => {
   // one site destroy data other sites depend on: the operation is meaningful,
   // present, and denied. remove() is unspecified upstream
   // (WICG/file-system-access#214), so the name follows removeEntry().
+  await cosSetup(t);
   const {handle, hash, content} = await storedHandle('remove');
   await promise_rejects_dom(t, 'NotAllowedError', handle.remove());
 
@@ -103,6 +114,7 @@ promise_test(async t => {
 promise_test(async t => {
   // isSameEntry() compares COS hashes, and a create handle and a read handle
   // for one hash address the same entry.
+  await cosSetup(t);
   const {hash} = await storedHandle('same-entry-create-and-read');
   const created = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
   const read = await navigator.crossOriginStorage.getFileHandle(hash);
@@ -114,6 +126,7 @@ promise_test(async t => {
   // A COS handle compared with a handle from another file system cannot make
   // the comparison, so it rejects. The origin private file system is one such
   // file system.
+  await cosSetup(t);
   const {handle} = await storedHandle('same-entry-other-file-system');
   const root = await navigator.storage.getDirectory();
   const name = `cos-is-same-entry-${Date.now()}-${Math.random()}`;
@@ -140,6 +153,7 @@ promise_test(async t => {
 // PermissionState ("granted", "denied", or "prompt").
 
 promise_test(async t => {
+  await cosSetup(t);
   const {handle} = await storedHandle('query-permission-read-handle');
   assert_equals(await handle.queryPermission({mode: 'read'}), 'granted',
     'a handle script is already holding must not report an unusable read');
@@ -148,6 +162,7 @@ promise_test(async t => {
 }, 'queryPermission() on a read handle reports "granted" for read and "denied" for readwrite');
 
 promise_test(async t => {
+  await cosSetup(t);
   const {handle} = await storedHandle('request-permission-read-handle');
   assert_equals(await handle.requestPermission({mode: 'read'}), 'granted',
     'requesting permission on a pre-authorized handle must not prompt');

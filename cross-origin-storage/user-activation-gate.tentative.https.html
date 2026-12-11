@@ -3,11 +3,14 @@
 <title>Cross-Origin Storage: the user activation gate holds back only the global scope</title>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="/common/utils.js"></script>
 <script src="/common/get-host-info.sub.js"></script>
 <script src="/common/dispatcher/dispatcher.js"></script>
 <script src="resources/helpers.js"></script>
 <script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
 <body>
 <script>
 'use strict';
@@ -25,8 +28,10 @@
 // covered by origins-scoping.tentative.https.html, and the release of the
 // global scope by user-activation-gate-release.tentative.https.html.
 //
-// Nothing here may give this document user activation, so the file loads no
-// testdriver.
+// Nothing here may give this document user activation. The file loads
+// testdriver only for the Cross-Origin Storage WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation), which start every
+// test from a cleared state with limits out of the way and activate nothing.
 
 function assertNoActivation() {
   assert_false(navigator.userActivation.hasBeenActive,
@@ -34,6 +39,7 @@ function assertNoActivation() {
 }
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   assertNoActivation();
   const content = cosUniqueContent('gate-storer');
   const {hash} = await cosStore(content, {origins: '*'});
@@ -42,10 +48,11 @@ promise_test(async t => {
 }, 'a "*" write is readable by its writer before user activation');
 
 promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
   assertNoActivation();
   const content = cosUniqueContent('gate-same-site');
   const {hash} = await cosStore(content, {origins: '*'});
-  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin());
+  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t});
   cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
     'a same-site origin reads a "*" write through the same-site baseline before user activation');
 }, 'a "*" write is readable by same-site origins before user activation');

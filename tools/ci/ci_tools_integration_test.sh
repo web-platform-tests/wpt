@@ -10,12 +10,12 @@ main() {
 
     # wpt commands integration tests
     cd $WPT_ROOT/tools/wpt
-    pip install -U tox "virtualenv<21.16"
+    pip install -U tox
     tox
 
     # WMAS test runner integration tests
     cd $WPT_ROOT/tools/wave
-    pip install -U tox "virtualenv<21.16"
+    pip install -U tox
     tox
 }
 

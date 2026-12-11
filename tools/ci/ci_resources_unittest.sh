@@ -7,7 +7,7 @@ cd $WPT_ROOT
 
 main() {
     cd $WPT_ROOT
-    pip install -U tox "virtualenv<21.16"
+    pip install -U tox
     ./wpt install firefox browser --destination $HOME
     ./wpt install firefox webdriver --destination $HOME/firefox
     export PATH=$HOME/firefox:$PATH

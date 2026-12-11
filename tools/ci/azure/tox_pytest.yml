@@ -5,7 +5,7 @@ parameters:
 steps:
 - template: pip_install.yml
   parameters:
-    packages: 'tox "virtualenv<21.16"'
+    packages: tox
 
 - script: |
     set -eux -o pipefail

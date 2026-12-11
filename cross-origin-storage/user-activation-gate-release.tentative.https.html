@@ -26,8 +26,8 @@
 // the list through the "Add to the Public Hash List" WebDriver command, and
 // turns GREASE'ing off, so a single read decides.
 //
-// The tests run in order: the first needs a document without user activation,
-// and the later ones rely on the activation it ends with.
+// The tests run in order: the first two need a document without user
+// activation, and the later ones rely on the activation the second ends with.
 
 const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
 const WRITE_WORKER = 'resources/cos-ceiling-worker.js';
@@ -53,6 +53,22 @@ function assertWithheld(result) {
   cosAssertNotDisclosed(result,
     'a "*" write still waiting for user activation does not reach another top-level site');
 }
+
+// https://wicg.github.io/cross-origin-storage/#has-cos-user-activation
+promise_test(async t => {
+  await cosAutomationSetup(t);
+  assert_false(navigator.userActivation.hasBeenActive,
+    'the worker\'s owner must not have user activation');
+  const {content, hash} = await listedBytes('gate-unactivated-dedicated-worker');
+  const worker = new Worker(WRITE_WORKER);
+  t.add_cleanup(() => worker.terminate());
+  const written = await writeFromWorker(worker, hash, content);
+  assert_true(written.ok, `the worker's write must succeed: ${written.name}`);
+
+  // A dedicated worker takes its owner's activation, and its owner has none.
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  assertWithheld(await cosRemoteRead(reader, hash));
+}, 'a "*" write from a dedicated worker of a page without user activation waits for it');
 
 promise_test(async t => {
   await cosAutomationSetup(t);

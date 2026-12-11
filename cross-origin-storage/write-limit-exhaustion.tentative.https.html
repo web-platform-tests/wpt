@@ -81,5 +81,24 @@ promise_test(async t => {
   assert_equals(fromSibling.error, 'QuotaExceededError',
     'a same-site origin cannot sidestep the limit, which belongs to the top-level site');
 }, 'distinct writes run into a write limit that belongs to the top-level site, and rewrites stay free');
+
+promise_test(async t => {
+  // The write limit is persisted and reset on the same terms as the
+  // cross-site lookup budget: a reload does not reset it, and neither does a
+  // Clear-Site-Data header, which a site sends itself.
+  await cosAutomationSetup(t, {maxWrites: 1});
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'persists', 2);
+  assert_equals(filled.stored, 1, 'the one write the limit allows is stored');
+  assert_equals(filled.error, 'QuotaExceededError', 'the limit is spent');
+
+  await cosReloadRemote(writer);
+  assert_equals((await fillWrites(writer, 'after-reload', 1)).error, 'QuotaExceededError',
+    'a reload does not reset the write limit');
+
+  await cosClearSiteDataRemote(writer);
+  assert_equals((await fillWrites(writer, 'after-clear', 1)).error, 'QuotaExceededError',
+    'a Clear-Site-Data header does not reset the write limit');
+}, 'the write limit survives a reload and a Clear-Site-Data response header');
 </script>
 </body>

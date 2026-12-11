@@ -23,6 +23,9 @@ def main(request, response):
                server stash, and the response carries
                `Cache-Control: no-store`, so that a load that reaches the
                network always reaches this handler.
+      cors:    if present, the response carries
+               `Access-Control-Allow-Origin` set to the request's `Origin`,
+               so that another origin can fetch it in CORS mode.
       count:   a UUID. If present, responds with nothing but the number of
                requests counted under it so far, and counts nothing.
     """
@@ -64,6 +67,9 @@ def main(request, response):
         response.headers.set(b"Cache-Control", b"no-store")
 
     response.headers.set(b"Content-Type", content_type)
+    if b"cors" in request.GET:
+        response.headers.set(b"Access-Control-Allow-Origin",
+                             request.headers.get(b"Origin", b"*"))
     if b"allow" in request.GET:
         response.headers.set(b"Cross-Origin-Storage-Allow-Origin",
                              request.GET.first(b"allow"))

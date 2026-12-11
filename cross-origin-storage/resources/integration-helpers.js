@@ -18,14 +18,23 @@ function cosAddAllow_(params, allow) {
   }
 }
 
-// A same-origin URL that serves exactly `content` as `type`, optionally with a
+// A URL that serves exactly `content` as `type`, optionally with a
 // `Cross-Origin-Storage-Allow-Origin` response header. The integrations read
 // a list-form scope ceiling from the fetched resource's own response, so this
-// is how a test authorizes listed origins for a host integration write.
-function cosResourceUrl(content, type = 'text/plain', {allow} = {}) {
+// is how a test authorizes listed origins for a host integration write. The
+// URL is same-origin unless `origin` names another origin to serve it from.
+function cosResourceUrl(content, type = 'text/plain', {allow, origin} = {}) {
   const params = new URLSearchParams({content, type});
   cosAddAllow_(params, allow);
-  return `${COS_RESOURCE_URL}?${params}`;
+  if (origin === undefined) {
+    return `${COS_RESOURCE_URL}?${params}`;
+  }
+  // Served from `origin`, with CORS headers, so this document can fetch it in
+  // CORS mode, as `integrity` requires of a cross-origin request.
+  params.set('cors', '');
+  const url = new URL(COS_RESOURCE_URL);
+  url.search = params;
+  return new URL(url.pathname + url.search, origin).href;
 }
 
 // Like `cosResourceUrl()`, but every request for the returned `url` is

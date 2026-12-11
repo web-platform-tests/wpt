@@ -120,6 +120,28 @@ async function cosOpenFromRemoteAndClose(ctx, url) {
   }, [url]);
 }
 
+// Reloads the page behind the RemoteContext `ctx` by script and waits until
+// it runs again. A reload keeps the URL, so the executor comes back under the
+// same UUID and `ctx` keeps working.
+async function cosReloadRemote(ctx) {
+  // Reload after returning, so the reply leaves before the page unloads.
+  await ctx.execute_script(() => {
+    setTimeout(() => location.reload(), 0);
+  });
+  await ctx.execute_script(() => true);
+}
+
+// Has the page behind the RemoteContext `ctx` fetch a response from its own
+// origin that carries `Clear-Site-Data: "storage"`.
+async function cosClearSiteDataRemote(ctx) {
+  const ok = await ctx.execute_script(async () => {
+    const response = await fetch('/common/blank.html?pipe=' +
+      'header(Clear-Site-Data,%22storage%22)|header(Cache-Control,no-store)');
+    return response.ok;
+  });
+  assert_true(ok, 'the Clear-Site-Data response arrived');
+}
+
 // Closes the top-level page behind the RemoteContext `ctx`, which script
 // opened, once the reply to this call has left.
 async function cosCloseRemote(ctx) {

@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: the maximum origins list length</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storage-limits
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// The maximum origins list length bounds an entry's origins list in two
+// places. "validate a COS request" rejects a supplied list longer than it
+// with a TypeError, counting the candidates as supplied, before
+// deduplication. "upgrade resource visibility" drops an origin that a later
+// write would add to a list already at capacity, and the write succeeds.
+// The length is implementation-defined, so the test sets it to 1 through the
+// "Set Cross-Origin Storage limits" WebDriver command.
+//
+// The listed origins rely on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names them.
+
+const {HTTPS_REMOTE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxOriginsListLength: 1});
+  const content = cosUniqueContent('list-capacity-validate');
+  const hash = cosHash(await cosSha256Hex(content));
+  await promise_rejects_js(t, TypeError,
+    navigator.crossOriginStorage.getFileHandle(hash,
+      {create: true, origins: [HTTPS_NOTSAMESITE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN]}),
+    'two copies of one origin exceed a length of 1, since duplicates count');
+  const {handle} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  assert_true(handle instanceof FileSystemFileHandle, 'a list of one is accepted');
+}, 'a supplied origins list longer than the maximum rejects with TypeError');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxOriginsListLength: 1});
+  const {ctx: reader} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+
+  // The first write fills the list with a same-site origin. The second, of
+  // the same bytes, asks to add the cross-site reader, which is dropped.
+  const content = cosUniqueContent('list-capacity-upgrade');
+  const {hash} = await cosStore(content, {origins: [HTTPS_REMOTE_ORIGIN]});
+  await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  cosAssertNotDisclosed(await cosRemoteRead(reader, hash),
+    'an origin a later write would add to a list at capacity');
+
+  // Control: listed on an entry of its own, the same reader is admitted.
+  const control = cosUniqueContent('list-capacity-control');
+  const {hash: controlHash} = await cosStore(control, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  cosAssertDisclosed(await cosRemoteRead(reader, controlHash), control,
+    'the same origin, listed on an entry with room');
+}, 'a later write drops an origin that would exceed the maximum, and still succeeds');
+</script>
+</body>

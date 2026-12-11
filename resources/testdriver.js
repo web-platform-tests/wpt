@@ -2525,6 +2525,10 @@
          *                                       per site.
          * @param {number} [limits.maxWrites] - The maximum number of writes
          *                                      per site.
+         * @param {number} [limits.maxOriginsListLength] - The maximum number
+         *                                                of origins in an
+         *                                                entry's origins
+         *                                                list.
          * @param {boolean} [limits.grease] - false to stop the user agent
          *                                    from GREASE'ing, true to allow
          *                                    it again.

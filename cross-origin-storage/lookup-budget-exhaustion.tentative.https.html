@@ -71,5 +71,45 @@ promise_test(async t => {
   cosAssertDisclosed(await cosRemoteRead(second, ownHash), own,
     'an origin reading what it stored under the same top-level site is never charged');
 }, 'charged lookups run out at the budget, stay refused as misses, and leave own reads free');
+
+promise_test(async t => {
+  // A miss discloses as much as a hit, so it is charged the same.
+  await cosAutomationSetup(t, {maxLookups: 2});
+  const content = cosUniqueContent('budget-misses');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  for (let i = 1; i <= 2; ++i) {
+    const miss = await cosRemoteRead(reader, cosMissingHash());
+    assert_equals(miss.name, 'NotFoundError', `lookup ${i} is a miss`);
+  }
+  const result = await cosRemoteRead(reader, hash);
+  assert_false(result.ok, 'two misses spent the budget, so a read the reader is entitled to is refused');
+  assert_equals(result.name, 'NotFoundError', 'a refusal is a plain miss');
+}, 'a charged lookup that misses spends the budget like one that hits');
+
+promise_test(async t => {
+  // The budget persists across page loads, and only the user's own clearing
+  // of site data resets it: a Clear-Site-Data header, which a site sends
+  // itself, must not.
+  await cosAutomationSetup(t, {maxLookups: 1});
+  const content = cosUniqueContent('budget-persists');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the one charged read the budget allows');
+  assert_false((await cosRemoteRead(reader, hash)).ok, 'the budget is spent');
+
+  await cosReloadRemote(reader);
+  const afterReload = await cosRemoteRead(reader, hash);
+  assert_false(afterReload.ok, 'a reload does not reset the budget');
+  assert_equals(afterReload.name, 'NotFoundError', 'a refusal is a plain miss');
+
+  await cosClearSiteDataRemote(reader);
+  const afterClear = await cosRemoteRead(reader, hash);
+  assert_false(afterClear.ok, 'a Clear-Site-Data header does not reset the budget');
+  assert_equals(afterClear.name, 'NotFoundError', 'a refusal is a plain miss');
+}, 'the budget survives a reload and a Clear-Site-Data response header');
 </script>
 </body>

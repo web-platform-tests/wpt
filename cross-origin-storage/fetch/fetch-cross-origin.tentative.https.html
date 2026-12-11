@@ -204,6 +204,26 @@ promise_test(async t => {
     'the resource\'s own header does authorize it');
 }, 'fetch, cross-origin: the scope ceiling comes from the fetched resource, never from the loading document');
 
+promise_test(async t => {
+  // A cross-origin resource reaches the page as a CORS filtered response,
+  // which does not expose the Cross-Origin-Storage-Allow-Origin header. The
+  // user agent reads the ceiling from the internal response, so the header
+  // still authorizes the listed origin.
+  const {ctx, origin} = await openCrossSite();
+  const content = cosUniqueContent('fetch-cors-ceiling');
+  const integrity = await cosSha256Integrity(content);
+  const url = cosResourceUrl(content, 'text/plain',
+                             {allow: origin, origin: cosNextCrossSiteOrigin()});
+  const response = await fetch(url, {integrity, crossOriginStorage: [origin]});
+  assert_equals(response.type, 'cors', 'the resource is fetched cross-origin, in CORS mode');
+  assert_equals(response.headers.get('Cross-Origin-Storage-Allow-Origin'), null,
+    'the header is not exposed to the page');
+  assert_equals(await response.text(), content, 'the storing fetch itself succeeded');
+
+  assertFetchDisclosed(await remoteFetchProbe(ctx, integrity, [origin]), content,
+    'the listed origin, which the cross-origin resource\'s header names');
+}, 'fetch, cross-origin: a cross-origin resource\'s own header sets the scope ceiling');
+
 for (const [label, allowFor] of [
   ['"*"', () => '*'],
   ['a header that also names a non-potentially-trustworthy origin',

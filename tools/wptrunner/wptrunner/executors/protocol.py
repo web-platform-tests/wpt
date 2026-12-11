@@ -1333,6 +1333,10 @@ class CrossOriginStorageProtocolPart(ProtocolPart):
     def add_to_cross_origin_storage_public_hash_list(self, hashes):
         pass
 
+    @abstractmethod
+    def end_cross_origin_storage_windows(self):
+        pass
+
 class DevicePostureProtocolPart(ProtocolPart):
     """Protocol part for Device Posture"""
     __metaclass__ = ABCMeta

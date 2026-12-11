@@ -760,6 +760,10 @@
     window.test_driver_internal.add_to_cross_origin_storage_public_hash_list = function(hashes) {
         return create_action("add_to_cross_origin_storage_public_hash_list", {hashes});
     };
+
+    window.test_driver_internal.end_cross_origin_storage_windows = function() {
+        return create_action("end_cross_origin_storage_windows", {});
+    };
   
   
     window.test_driver_internal.bidi.speculation.prefetch_status_updated.subscribe =

@@ -24,7 +24,7 @@
 // so the test sets it through the "Set Cross-Origin Storage limits" WebDriver
 // command (https://wicg.github.io/cross-origin-storage/#automation), and starts
 // from and leaves behind a cleared state through "Reset Cross-Origin Storage".
-// It writes as top-level pages on the alt site.
+// Most tests write as top-level pages on the alt site.
 
 const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN} = get_host_info();
 
@@ -100,5 +100,35 @@ promise_test(async t => {
   assert_equals((await fillWrites(writer, 'after-clear', 1)).error, 'QuotaExceededError',
     'a Clear-Site-Data header does not reset the write limit');
 }, 'the write limit survives a reload and a Clear-Site-Data response header');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxWrites: 1});
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'window', 2);
+  assert_equals(filled.stored, 1, 'the one write the limit allows is stored');
+  assert_equals(filled.error, 'QuotaExceededError', 'the limit is spent');
+
+  await test_driver.end_cross_origin_storage_windows();
+  const next = await fillWrites(writer, 'next-window', 2);
+  assert_equals(next.stored, 1, 'once the window has passed, the limit allows a write again');
+  assert_equals(next.error, 'QuotaExceededError', 'the new window has the same limit');
+}, 'a spent write limit comes back once its window has passed');
+
+promise_test(async t => {
+  // The write limit has a byte allowance next to its count, so a few large
+  // writes run out of bytes while the count still has room.
+  await cosAutomationSetup(t, {maxWrites: 100, maxWriteBytes: 1000});
+  const sized = (label, length) => {
+    const prefix = cosUniqueContent(label);
+    return prefix + 'x'.repeat(length - prefix.length);
+  };
+  const first = sized('write-bytes-first', 600);
+  await cosStore(first);
+  await promise_rejects_dom(t, 'QuotaExceededError', cosStore(sized('write-bytes-second', 600)),
+    '1200 bytes exceed the 1000 the window allows, with 98 writes left');
+  await cosStore(sized('write-bytes-third', 300));
+  // Rewriting bytes this origin already stored here is free, bytes included.
+  await cosStore(first);
+}, 'distinct writes run into the byte allowance of the write limit, while smaller ones still fit');
 </script>
 </body>

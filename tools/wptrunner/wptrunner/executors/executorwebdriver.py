@@ -1003,6 +1003,9 @@ class WebDriverCrossOriginStorageProtocolPart(CrossOriginStorageProtocolPart):
         body = {"hashes": hashes}
         return self.webdriver.send_session_command("POST", "cross-origin-storage/public-hash-list", body)
 
+    def end_cross_origin_storage_windows(self):
+        return self.webdriver.send_session_command("POST", "cross-origin-storage/end-windows", {})
+
 
 class WebDriverBidiDigitalCredentialsProtocolPart(DigitalCredentialsProtocolPart):
     def setup(self):

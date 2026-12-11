@@ -810,6 +810,9 @@ class MarionetteCrossOriginStorageProtocolPart(CrossOriginStorageProtocolPart):
     def add_to_cross_origin_storage_public_hash_list(self, hashes):
         raise NotImplementedError("add_to_cross_origin_storage_public_hash_list not yet implemented")
 
+    def end_cross_origin_storage_windows(self):
+        raise NotImplementedError("end_cross_origin_storage_windows not yet implemented")
+
 
 class MarionetteVirtualPressureSourceProtocolPart(VirtualPressureSourceProtocolPart):
     def setup(self):

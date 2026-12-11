@@ -111,5 +111,25 @@ promise_test(async t => {
   assert_false(afterClear.ok, 'a Clear-Site-Data header does not reset the budget');
   assert_equals(afterClear.name, 'NotFoundError', 'a refusal is a plain miss');
 }, 'the budget survives a reload and a Clear-Site-Data response header');
+
+promise_test(async t => {
+  // The "End Cross-Origin Storage windows" WebDriver command moves the
+  // window's start back by a full lookup window, so the next charged lookup
+  // finds the window over and starts a new one.
+  await cosAutomationSetup(t, {maxLookups: 1});
+  const content = cosUniqueContent('budget-window');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the one charged read the budget allows');
+  assert_false((await cosRemoteRead(reader, hash)).ok, 'the budget is spent');
+
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'once the lookup window has passed, the budget is available again');
+  assert_false((await cosRemoteRead(reader, hash)).ok,
+    'the new window has the same budget, which this read exceeds');
+}, 'a spent budget comes back once its lookup window has passed');
 </script>
 </body>

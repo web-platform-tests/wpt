@@ -557,6 +557,17 @@ class SetCrossOriginStorageLimitsAction:
         self.logger.debug("Setting Cross-Origin Storage limits to %s" % limits)
         return self.protocol.cross_origin_storage.set_cross_origin_storage_limits(limits)
 
+class EndCrossOriginStorageWindowsAction:
+    name = "end_cross_origin_storage_windows"
+
+    def __init__(self, logger, protocol):
+        self.logger = logger
+        self.protocol = protocol
+
+    def __call__(self, payload):
+        self.logger.debug("Ending Cross-Origin Storage windows")
+        return self.protocol.cross_origin_storage.end_cross_origin_storage_windows()
+
 class AddToCrossOriginStoragePublicHashListAction:
     name = "add_to_cross_origin_storage_public_hash_list"
 
@@ -740,6 +751,7 @@ actions = [ClickAction,
            ResetCrossOriginStorageAction,
            SetCrossOriginStorageLimitsAction,
            AddToCrossOriginStoragePublicHashListAction,
+           EndCrossOriginStorageWindowsAction,
            RunBounceTrackingMitigationsAction,
            CreateVirtualPressureSourceAction,
            UpdateVirtualPressureSourceAction,

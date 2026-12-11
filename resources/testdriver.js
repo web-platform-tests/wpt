@@ -2525,6 +2525,10 @@
          *                                       per site.
          * @param {number} [limits.maxWrites] - The maximum number of writes
          *                                      per site.
+         * @param {number} [limits.maxWriteBytes] - The maximum number of
+         *                                          bytes written per site.
+         * @param {number} [limits.storageLimit] - The maximum number of bytes
+         *                                         each origin may hold.
          * @param {number} [limits.maxOriginsListLength] - The maximum number
          *                                                of origins in an
          *                                                entry's origins
@@ -2558,6 +2562,22 @@
          */
         add_to_cross_origin_storage_public_hash_list: function(hashes) {
             return window.test_driver_internal.add_to_cross_origin_storage_public_hash_list(hashes);
+        },
+
+        /**
+         * Ends the current window of every site's Cross-Origin Storage
+         * cross-site lookup budget and write limit, as if their time windows
+         * had passed. Nothing else changes.
+         *
+         * Matches the `End Cross-Origin Storage windows
+         * <https://wicg.github.io/cross-origin-storage/#automation-end-windows>`_
+         * WebDriver command.
+         *
+         * @returns {Promise} Fulfilled once the windows have ended. Rejected
+         *                    in case the WebDriver command errors out.
+         */
+        end_cross_origin_storage_windows: function() {
+            return window.test_driver_internal.end_cross_origin_storage_windows();
         },
 
         /**
@@ -2983,6 +3003,10 @@
 
         async add_to_cross_origin_storage_public_hash_list(hashes) {
             throw new Error("add_to_cross_origin_storage_public_hash_list() is not implemented by testdriver-vendor.js");
+        },
+
+        async end_cross_origin_storage_windows() {
+            throw new Error("end_cross_origin_storage_windows() is not implemented by testdriver-vendor.js");
         }
     };
 })();

@@ -178,6 +178,7 @@ the global scope.
 .. js:autofunction:: test_driver.reset_cross_origin_storage
 .. js:autofunction:: test_driver.set_cross_origin_storage_limits
 .. js:autofunction:: test_driver.add_to_cross_origin_storage_public_hash_list
+.. js:autofunction:: test_driver.end_cross_origin_storage_windows
 ```
 
 ### Device Posture ###

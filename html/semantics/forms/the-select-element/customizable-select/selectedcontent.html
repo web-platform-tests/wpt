@@ -27,48 +27,52 @@ select, ::picker(select) {
 </form>
 
 <script>
+function checkedClone(selectedcontent) {
+  return selectedcontent.querySelector(':scope > option:checked');
+}
+
 promise_test(async () => {
-  const optionOne = document.querySelector('option.one');
-  const optionTwo = document.querySelector('option.two');
-  const selectedcontent = document.querySelector('selectedcontent');
   const select = document.querySelector('select');
-  const spanTwo = document.querySelector('span.two');
+  const optionOne = select.options[0];
+  const optionTwo = select.options[1];
+  const selectedcontent = document.querySelector('selectedcontent');
+  const spanTwo = optionTwo.querySelector('span.two');
   const form = document.querySelector('form');
   const button = document.querySelector('button');
 
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     'The innerHTML of <selectedcontent> should initially match the innerHTML of the selected <option>.');
 
   select.value = 'two';
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'The innerHTML of <selectedcontent> should change after the selected option is changed.');
 
   let oldInnerHTML = optionTwo.innerHTML;
   spanTwo.textContent = 'new span';
-  assert_equals(selectedcontent.innerHTML, oldInnerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
     '<selectedcontent> should not respond to <option> text content changes.');
 
   spanTwo.appendChild(document.createElement('div'));
-  assert_equals(selectedcontent.innerHTML, oldInnerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
     '<selectedcontent> should not respond to new elements being added to descendants of <option>.');
 
   spanTwo.setAttribute('data-foo', 'bar');
-  assert_equals(selectedcontent.innerHTML, oldInnerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
     '<selectedcontent> should not respond to attributes being added to descendants of <option>.');
 
   select.value = select.value;
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
-    '<selectedcontent> should be updated in response to re-assigning select.value.');
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
+    '<selectedcontent> should not be updated in response to re-assigning select.value.');
 
   spanTwo.firstElementChild.remove();
   select.selectedIndex = select.selectedIndex;
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
-    '<selectedcontent> should be updated in response to re-assigning select.selectedIndex.');
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
+    '<selectedcontent> should not be updated in response to re-assigning select.selectedIndex.');
 
   form.reset();
   assert_equals(select.value, 'one',
     'form.reset() should change the selects value to one.');
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     'The innerHTML of <selectedcontent> should be updated in response to a form reset.');
 
   await test_driver.bless();
@@ -76,24 +80,24 @@ promise_test(async () => {
   await test_driver.click(optionTwo);
   assert_equals(select.value, 'two',
     'Clicking on another option should change select.value.');
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
     'Clicking on an option element should update the <selectedcontent>.');
 
   selectedcontent.remove();
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, oldInnerHTML,
     'Removing the <selectedcontent> from the <select> should not make it clear its contents.');
   button.appendChild(selectedcontent);
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'Re-inserting the <selectedcontent> should make it update its contents.');
 
   optionTwo.remove();
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     'The innerHTML of <selectedcontent> should be updated in response to selected <option> removal.');
   optionOne.remove();
   await new Promise(queueMicrotask);
   assert_equals(selectedcontent.innerHTML, '',
-    'The content of <selectedcontent> should be cleared if there is no selected <option>.');
+    'The content of <selectedcontent> should be cleared if there are no <option>s.');
 }, 'The <selectedcontent> element should reflect the HTML contents of the selected <option>.');
 </script>
 
@@ -111,22 +115,22 @@ promise_test(async () => {
   const select = document.getElementById('select2');
   const button = select.querySelector('button');
   const selectedcontent = select.querySelector('selectedcontent');
-  assert_equals(selectedcontent.textContent, 'one',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'one',
     'selectedcontent should initially be one.');
 
   const selectedcontent2 = document.createElement('selectedcontent');
   button.appendChild(selectedcontent2);
   select.value = 'two';
-  assert_equals(selectedcontent.textContent, 'two',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'two',
     'First selectedcontent should be kept up to date.');
-  assert_equals(selectedcontent2.textContent, 'two',
+  assert_equals(checkedClone(selectedcontent2)?.textContent, 'two',
     'Second selectedcontent should be kept up to date.');
 
   button.insertBefore(selectedcontent2, selectedcontent);
   select.value = 'one';
-  assert_equals(selectedcontent.textContent, 'one',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'one',
     'Second selectedcontent in tree order should be kept up to date after another is inserted.');
-  assert_equals(selectedcontent2.textContent, 'one',
+  assert_equals(checkedClone(selectedcontent2)?.textContent, 'one',
     'First selectedcontent in tree order should be kept up to date.');
 
   selectedcontent.textContent = 'two';
@@ -135,19 +139,19 @@ promise_test(async () => {
     'selectedcontent should not have its children modified after removal.');
 
   select.value = 'three';
-  assert_equals(selectedcontent2.textContent, 'three',
+  assert_equals(checkedClone(selectedcontent2)?.textContent, 'three',
     'Remaining selectedcontent should be kept up to date.');
   assert_equals(selectedcontent.textContent, 'two',
     'Removed selectedcontent should not be kept up to date.');
 
   button.insertBefore(selectedcontent, selectedcontent2);
-  assert_equals(selectedcontent.textContent, 'three',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'three',
     'Inserted selectedcontent should be updated.');
-  assert_equals(selectedcontent2.textContent, 'three',
+  assert_equals(checkedClone(selectedcontent2)?.textContent, 'three',
     'Second selectedcontent in tree order should be updated when another is inserted.');
 
   selectedcontent.remove();
-  assert_equals(selectedcontent2.textContent, 'three',
+  assert_equals(checkedClone(selectedcontent2)?.textContent, 'three',
     'Remaining selectedcontent should be updated when first in tree order is removed.');
 }, 'When there are multiple <selectedcontent> elements, both of them should be kept up to date.');
 
@@ -163,12 +167,11 @@ promise_test(async () => {
     '<selectedcontent> should not be updated when appending to a disconnected select.');
 
   select.value = 'two';
-  assert_equals(selectedcontent.textContent, 'two',
-    '<selectedcontent> should be updated when changing value of a disconnected select.');
-  selectedcontent.innerHTML = '';
+  assert_equals(selectedcontent.textContent, '',
+    '<selectedcontent> should not be updated when changing value of a disconnected select, as it has no clones yet.');
 
   document.body.appendChild(select);
-  assert_equals(selectedcontent.textContent, 'two',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'two',
     '<selectedcontent> should be updated when <select> is connected to the document.');
 }, '<seletedcontent> behavior in disconnected <select>.');
 
@@ -184,45 +187,45 @@ function makeOptionSelectedSelect() {
 
 test(() => {
   const select = makeOptionSelectedSelect();
-  const optionTwo = select.querySelector('option.two');
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.innerHTML, select.querySelector('option.one').innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, select.options[0].innerHTML,
     'The <selectedcontent> should initially reflect the selected <option>.');
 
   optionTwo.selected = true;
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'Setting HTMLOptionElement.selected should synchronously update the <selectedcontent>.');
 }, 'Setting HTMLOptionElement.selected updates the <selectedcontent>.');
 
 test(() => {
   const select = makeOptionSelectedSelect();
-  const optionTwo = select.querySelector('option.two');
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
   optionTwo.setAttribute('selected', '');
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'Setting the selected content attribute should synchronously update the <selectedcontent>.');
 }, 'Setting the option selected attribute updates the <selectedcontent>.');
 
 promise_test(async () => {
   const select = makeOptionSelectedSelect();
-  const optionTwo = select.querySelector('option.two');
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
   let mutationCount = 0;
   const observer = new MutationObserver(() => mutationCount++);
   observer.observe(selectedcontent, {childList: true, subtree: true});
 
   optionTwo.selected = true;
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'The <selectedcontent> should be updated synchronously.');
 
-  // Wait a task to ensure no redundant async update fires.
+  // Wait a task to ensure no async update fires either.
   await new Promise(resolve => step_timeout(resolve, 0));
-  assert_equals(mutationCount, 1,
-    'Only one mutation batch should fire (the synchronous update), not a redundant async one.');
+  assert_equals(mutationCount, 0,
+    'No mutation should fire, as only the selectedness of the cloned options changes.');
   observer.disconnect();
-}, 'Setting HTMLOptionElement.selected does not cause a redundant async selectedcontent update.');
+}, 'Setting HTMLOptionElement.selected does not replace the children of <selectedcontent>.');
 
 test(() => {
   const form = document.createElement('form');
@@ -234,61 +237,62 @@ test(() => {
     </select>`;
   document.body.appendChild(form);
   const select = form.querySelector('select');
-  const optionOne = select.querySelector('option.one');
-  const optionTwo = select.querySelector('option.two');
+  const optionOne = select.options[0];
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'The <selectedcontent> should initially reflect the option with the selected attribute.');
 
   select.value = 'one';
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     'Changing select.value should update the <selectedcontent>.');
 
   form.reset();
   assert_equals(select.value, 'two',
     'form.reset() should restore select.value to two.');
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML,
     'form.reset() should update the <selectedcontent> to the default selected option.');
 }, 'form.reset() updates <selectedcontent> when an option has the selected attribute.');
 
 test(() => {
   const select = makeOptionSelectedSelect();
-  const optionOne = select.querySelector('option.one');
-  const optionTwo = select.querySelector('option.two');
+  const optionOne = select.options[0];
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
   optionTwo.selected = true;
-  assert_equals(selectedcontent.innerHTML, optionTwo.innerHTML);
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionTwo.innerHTML);
 
   optionTwo.selected = false;
   assert_equals(select.value, optionOne.value,
     'Deselecting the second option in single-select should fall back to selecting the first enabled option.');
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     'Setting HTMLOptionElement.selected = false should update <selectedcontent> to the newly selected option.');
 }, 'Setting HTMLOptionElement.selected = false updates the <selectedcontent>.');
 
 test(() => {
   const select = makeOptionSelectedSelect();
-  const optionOne = select.querySelector('option.one');
-  const optionTwo = select.querySelector('option.two');
+  const optionOne = select.options[0];
+  const optionTwo = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
+  const originalInnerHTML = optionOne.innerHTML;
 
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML);
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, originalInnerHTML);
 
   optionOne.innerHTML = '<span class=modified>modified span</span> one';
-  assert_not_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_not_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML,
     '<selectedcontent> should not automatically observe DOM modifications inside <option>.');
 
   optionOne.selected = true;
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
-    'Re-assigning option.selected = true on an already-selected option should update <selectedcontent>.');
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, originalInnerHTML,
+    'Re-assigning option.selected = true on an already-selected option should not update <selectedcontent>.');
 
   optionOne.innerHTML = '<span class=modified>modified again</span> one';
   optionTwo.selected = false;
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
-    'Setting option.selected = false on an already-unselected option should update <selectedcontent>.');
-}, 'Setting option.selected updates the <selectedcontent> even without changing selectedness.');
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, originalInnerHTML,
+    'Setting option.selected = false on an already-unselected option should not update <selectedcontent>.');
+}, 'Setting option.selected without changing selectedness does not update the <selectedcontent>.');
 
 test(() => {
   const select = document.createElement('select');
@@ -298,15 +302,15 @@ test(() => {
     <option class=one selected>one</option>
     <option class=two>two</option>`;
   document.body.appendChild(select);
-  const optionOne = select.querySelector('option.one');
+  const optionOne = select.options[0];
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML);
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, optionOne.innerHTML);
 
   optionOne.selected = false;
-  assert_equals(selectedcontent.innerHTML, '',
-    'Setting option.selected = false in a listbox where no option remains selected should clear <selectedcontent>.');
-}, 'Setting option.selected = false in a listbox clears the <selectedcontent>.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'Setting option.selected = false in a listbox where no option remains selected should leave no checked option in <selectedcontent>.');
+}, 'Setting option.selected = false in a listbox unchecks the option in the <selectedcontent>.');
 
 promise_test(async () => {
   const select = document.createElement('select');
@@ -315,19 +319,19 @@ promise_test(async () => {
     <option id=a disabled>A</option>
     <option id=b disabled>B</option>`;
   document.body.appendChild(select);
-  const a = select.querySelector('#a');
-  const b = select.querySelector('#b');
+  const a = select.options[0];
+  const b = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
   assert_equals(select.value, '');
-  assert_equals(selectedcontent.innerHTML, '');
+  assert_equals(checkedClone(selectedcontent), null);
 
   a.disabled = false;
   b.remove();
   assert_equals(select.value, 'A');
 
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, a.innerHTML,
+  assert_equals(checkedClone(selectedcontent)?.innerHTML, a.innerHTML,
     'Removing an unselected option that triggers selectedness setting should update <selectedcontent> after microtask.');
 }, 'Removing an unselected option when another option became enabled updates <selectedcontent>.');
 </script>

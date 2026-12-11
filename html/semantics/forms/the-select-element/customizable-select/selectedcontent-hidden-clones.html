@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>An author's display declaration for option elements doesn't reveal the unchecked clones in selectedcontent</title>
+<link rel=help href="https://html.spec.whatwg.org/#the-select-element-2">
+<link rel=help href="https://drafts.csswg.org/css-display-4/#propdef-display-visibility">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+option { display: grid; }
+.important option { display: flex !important; }
+</style>
+<div id=log></div>
+
+<select id=single>
+  <button><selectedcontent></selectedcontent></button>
+  <option>one</option>
+  <option selected>two</option>
+</select>
+
+<select id=multiple multiple>
+  <button><selectedcontent></selectedcontent></button>
+  <option selected>one</option>
+  <option>two</option>
+</select>
+
+<div class=important>
+  <select id=important>
+    <button><selectedcontent></selectedcontent></button>
+    <option>one</option>
+    <option selected>two</option>
+  </select>
+</div>
+
+<script>
+function displays(select) {
+  return [...select.querySelectorAll("selectedcontent > option")].map(clone => `${clone.textContent} ${getComputedStyle(clone).display}`);
+}
+
+test(() => {
+  assert_array_equals(displays(single), ["one none", "two grid"]);
+}, "A select without the multiple attribute");
+
+test(() => {
+  assert_array_equals(displays(multiple), ["one grid", "two none"]);
+}, "A select with the multiple attribute");
+
+test(() => {
+  assert_array_equals(displays(important), ["one none", "two flex"]);
+}, "An !important author declaration doesn't reveal the unchecked clones either");
+</script>

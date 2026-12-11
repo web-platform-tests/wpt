@@ -60,7 +60,7 @@ promise_test(async () => {
   select.insertBefore(button, select.querySelector('option'));
   assert_equals(window.scinsertion.selectedcontentbefore, '',
     'The selectedcontent should be empty before post-connection steps.');
-  assert_equals(window.scinsertion.selectedcontentafter, 'one',
+  assert_equals(window.scinsertion.selectedcontentafter, '<option>one</option><option>two</option>',
     'The selectedcontent should be updated after post-connection steps.');
 }, 'Selectedcontent element insertion steps.');
 </script>
@@ -95,12 +95,19 @@ promise_test(async () => {
       document.getElementById('select3').querySelector('selectedcontent').innerHTML`;
   container.appendChild(scriptafter);
 
-  // See comment in "Selectedcontent element insertion steps" test.
+  // See comment in "Selectedcontent element insertion steps" test. Option
+  // elements have no post-connection steps, so neither script sees an update.
   select.appendChild(container);
-  assert_equals(window.optioninsertion.selectedcontentbefore, 'one',
-    'The selectedcontent should not be updated yet before option post-connection steps.');
-  assert_equals(window.optioninsertion.selectedcontentafter, 'two',
-    'The selectedcontent should be updated after option post-connection steps.');
+  assert_equals(window.optioninsertion.selectedcontentbefore, '<option>one</option>',
+    'The selectedcontent should not be updated before the post-connection steps.');
+  assert_equals(window.optioninsertion.selectedcontentafter, '<option>one</option>',
+    'The selectedcontent should not be updated after the post-connection steps.');
+  await new Promise(queueMicrotask);
+  const selectedcontent = select.querySelector('selectedcontent');
+  assert_equals(selectedcontent.innerHTML, '<option>one</option><option>two</option>',
+    'The selectedcontent should contain every option after a microtask.');
+  assert_equals(selectedcontent.querySelector(':scope > option:checked').innerHTML, 'two',
+    'The clone of the inserted option should be checked after a microtask.');
 }, 'Option element insertion steps.');
 </script>
 
@@ -117,11 +124,13 @@ promise_test(async () => {
   const select = document.getElementById('select4');
   const selectedcontent = select.querySelector('selectedcontent');
 
-  select.querySelector('.one').remove();
-  assert_equals(selectedcontent.innerHTML, 'one',
+  select.options[0].remove();
+  assert_equals(selectedcontent.innerHTML, '<option class="one">one</option><option>two</option>',
     'The selectedcontent element should not be updated synchronously after removal of the selected option.');
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, 'two',
+  assert_equals(selectedcontent.innerHTML, '<option>two</option>',
     'The selectedcontent element should be updated after a microtask.');
+  assert_true(selectedcontent.firstChild.selected,
+    'The clone of the newly selected option should be selected.');
 }, 'Option element removal steps.');
 </script>

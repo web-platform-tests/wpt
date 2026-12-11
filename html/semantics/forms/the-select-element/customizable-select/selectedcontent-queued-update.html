@@ -16,6 +16,10 @@ function observeRecords(t, selectedcontent) {
     return records;
   };
 }
+
+function checkedClone(selectedcontent) {
+  return selectedcontent.querySelector(':scope > option:checked');
+}
 </script>
 
 <select id=select1>
@@ -34,15 +38,17 @@ promise_test(async () => {
   const selectedcontent = select.querySelector('selectedcontent');
 
   select.selectedIndex = -1;
-  assert_equals(selectedcontent.innerHTML, '',
-    'selectedcontent should be cleared when no option is selected.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'selectedcontent should have no checked option when no option is selected.');
 
-  document.getElementById('option1b').remove();
+  select.options[1].remove();
   await new Promise(queueMicrotask);
 
   assert_equals(select.value, 'one',
     'Removing an option should select the first enabled option.');
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(selectedcontent.innerHTML, '<option>one</option>',
+    'selectedcontent should contain the remaining option.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should be updated when removing an option selects another option.');
 }, 'Removing an option that causes another option to be selected updates selectedcontent.');
 </script>
@@ -86,22 +92,28 @@ promise_test(async t => {
 </select>
 
 <script>
+// Updating the selectedness of the cloned options does not replace them.
 promise_test(async t => {
   const select = document.getElementById('select3');
   const selectedcontent = select.querySelector('selectedcontent');
   const takeRecords = observeRecords(t, selectedcontent);
+  const optionThree = select.options[2];
 
   select.options[0].remove();
-  document.getElementById('option3c').selected = true;
-  assert_equals(selectedcontent.textContent, 'three',
+  optionThree.selected = true;
+  assert_true(selectedcontent.lastElementChild.selected,
     'Setting selected should update selectedcontent synchronously.');
+  assert_equals(takeRecords().length, 0,
+    'Setting selected should not replace the cloned options.');
   await new Promise(queueMicrotask);
 
-  assert_equals(selectedcontent.textContent, 'three',
+  assert_equals(selectedcontent.innerHTML, '<option>two</option><option id="option3c">three</option>',
+    'selectedcontent should contain the remaining options.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'three',
     'selectedcontent should still match the selected option.');
   assert_equals(takeRecords().length, 1,
-    'The queued update should do nothing once selectedcontent was updated.');
-}, 'A queued update of selectedcontent does nothing if it was updated in the meantime.');
+    'The queued update should replace the cloned options once.');
+}, 'A queued update of selectedcontent still clones the options if their selectedness was updated in the meantime.');
 </script>
 
 <select id=select4>
@@ -113,22 +125,32 @@ promise_test(async t => {
 </select>
 
 <script>
-// The option post-connection steps perform an update that is still pending.
-test(() => {
+// Option elements have no post-connection steps, so an update that is still
+// pending is left to the microtask.
+promise_test(async t => {
   const select = document.getElementById('select4');
   const selectedcontent = select.querySelector('selectedcontent');
+  const takeRecords = observeRecords(t, selectedcontent);
 
   select.options[0].remove();
-  assert_equals(selectedcontent.textContent, 'one',
-    'Removing the selected option should not update selectedcontent synchronously.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
+    'Removing the selected option should update the selectedness of the clones synchronously.');
 
   select.append(new Option('three'));
 
   assert_equals(select.value, 'two',
     'Removing the selected option should select the next one.');
-  assert_equals(selectedcontent.textContent, 'two',
-    'Inserting an option should update selectedcontent synchronously.');
-}, 'Inserting an option performs a pending update of selectedcontent.');
+  assert_equals(selectedcontent.children.length, 2,
+    'Removing and inserting an option should not replace the clones synchronously.');
+  await new Promise(queueMicrotask);
+
+  assert_equals(selectedcontent.innerHTML, '<option>two</option><option>three</option>',
+    'selectedcontent should contain the remaining options.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
+    'selectedcontent should match the selected option.');
+  assert_equals(takeRecords().length, 1,
+    'Removing and inserting an option should update selectedcontent once.');
+}, 'Inserting an option does not perform a pending update of selectedcontent.');
 </script>
 
 <select id=select4b>
@@ -140,35 +162,43 @@ test(() => {
 </select>
 
 <script>
-// The option post-connection steps check for a pending update when they run,
-// not when the option is inserted, so they also perform an update that was
-// queued by an earlier node's post-connection steps in the same insertion.
-test(() => {
+// The option insertion steps queue an update, so the removal by a script that
+// runs in the same insertion does not queue another one.
+promise_test(async t => {
   const select = document.getElementById('select4b');
   const selectedcontent = select.querySelector('selectedcontent');
+  const takeRecords = observeRecords(t, selectedcontent);
 
   // This script removes the selected option "one" when it runs, which selects
-  // "two" and queues an update of selectedcontent.
+  // "two".
   const script = document.createElement('script');
   script.textContent =
-    `document.querySelector('#select4b .removed-by-script').remove();`;
+    `document.querySelector('#select4b > .removed-by-script').remove();`;
   const unselectedOption = new Option('three');
 
-  // Insert both nodes at once. Their insertion steps run first, and since
-  // nothing is pending and "three" is not selected, no update is queued yet.
-  // Then their post-connection steps run in tree order: the script runs and
-  // removes the selected option, which changes the selected option to "two"
-  // and queues an update, and then the option's post-connection steps see the
-  // pending update and perform it synchronously.
+  // Insert both nodes at once. Their insertion steps run first, and the
+  // option's queue an update. Then the script's post-connection steps run it,
+  // which removes the selected option and changes the selected option to "two",
+  // but the update is already pending.
   select.append(script, unselectedOption);
 
   assert_equals(select.options.length, 2,
     'The inserted script should have removed an option.');
   assert_equals(select.value, 'two',
     'Removing the selected option should select the next one.');
-  assert_equals(selectedcontent.textContent, 'two',
-    'The option post-connection steps should update selectedcontent synchronously.');
-}, 'Inserting an option after a script that queues an update performs that update.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
+    'The selectedness of the clones should be updated synchronously.');
+  assert_equals(selectedcontent.children.length, 2,
+    'The clones should not be replaced synchronously.');
+  await new Promise(queueMicrotask);
+
+  assert_equals(selectedcontent.innerHTML, '<option>two</option><option>three</option>',
+    'selectedcontent should contain the remaining options.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
+    'selectedcontent should match the selected option.');
+  assert_equals(takeRecords().length, 1,
+    'selectedcontent should be updated once.');
+}, 'Inserting an option and a script that removes an option updates selectedcontent once.');
 </script>
 
 <select id=select5a>
@@ -213,22 +243,26 @@ promise_test(async t => {
 </select>
 
 <script>
+// Until the queued update runs, the moved selectedcontent element contains the
+// clones of its old select's options.
 promise_test(async t => {
   const selectB = document.getElementById('select6b');
   const selectedcontent = document.getElementById('selectedcontent6');
   const takeRecords = observeRecords(t, selectedcontent);
 
   selectB.querySelector('button').moveBefore(selectedcontent, null);
-  document.getElementById('option6c').selected = true;
-  assert_equals(selectedcontent.textContent, 'three',
-    'Setting selected should update the moved selectedcontent synchronously.');
+  selectB.options[1].selected = true;
+  assert_equals(checkedClone(selectedcontent), null,
+    'The cloned options of the previous select are not options of the new one, so none is selected.');
   await new Promise(queueMicrotask);
 
-  assert_equals(selectedcontent.textContent, 'three',
-    'selectedcontent should still match the selected option.');
+  assert_equals(selectedcontent.innerHTML, '<option>two</option><option id="option6c">three</option>',
+    'selectedcontent should contain the options of its new select.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'three',
+    'selectedcontent should match the selected option.');
   assert_equals(takeRecords().length, 1,
-    'The queued update should do nothing once selectedcontent was updated.');
-}, 'A queued update of a moved selectedcontent element does nothing if it was updated in the meantime.');
+    'The queued update should replace the cloned options once.');
+}, 'A queued update of a moved selectedcontent element still clones the options if their selectedness was updated in the meantime.');
 </script>
 
 <select id=select7>
@@ -276,7 +310,8 @@ promise_test(async t => {
 
 <script>
 // A list box does not select its first enabled option, so removing an
-// unselected option does not change selectedness.
+// unselected option does not change selectedness, but it changes the options
+// to clone.
 promise_test(async t => {
   const select = document.getElementById('select8');
   const selectedcontent = select.querySelector('selectedcontent');
@@ -288,11 +323,13 @@ promise_test(async t => {
   select.options[1].remove();
   await new Promise(queueMicrotask);
 
-  assert_equals(selectedcontent.textContent, 'none',
-    'selectedcontent should keep its children.');
-  assert_equals(takeRecords().length, 0,
-    'Removing an unselected option should not update selectedcontent.');
-}, 'Removing an unselected option from a list box without a selected option does not update selectedcontent.');
+  assert_equals(selectedcontent.innerHTML, '<option>one</option>',
+    'selectedcontent should contain the remaining option.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'selectedcontent should have no checked option.');
+  assert_equals(takeRecords().length, 1,
+    'Removing an unselected option should update selectedcontent once.');
+}, 'Removing an unselected option from a list box without a selected option updates selectedcontent.');
 </script>
 
 <select id=select9a>

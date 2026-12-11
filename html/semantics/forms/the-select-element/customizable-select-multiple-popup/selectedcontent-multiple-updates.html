@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <meta charset=utf-8>
-<title>When the options of a select with the multiple attribute are cloned into its selectedcontent elements</title>
+<title>When the options of a select are cloned into its selectedcontent elements</title>
 <link rel=help href="https://html.spec.whatwg.org/#clone-a-select's-options-into-its-descendant-selectedcontent-elements">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -68,20 +68,24 @@ promise_test(async t => {
   assert_array_equals(clonedTexts(selectedcontent), ["option One", "option Two", "option Three", "option Four"]);
 }, "Inserting options clones them in a microtask");
 
-test(() => {
-  const template = document.createElement("template");
-  template.innerHTML = `<select multiple>${markup}</select>`;
-  const selectedcontent = template.content.querySelector("selectedcontent");
-  assert_array_equals(clonedTexts(selectedcontent), ["option One", "option Two"]);
-  assert_true(selectedcontent.children[0].selected, "The clone of the selected option is selected");
-  assert_false(selectedcontent.children[1].selected, "The clone of the other option isn't selected");
-}, "Parsing a select into a template clones its options");
+for (const attributes of [" multiple", ""]) {
+  const description = attributes ? "a select with the multiple attribute" : "a select without the multiple attribute";
 
-test(() => {
-  const div = document.createElement("div");
-  div.innerHTML = `<select multiple>${markup}</select>`;
-  assert_array_equals(clonedTexts(div.querySelector("selectedcontent")), ["option One", "option Two"]);
-}, "Parsing a select into a disconnected element clones its options");
+  test(() => {
+    const template = document.createElement("template");
+    template.innerHTML = `<select${attributes}>${markup}</select>`;
+    const selectedcontent = template.content.querySelector("selectedcontent");
+    assert_array_equals(clonedTexts(selectedcontent), ["option One", "option Two"]);
+    assert_true(selectedcontent.children[0].selected, "The clone of the selected option is selected");
+    assert_false(selectedcontent.children[1].selected, "The clone of the other option isn't selected");
+  }, `Parsing ${description} into a template clones its options`);
+
+  test(() => {
+    const div = document.createElement("div");
+    div.innerHTML = `<select${attributes}>${markup}</select>`;
+    assert_array_equals(clonedTexts(div.querySelector("selectedcontent")), ["option One", "option Two"]);
+  }, `Parsing ${description} into a disconnected element clones its options`);
+}
 
 test(t => {
   const select = document.createElement("select");

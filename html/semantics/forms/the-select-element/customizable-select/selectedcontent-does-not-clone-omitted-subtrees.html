@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>selectedcontent does not clone the contents of the elements it omits</title>
-<link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#clone-multiple-options-into-a-selectedcontent">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script>
@@ -32,27 +32,28 @@ function constructedWithId(id) {
 
 promise_test(async () => {
   await new Promise(resolve => step_timeout(resolve, 0));
-  const option = document.querySelector("option");
+  const option = document.querySelector("select").options[0];
   assert_array_equals(constructedWithId("in-object"), [option.querySelector("#in-object")],
                       "Only the original should be constructed");
 }, "Cloning an option into selectedcontent does not clone the contents of omitted elements");
 
 promise_test(async () => {
   await new Promise(resolve => step_timeout(resolve, 0));
-  const option = document.querySelector("option");
+  const option = document.querySelector("select").options[0];
   assert_array_equals(constructedWithId("in-shadow-tree"), [option.querySelector("div").shadowRoot.querySelector("#in-shadow-tree")],
                       "Only the original should be constructed");
 }, "Cloning an option into selectedcontent does not clone the contents of omitted elements in a shadow tree");
 
 promise_test(async () => {
   const select = document.querySelector("select");
+  const selectedcontent = document.querySelector("selectedcontent");
   const tracked = document.createElement("x-tracked");
   tracked.id = "dynamic";
   const object = document.createElement("object");
   object.append(tracked);
   select.options[1].append(object);
-  select.selectedIndex = 1;
+  selectedcontent.parentNode.append(selectedcontent);
   await new Promise(resolve => step_timeout(resolve, 0));
   assert_array_equals(constructedWithId("dynamic"), [tracked], "Only the original should be constructed");
-}, "Selecting an option does not clone the contents of its omitted elements into selectedcontent");
+}, "Cloning the options again does not clone the contents of their omitted elements into selectedcontent");
 </script>

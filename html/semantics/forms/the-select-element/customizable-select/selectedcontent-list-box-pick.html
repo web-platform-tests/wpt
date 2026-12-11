@@ -31,13 +31,13 @@ promise_test(async () => {
   const selectedcontent = select.querySelector('selectedcontent');
   const optionTwo = select.options[1];
 
-  assert_equals(selectedcontent.textContent, 'one',
+  assert_equals(selectedcontent.querySelector(':scope > option:checked')?.textContent, 'one',
     '<selectedcontent> should initially contain the selected option.');
 
   // It is updated before change is fired, so check it there rather than rely on when the click
   // resolves.
   const contentAtChange = new Promise(resolve => {
-    select.addEventListener('change', () => resolve(selectedcontent.textContent), {once: true});
+    select.addEventListener('change', () => resolve(selectedcontent.querySelector(':scope > option:checked')?.textContent), {once: true});
   });
   await clickRow(select, 1);
   assert_true(optionTwo.selected, 'Clicking the second row should select its option.');

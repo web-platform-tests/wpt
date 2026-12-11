@@ -699,7 +699,8 @@ eof-in-math
 |     <select>
 |       <button>
 |         <selectedcontent>
-|           "X"
+|           <option>
+|             "X"
 |       <option>
 |         "X"
 
@@ -713,13 +714,14 @@ eof-in-math
 |     <select>
 |       <button>
 |         <selectedcontent>
-|           "x"
-|           <i>
-|             "i"
+|           <option>
+|             "x"
+|             <i>
+|               "i"
+|               <b>
+|                 "ib"
 |             <b>
-|               "ib"
-|           <b>
-|             "b"
+|               "b"
 |       <option>
 |         "x"
 |         <i>
@@ -739,7 +741,10 @@ eof-in-math
 |     <select>
 |       <button>
 |         <selectedcontent>
-|           "X"
+|           <option>
+|             "X"
+|           <option>
+|             "Y"
 |       <option>
 |         "X"
 |       <option>
@@ -755,7 +760,11 @@ eof-in-math
 |     <select>
 |       <button>
 |         <selectedcontent>
-|           "Y"
+|           <option>
+|             "X"
+|           <option>
+|             selected=""
+|             "Y"
 |       <option>
 |         "X"
 |       <option>

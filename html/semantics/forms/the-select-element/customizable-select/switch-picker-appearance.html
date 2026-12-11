@@ -147,7 +147,7 @@ promise_test(async (t) => {
 
 <script>
 const select2 = document.querySelector('select#test2');
-const secondOption = select2.querySelector('option:nth-of-type(2)');
+const secondOption = select2.options[1];
 
 promise_test(async (t) => {
   assert_false(select2.matches(':open'),'setup');

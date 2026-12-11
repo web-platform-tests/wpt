@@ -174,13 +174,14 @@ test(t => {
   assert_array_equals(selectedOptionTexts(select), ["Two", "Three"]);
 }, "multiple: inserting a wrapper with a selected option");
 
-test(t => {
+promise_test(async t => {
   const select = createSelect(t, "", "<button><selectedcontent></selectedcontent></button><option>One</option><option selected>Three</option>");
   const selectedContent = select.querySelector("selectedcontent");
-  assert_equals(selectedContent.textContent, "Three");
-  select.insertBefore(createWrapper("<option selected>Two</option>"), select.querySelector("option"));
+  assert_equals(selectedContent.querySelector(":scope > option:checked")?.textContent, "Three");
+  select.insertBefore(createWrapper("<option selected>Two</option>"), select.options[0]);
   assert_array_equals(selectedOptionTexts(select), ["Two"]);
-  assert_equals(selectedContent.textContent, "Two");
+  await new Promise(queueMicrotask);
+  assert_equals(selectedContent.querySelector(":scope > option:checked")?.textContent, "Two");
 }, "drop-down box: inserting a wrapper with a selected option updates selectedcontent");
 
 test(t => {

@@ -140,24 +140,24 @@ test(() => {
   const select4 = document.getElementById("select4");
   let customSelectedValuePart = document.getElementById("select4-custom-selected-value");
   assert_equals(select4.value, "one", "value should start with the text of the first option part");
-  assert_equals(select4.selectedOptions[0], document.getElementById("select4-option1"));
+  assert_equals(select4.selectedOptions[0], select4.options[0]);
   assert_equals(customSelectedValuePart.innerText, "one", "Custom selected value part should be set to initial value of select");
 
   select4.value = "two";
   assert_equals(customSelectedValuePart.innerText, "two", "Custom selected value part should be updated when value of select changes");
-  assert_equals(select4.selectedOptions[0], document.getElementById("select4-option2"));
+  assert_equals(select4.selectedOptions[0], select4.options[1]);
 }, "Test that slotted-in selected-value part is updated to value of select");
 
 test(() => {
   const select5 = document.getElementById("select5");
   let customSelectedValuePart = document.getElementById("select5-custom-selected-value");
   assert_equals(select5.value, "one", "value should start with the text of the first option part");
-  assert_equals(select5.selectedOptions[0], document.getElementById("select5-option1"));
+  assert_equals(select5.selectedOptions[0], select5.options[0]);
   assert_equals(customSelectedValuePart.innerText, "one", "Custom selected value part should be set to initial value of select");
 
   select5.value = "two";
   assert_equals(customSelectedValuePart.innerText, "two", "Custom selected value part should be updated when value of select changes");
-  assert_equals(select5.selectedOptions[0], document.getElementById("select5-option2"));
+  assert_equals(select5.selectedOptions[0], select5.options[1]);
 }, "Test that option parts in a slotted-in listbox are reflected in the value property");
 
 test(() => {

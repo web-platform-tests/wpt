@@ -35,18 +35,18 @@ function click(element) {
 promise_test(async () => {
   const select = document.querySelector('select');
   const selectedcontent = select.querySelector('selectedcontent');
-  const optionOne = select.querySelector('.one');
-  const optionTwo = select.querySelector('.two');
+  const optionOne = select.options[0];
+  const optionTwo = select.options[1];
 
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(selectedcontent.querySelector(':scope > option:checked')?.innerHTML, optionOne.innerHTML,
     '<selectedcontent> should initially contain the initially selected option.');
 
   optionOne.selected = false;
-  assert_equals(selectedcontent.innerHTML, '',
+  assert_equals(selectedcontent.querySelector(':scope > option:checked'), null,
     '<selectedcontent> should respond to assigning to option.selected.');
 
   await click(optionOne);
-  assert_equals(selectedcontent.innerHTML, optionOne.innerHTML,
+  assert_equals(selectedcontent.querySelector(':scope > option:checked')?.innerHTML, optionOne.innerHTML,
     '<selectedcontent> should respond to the user clicking an option element.');
 }, '<select size=4> should support <selectedcontent>.');
 </script>

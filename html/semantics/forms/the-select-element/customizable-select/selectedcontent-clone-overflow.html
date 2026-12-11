@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>The options cloned into selectedcontent clip their inline overflow and inherit text-overflow</title>
+<link rel=help href="https://html.spec.whatwg.org/#the-select-element-2">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+selectedcontent { text-overflow: ellipsis; }
+#vertical { writing-mode: vertical-rl; }
+</style>
+<div id=log></div>
+
+<select id=horizontal>
+  <button><selectedcontent></selectedcontent></button>
+  <option>one</option>
+</select>
+
+<select id=vertical>
+  <button><selectedcontent></selectedcontent></button>
+  <option>one</option>
+</select>
+
+<script>
+test(() => {
+  const style = getComputedStyle(horizontal.querySelector("selectedcontent > option"));
+  assert_equals(style.overflowX, "clip", "overflow-x");
+  assert_equals(style.overflowY, "visible", "overflow-y");
+  assert_equals(style.textOverflow, "ellipsis", "text-overflow");
+  assert_equals(style.maxWidth, "stretch", "max-width");
+  assert_equals(style.maxHeight, "none", "max-height");
+}, "A horizontal writing mode");
+
+test(() => {
+  const style = getComputedStyle(vertical.querySelector("selectedcontent > option"));
+  assert_equals(style.overflowY, "clip", "overflow-y");
+  assert_equals(style.overflowX, "visible", "overflow-x");
+  assert_equals(style.textOverflow, "ellipsis", "text-overflow");
+  assert_equals(style.maxHeight, "stretch", "max-height");
+  assert_equals(style.maxWidth, "none", "max-width");
+}, "A vertical writing mode");
+</script>

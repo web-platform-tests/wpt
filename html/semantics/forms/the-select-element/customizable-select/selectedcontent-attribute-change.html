@@ -13,16 +13,20 @@
 </select>
 
 <script>
+function checkedClone(selectedcontent) {
+  return selectedcontent.querySelector(':scope > option:checked');
+}
+
 test(() => {
   const select = document.getElementById('select1');
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.textContent, '',
-    'selectedcontent should be empty while no option is selected.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'selectedcontent should have no checked option while no option is selected.');
 
   select.size = 1;
 
-  assert_equals(selectedcontent.textContent, 'A',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'A',
     'selectedcontent should be updated when reducing the display size to 1.');
 }, 'Reducing a select\'s size to 1 updates selectedcontent.');
 </script>
@@ -41,7 +45,7 @@ test(() => {
 
   select.removeAttribute('multiple');
 
-  assert_equals(selectedcontent.textContent, 'B',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'B',
     'selectedcontent should be updated when removing the multiple attribute.');
 }, 'Removing a select\'s multiple attribute updates selectedcontent.');
 </script>
@@ -56,15 +60,15 @@ test(() => {
 <script>
 test(() => {
   const select = document.getElementById('select3');
-  const option = document.getElementById('option3');
+  const option = select.options[0];
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.textContent, '',
-    'selectedcontent should be empty while every option is disabled.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'selectedcontent should have no checked option while every option is disabled.');
 
   option.disabled = false;
 
-  assert_equals(selectedcontent.textContent, 'C',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'C',
     'selectedcontent should be updated when enabling an option.');
 }, 'Removing an option\'s disabled attribute updates selectedcontent.');
 </script>
@@ -84,12 +88,12 @@ test(() => {
   const optgroup = document.getElementById('optgroup4');
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.textContent, '',
-    'selectedcontent should be empty while the optgroup is disabled.');
+  assert_equals(checkedClone(selectedcontent), null,
+    'selectedcontent should have no checked option while the optgroup is disabled.');
 
   optgroup.disabled = false;
 
-  assert_equals(selectedcontent.textContent, 'D',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'D',
     'selectedcontent should be updated when enabling an optgroup.');
 }, 'Removing an optgroup\'s disabled attribute updates selectedcontent.');
 </script>
@@ -105,15 +109,15 @@ test(() => {
 <script>
 test(() => {
   const select = document.getElementById('select5');
-  const optionB = document.getElementById('option5b');
+  const optionB = select.options[1];
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.textContent, 'E',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'E',
     'selectedcontent should match the selected option at the start of the test.');
 
   optionB.setAttribute('selected', '');
 
-  assert_equals(selectedcontent.textContent, 'F',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'F',
     'selectedcontent should be updated when adding the selected attribute.');
 }, 'Adding an option\'s selected attribute updates selectedcontent.');
 </script>
@@ -126,13 +130,13 @@ test(() => {
 </select>
 
 <script>
-// An attribute change that leaves selectedness alone must not touch
-// selectedcontent, because "replace all" would otherwise replace its children.
+// An attribute change must not clone the options into selectedcontent again,
+// because "replace all" would replace its children.
 test(t => {
   const select = document.getElementById('select6');
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.textContent, 'G',
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'G',
     'selectedcontent should match the selected option at the start of the test.');
   const originalChild = selectedcontent.firstChild;
 
@@ -161,18 +165,18 @@ test(t => {
 </select>
 
 <script>
-// selectedcontent is not kept up to date while the multiple attribute is
-// present, so removing it has to update selectedcontent even when no option's
-// selectedness changes.
 test(() => {
   const select = document.getElementById('select7');
   const selectedcontent = select.querySelector('selectedcontent');
+  const clones = Array.from(selectedcontent.children);
 
   select.removeAttribute('multiple');
 
   assert_equals(select.value, 'I',
     'The selected option should be unchanged.');
-  assert_equals(selectedcontent.innerHTML, 'I',
-    'selectedcontent should be updated when removing the multiple attribute.');
-}, 'Removing a select\'s multiple attribute updates selectedcontent when selectedness does not change.');
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'I',
+    'selectedcontent should still show the selected option.');
+  assert_array_equals(Array.from(selectedcontent.children), clones,
+    'The options should not be cloned again when removing the multiple attribute.');
+}, 'Removing a select\'s multiple attribute does not clone its options again.');
 </script>

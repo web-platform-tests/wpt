@@ -21,11 +21,11 @@
 // ancestor select element.
 promise_test(async () => {
   const outer = document.getElementById('outer');
-  const outerOne = document.getElementById('outerOne');
-  const outerTwo = document.getElementById('outerTwo');
+  const [outerOne, outerTwo] = outer.options;
   const outerSelectedcontent = document.getElementById('outerSelectedcontent');
+  const outerCheckedClone = () => outerSelectedcontent.querySelector(':scope > option:checked');
 
-  assert_equals(outerSelectedcontent.innerHTML, 'one',
+  assert_equals(outerCheckedClone().innerHTML, 'one',
     'The outer selectedcontent should match the outer selected option.');
 
   const innerSelect = document.createElement('select');
@@ -48,7 +48,7 @@ promise_test(async () => {
     'The inner option should not join the outer select\'s list of options.');
   assert_equals(innerSelectedcontent.innerHTML, 'untouched',
     'The inner selectedcontent should not be updated when inserted into a nested select.');
-  assert_equals(outerSelectedcontent.innerHTML, 'one',
+  assert_equals(outerCheckedClone().innerHTML, 'one',
     'The outer selectedcontent should not be updated when inserting a nested select.');
 
   // Updating the outer select must not reach the inner selectedcontent, even
@@ -57,7 +57,7 @@ promise_test(async () => {
 
   assert_false(outerOne.selected,
     'The first outer option should be deselected.');
-  assert_equals(outerSelectedcontent.innerHTML, 'two',
+  assert_equals(outerCheckedClone().innerHTML, 'two',
     'The outer selectedcontent should be updated.');
   assert_equals(innerSelectedcontent.innerHTML, 'untouched',
     'The inner selectedcontent should not be updated by the outer select.');
@@ -76,7 +76,7 @@ promise_test(async () => {
   await new Promise(queueMicrotask);
   assert_equals(innerSelectedcontent.innerHTML, 'untouched',
     'The inner selectedcontent should not be updated by a microtask.');
-  assert_equals(outerSelectedcontent.innerHTML, 'two',
+  assert_equals(outerCheckedClone().innerHTML, 'two',
     'The outer selectedcontent should still match the outer selected option.');
 }, 'A selectedcontent element inside a nested select is disabled and never updated.');
 </script>
@@ -88,7 +88,7 @@ promise_test(async () => {
 <script>
 // Removing an ancestor of a nested select leaves it as the only ancestor select
 // of its selectedcontent element, which is then no longer disabled.
-test(() => {
+promise_test(async () => {
   const outer = document.getElementById('outer2');
   const wrapper = document.createElement('div');
   const innerSelect = document.createElement('select');
@@ -107,8 +107,11 @@ test(() => {
 
   wrapper.remove();
   innerSelect.value = 'one';
+  assert_equals(innerSelectedcontent.innerHTML, '',
+    'The options are cloned in a microtask.');
 
-  assert_equals(innerSelectedcontent.innerHTML, 'one',
+  await Promise.resolve();
+  assert_equals(innerSelectedcontent.querySelector(':scope > option:checked')?.innerHTML, 'one',
     'The selectedcontent should be updated once removing an ancestor enables it.');
 }, 'Removing an ancestor of a nested select enables its selectedcontent element.');
 </script>

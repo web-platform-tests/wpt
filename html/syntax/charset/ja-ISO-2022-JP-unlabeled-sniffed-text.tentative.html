@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Unlabeled ISO-2022-JP text sniffed as text/plain</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+async function openText(t, url) {
+  const w = window.open(url);
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.startsWith(new URL(url, location.href).href) &&
+                          w.document.readyState == "complete", "text document loaded", 5000);
+  return w;
+}
+
+promise_test(async t => {
+  const w = await openText(t, "resources/ja-ISO-2022-JP-unlabeled.py");
+  assert_equals(w.document.characterSet, "ISO-2022-JP");
+}, "ISO-2022-JP is detected for an unlabeled response sniffed as text/plain");
+</script>

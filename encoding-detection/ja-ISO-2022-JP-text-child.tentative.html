@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Child of a text/plain document detected as ISO-2022-JP</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+async function openText(t, url) {
+  const w = window.open(url);
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.startsWith(new URL(url, location.href).href) &&
+                          w.document.readyState == "complete", "text document loaded", 5000);
+  return w;
+}
+
+promise_test(async t => {
+  const w = await openText(t, "support/ja-ISO-2022-JP.txt");
+  assert_implements_optional(w.document.characterSet == "ISO-2022-JP",
+                             "ISO-2022-JP is detected for text/plain");
+  const iframe = w.document.createElement("iframe");
+  const loaded = new Promise(resolve => iframe.onload = resolve);
+  iframe.src = "/html/syntax/charset/resources/ascii-child.html";
+  w.document.body.append(iframe);
+  await loaded;
+  assert_not_equals(iframe.contentDocument.characterSet, "ISO-2022-JP");
+}, "An HTML child of a text/plain document detected as ISO-2022-JP doesn't inherit ISO-2022-JP");
+</script>

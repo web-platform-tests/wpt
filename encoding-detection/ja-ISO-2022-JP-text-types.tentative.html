@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>ja ISO-2022-JP in text/css and JavaScript documents</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+async function openText(t, url) {
+  const w = window.open(url);
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.startsWith(new URL(url, location.href).href) &&
+                          w.document.readyState == "complete", "text document loaded", 5000);
+  return w;
+}
+
+for (const type of ["text/css", "text/javascript"]) {
+  promise_test(async t => {
+    const w = await openText(t, `support/ja-ISO-2022-JP.py?type=${type}`);
+    assert_equals(w.document.characterSet, "ISO-2022-JP");
+  }, `ISO-2022-JP is detected for a ${type} document`);
+}
+</script>

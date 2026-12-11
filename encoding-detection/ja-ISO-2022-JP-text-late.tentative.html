@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>ja ISO-2022-JP text/plain with escapes after 1024 bytes</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+promise_test(async t => {
+  const w = window.open("support/ja-ISO-2022-JP.py?late");
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.includes("ja-ISO-2022-JP.py") &&
+                          w.document.readyState == "complete" &&
+                          w.document.characterSet == "ISO-2022-JP",
+                    "text document reloaded as ISO-2022-JP", 5000);
+}, "ISO-2022-JP escapes after 1024 bytes of a text/plain document cause it to be reloaded as ISO-2022-JP");
+</script>

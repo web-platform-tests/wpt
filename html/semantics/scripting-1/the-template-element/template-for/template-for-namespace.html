@@ -3,6 +3,7 @@
 <title>HTML partial updates - &lt;template for&gt; with SVG and MathML patch targets</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/scripting.html#template-content-namespace">
 <link rel="help" href="https://html.spec.whatwg.org/multipage/parsing.html#resolve-a-parser-context-namespace">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 
@@ -247,7 +248,7 @@ test((t) => {
     "HTML breakout tag must be ignored and not inserted into SVG");
   const circleAfter = document.getElementById("circle-after-breakout");
   assert_not_equals(circleAfter, null,
-    "subsequent foreign elements after ignored breakout tag must still be patched");
+    "foreign elements after ignored breakout tag must still be patched");
   assert_equals(circleAfter.namespaceURI, SVG_NS);
   assert_equals(circleAfter.parentElement, host);
   assert_false(
@@ -291,7 +292,7 @@ test((t) => {
     "HTML breakout tag must be ignored and not inserted into MathML");
   const mrowAfter = document.getElementById("mrow-after-breakout");
   assert_not_equals(mrowAfter, null,
-    "subsequent MathML elements after ignored breakout tag must still be patched");
+    "MathML elements after ignored breakout tag must still be patched");
   assert_equals(mrowAfter.namespaceURI, MATHML_NS);
   assert_equals(mrowAfter.parentElement, mathHost);
   assert_false(
@@ -304,14 +305,16 @@ test((t) => {
   mathReparse.innerHTML = mathHost.outerHTML;
   assert_equals(mathReparse.querySelector("#breakout-math-mxss"), null,
     "serialize-and-reparse must not turn MathML <style> comment into live <img>");
+}, "HTML breakout tags inside SVG and MathML <template for> are ignored without aborting patching");
 
+test(() => {
   const htmlHost = document.getElementById("html-svg-breakout-host");
   const breakoutInHtml = document.getElementById("breakout-in-html-patch");
   assert_not_equals(breakoutInHtml, null,
     "HTML-namespace <template for> still patches breakout elements from nested <svg>");
   assert_equals(breakoutInHtml.namespaceURI, HTML_NS);
   assert_equals(breakoutInHtml.parentElement, htmlHost);
-}, "HTML-breakout tags inside SVG and MathML <template for> are ignored without aborting patching");
+}, "HTML breakout tags inside nested <svg> in HTML <template for> are patched as HTML");
 
 test(() => {
   const foHost = document.getElementById("breakout-fo-svg-host");
@@ -353,7 +356,7 @@ test(() => {
   assert_equals(mi.parentElement, host);
   const p = document.getElementById("breakout-mi-p");
   assert_not_equals(p, null,
-    "breakout inside <mi><svg> must stop at <mi> rather than finishing patching");
+    "breakout inside <mi><svg> must stop at <mi> and insert HTML");
   assert_equals(p.namespaceURI, HTML_NS);
   assert_equals(p.parentElement, mi);
   const mrowAfter = document.getElementById("mrow-after-mi-breakout");
@@ -361,7 +364,7 @@ test(() => {
     "patching must continue after a breakout contained by a MathML text integration point");
   assert_equals(mrowAfter.namespaceURI, MATHML_NS);
   assert_equals(mrowAfter.parentElement, host);
-}, "Breakout inside a MathML text integration point in MathML <template for> stops there and does not finish patching");
+}, "Breakout inside a MathML text integration point in MathML <template for> stops at that element");
 
 test(() => {
   const host = document.getElementById("breakout-range-host");
@@ -427,7 +430,7 @@ test(() => {
   assert_equals(fontG.textContent, "hi");
   assert_equals(document.getElementById("html-font-size"), null,
     "<font size> must be ignored and not inserted into SVG");
-}, "<font> inside SVG <template for> stays SVG, while face, color, or size is ignored");
+}, "<font> without color, face, or size inside SVG <template for> stays SVG; <font> with them is ignored");
 
 test(() => {
   const failedTemplate = document.getElementById("failed-for-in-body");

@@ -170,8 +170,8 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
             if waiter.done():
                 continue
             stream = self._quic._streams.get(stream_id)
-            if (stream_id not in self._sessions or stream is None
-                    or stream.sender._reset_error_code is not None):
+            if (stream_id not in self._sessions or stream is None or
+                    stream.sender._reset_error_code is not None):
                 waiter.set_exception(OSError("WebSocket/H3 stream closed during write"))
             elif stream.sender.highest_offset >= end_offset:
                 waiter.set_result(None)

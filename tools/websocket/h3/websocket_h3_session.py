@@ -129,7 +129,7 @@ class _WebSocketH3Connection:
             self._protocol._http.send_data(
                 stream_id=self._stream_id, data=chunk, end_stream=False)
         if data:
-                self._protocol.transmit()
+            self._protocol.transmit()
 
     async def _async_write(self, data: bytes) -> None:
         if self._protocol._http is None:

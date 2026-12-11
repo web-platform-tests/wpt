@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Sequential focus navigation follows the order of slot.assign()</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#tabindex-ordered-focus-navigation-scope">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/scripting.html#dom-slot-assign">
+<link rel="help" href="https://github.com/whatwg/html/issues/13276">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="resources/shadow-dom.js"></script>
+<script src="resources/focus-utils.js"></script>
+
+<div>
+  <input id="control-before">
+  <div id="control-host">
+    <input id="control-a">
+    <input id="control-b">
+    <input id="control-c">
+  </div>
+  <input id="control-after">
+</div>
+
+<div>
+  <input id="before">
+  <div id="host">
+    <input id="a">
+    <input id="b">
+    <input id="c">
+  </div>
+  <input id="after">
+</div>
+
+<div>
+  <input id="tabindex-before">
+  <div id="tabindex-host">
+    <input id="tabindex-a" tabindex="1">
+    <input id="tabindex-b" tabindex="1">
+    <input id="tabindex-c" tabindex="1">
+  </div>
+  <input id="tabindex-after">
+</div>
+
+<div>
+  <input id="descendants-before">
+  <div id="descendants-host">
+    <div id="p">
+      <input id="p1">
+      <input id="p2">
+    </div>
+    <input id="q">
+  </div>
+  <input id="descendants-after">
+</div>
+
+<script>
+'use strict';
+
+function assignManualSlot(hostId, ...ids) {
+  const root = document.getElementById(hostId).attachShadow({
+    mode: 'open',
+    slotAssignment: 'manual',
+  });
+  const slot = document.createElement('slot');
+  root.append(slot);
+  slot.assign(...ids.map((id) => document.getElementById(id)));
+}
+
+assignManualSlot('control-host', 'control-a', 'control-b', 'control-c');
+assignManualSlot('host', 'c', 'a', 'b');
+assignManualSlot('tabindex-host', 'tabindex-c', 'tabindex-a', 'tabindex-b');
+assignManualSlot('descendants-host', 'q', 'p');
+
+async function focusSequence(startId, navigate, steps) {
+  await focusAndWait(document.getElementById(startId));
+  const ids = [];
+  for (let i = 0; i < steps; i++) {
+    await navigate();
+    ids.push(document.activeElement.id);
+  }
+  return ids;
+}
+
+promise_test(async () => {
+  await assert_focus_navigation_bidirectional([
+    'control-before',
+    'control-a',
+    'control-b',
+    'control-c',
+    'control-after',
+  ]);
+}, 'Focus follows slot.assign() order when it is the tree order');
+
+promise_test(async () => {
+  const forward = await focusSequence('before', navigateFocusForward, 4);
+  assert_array_equals(forward.slice(0, 3).sort(), ['a', 'b', 'c'],
+                      'Tab reaches each slotted input before it leaves the host');
+  assert_equals(forward[3], 'after', 'Tab goes to #after after the slotted inputs');
+  const backward = await focusSequence('after', navigateFocusBackward, 4);
+  assert_array_equals(backward.slice(0, 3).sort(), ['a', 'b', 'c'],
+                      'Shift+Tab reaches each slotted input before it leaves the host');
+  assert_equals(backward[3], 'before', 'Shift+Tab goes to #before after the slotted inputs');
+}, 'Tab and Shift+Tab reach each manually assigned input');
+
+promise_test(async () => {
+  await assert_focus_navigation_bidirectional(['before', 'c', 'a', 'b', 'after']);
+}, 'Focus follows the order of slot.assign()');
+
+promise_test(async () => {
+  await assert_focus_navigation_bidirectional([
+    'tabindex-before',
+    'tabindex-c',
+    'tabindex-a',
+    'tabindex-b',
+    'tabindex-after',
+  ]);
+}, 'Equal positive tabindex values follow the order of slot.assign()');
+
+promise_test(async () => {
+  await assert_focus_navigation_bidirectional([
+    'descendants-before',
+    'q',
+    'p1',
+    'p2',
+    'descendants-after',
+  ]);
+}, 'Focusable descendants of an assigned element follow it in tree order');
+</script>

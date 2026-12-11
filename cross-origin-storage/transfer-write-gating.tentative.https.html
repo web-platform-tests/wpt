@@ -1,0 +1,143 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: writing through a transferred handle is gated on the writing context</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#verify-and-store
+// https://wicg.github.io/cross-origin-storage/#transferring-handles
+//
+// "verify and store" keys every sharing record it adds to the context that
+// closes the stream, so that context has to clear the same gates as a caller
+// of getFileHandle(): it has to be allowed by Permissions Policy, and its
+// Cross-Origin-Storage-Allow-Origin ceiling narrows the handle's requested
+// origins on top of the ceiling the creating context applied. A transfer can
+// narrow the recipients of a write, never widen them.
+//
+// This document creates every handle. Its companion .sub.headers file names
+// the alt-site origins in its ceiling. The same-origin frame that writes sets
+// its own headers through wptserve's `pipe` parameter.
+
+const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const WRITER_PATH = '/cross-origin-storage/resources/transfer-writer.html';
+
+async function createHandle(label, options = {}) {
+  const content = cosUniqueContent(label);
+  const hash = cosHash(await cosSha256Hex(content));
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    hash, {...options, create: true});
+  return {content, hash, handle};
+}
+
+// Loads the writer page same-origin with `pipe` applied to its response,
+// transfers `handle` to it, and resolves with the outcome of its write.
+function writeInFrame(t, handle, content, {pipe, allow} = {}) {
+  return new Promise((resolve, reject) => {
+    const iframe = document.createElement('iframe');
+    const url = new URL(HTTPS_ORIGIN + WRITER_PATH);
+    if (pipe) url.searchParams.set('pipe', pipe);
+    iframe.src = url.href;
+    if (allow) iframe.allow = allow;
+    const onMessage = ({source, data}) => {
+      if (source !== iframe.contentWindow) return;
+      window.removeEventListener('message', onMessage);
+      resolve(data);
+    };
+    window.addEventListener('message', onMessage);
+    t.add_cleanup(() => {
+      window.removeEventListener('message', onMessage);
+      iframe.remove();
+    });
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow.postMessage({handle, content}, '*');
+      } catch (err) {
+        reject(err);
+      }
+    };
+    document.body.append(iframe);
+  });
+}
+
+promise_test(async t => {
+  const {content, hash, handle} = await createHandle('transfer-write-allowed');
+  const result = await writeInFrame(t, handle, content);
+  assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
+  assert_equals(await cosReadText(hash), content,
+    'this document reads back what its same-origin frame stored');
+}, 'a same-origin frame allowed to use Cross-Origin Storage can write through a transferred handle');
+
+promise_test(async t => {
+  const {content, hash, handle} = await createHandle('transfer-write-policy-denied');
+  const result = await writeInFrame(t, handle, content,
+    {pipe: 'header(Permissions-Policy,cross-origin-storage=\\(\\))'});
+  assert_false(result.ok, 'closing the stream rejects');
+  assert_equals(result.name, 'NotAllowedError');
+  await promise_rejects_dom(t, 'NotFoundError',
+    navigator.crossOriginStorage.getFileHandle(hash),
+    'the refused write stored nothing');
+}, 'a frame whose Permissions Policy disables Cross-Origin Storage cannot write through a transferred handle');
+
+promise_test(async t => {
+  const {content, hash, handle} = await createHandle('transfer-write-service-worker');
+  const scope = `resources/cos-sw-scope-${token()}/`;
+  const reg = await navigator.serviceWorker.register(
+    'resources/transfer-writer-sw.js', {scope});
+  t.add_cleanup(() => reg.unregister());
+  const sw = reg.installing || reg.waiting || reg.active;
+  await new Promise(resolve => {
+    if (reg.active) return resolve();
+    sw.addEventListener('statechange', () => {
+      if (sw.state === 'activated') resolve();
+    });
+  });
+
+  const result = await new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = ({data}) => resolve(data);
+    reg.active.postMessage({port: channel.port2, handle, content}, [channel.port2]);
+  });
+  assert_false(result.ok, 'closing the stream rejects');
+  assert_equals(result.name, 'NotAllowedError');
+  await promise_rejects_dom(t, 'NotFoundError',
+    navigator.crossOriginStorage.getFileHandle(hash),
+    'the refused write stored nothing');
+}, 'a service worker cannot write through a transferred handle');
+
+promise_test(async t => {
+  // This document's ceiling names the alt-site origin. The writing frame
+  // sends no ceiling of its own, so the write succeeds but adds no record for
+  // the listed origin.
+  const {content, hash, handle} = await createHandle('transfer-write-no-ceiling',
+    {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  const result = await writeInFrame(t, handle, content);
+  assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
+
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertNotDisclosed(await cosRemoteRead(ctx, hash),
+    'the listed origin, which the writing frame\'s ceiling does not name');
+}, 'the writing context\'s ceiling narrows the requested origins of a transferred handle');
+
+promise_test(async t => {
+  // The same write, with the frame's ceiling also naming the listed origin.
+  const {content, hash, handle} = await createHandle('transfer-write-both-ceilings',
+    {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+  const result = await writeInFrame(t, handle, content,
+    {pipe: cosAllowOriginPipe(HTTPS_NOTSAMESITE_ORIGIN)});
+  assert_true(result.ok, `the write succeeds, got ${result.name}: ${result.message}`);
+
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
+    'the listed origin, which both ceilings name');
+}, 'a transferred handle keeps a requested origin that both contexts\' ceilings name');
+</script>
+</body>

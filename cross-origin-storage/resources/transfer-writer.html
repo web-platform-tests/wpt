@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: transfer writer</title>
+<!--
+  Receives a transferred create-request FileSystemFileHandle, writes the given
+  content through it, and reports whether closing the stream succeeded.
+  Loaded by transfer-write-gating.tentative.https.html, with response headers
+  set through wptserve's `pipe` parameter.
+-->
+<script>
+addEventListener('message', async ({data: {handle, content}}) => {
+  try {
+    const writable = await handle.createWritable();
+    await writable.write(new Blob([content]));
+    await writable.close();
+    parent.postMessage({ok: true}, '*');
+  } catch (err) {
+    parent.postMessage({ok: false, name: err.name, message: err.message}, '*');
+  }
+});
+</script>

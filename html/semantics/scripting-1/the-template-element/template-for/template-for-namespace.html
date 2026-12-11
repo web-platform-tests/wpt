@@ -65,10 +65,13 @@
 <template for="font-breakout-svg-slot"><font id="svg-font"></font><font id="html-font-face" face="serif"></font><circle id="circle-after-font-breakout" /></template>
 
 <svg id="font-color-breakout-host"><?marker name="font-color-breakout-slot"></svg>
-<template for="font-color-breakout-slot"><g id="font-breakout-g"><font id="html-font-color" color="red"></font></g></template>
+<template for="font-color-breakout-slot"><g id="font-breakout-g"><font id="html-font-color" color="red">hi</font><circle id="circle-in-font-g" /></g></template>
 
 <svg id="font-size-breakout-host"><?marker name="font-size-breakout-slot"></svg>
 <template for="font-size-breakout-slot"><font id="html-font-size" size="3"></font></template>
+
+<svg id="breakout-open-svg-host"><?marker name="breakout-open-svg-slot"></svg>
+<template for="breakout-open-svg-slot"><text id="breakout-open-text">a<p id="breakout-in-text-p">b</p>c</text><rect id="breakout-open-rect" /></template>
 
 <div id="html-svg-breakout-host"><?marker name="html-svg-breakout-slot"></div>
 <template for="html-svg-breakout-slot"><svg id="inner-svg-in-html-patch"><p id="breakout-in-html-patch">hi</p></svg></template>
@@ -375,10 +378,26 @@ test(() => {
   assert_equals(after.namespaceURI, SVG_NS);
   assert_equals(after.parentElement, host);
   assert_array_equals(Array.from(host.children), [before, after]);
+  assert_equals(host.textContent, "hi",
+    "text inside an ignored breakout tag stays in the patch target");
   assert_false(
     Array.from(host.childNodes).some(n => n.nodeType === Node.PROCESSING_INSTRUCTION_NODE),
     "both <?start> and <?end> markers must be removed");
 }, "Breakout inside SVG <template for> with a <?start>/<?end> range ignores the breakout tag and removes both markers");
+
+test(() => {
+  const host = document.getElementById("breakout-open-svg-host");
+  const text = document.getElementById("breakout-open-text");
+  const rect = document.getElementById("breakout-open-rect");
+  assert_not_equals(text, null);
+  assert_equals(text.namespaceURI, SVG_NS);
+  assert_equals(text.textContent, "abc",
+    "ignored breakout tags must not close open SVG elements; text stays inside <text>");
+  assert_equals(document.getElementById("breakout-in-text-p"), null);
+  assert_not_equals(rect, null);
+  assert_equals(rect.namespaceURI, SVG_NS);
+  assert_array_equals(Array.from(host.childNodes), [text, rect]);
+}, "Ignored breakout tags inside SVG <template for> do not close open foreign elements");
 
 test(() => {
   const host = document.getElementById("font-breakout-svg-host");
@@ -396,9 +415,16 @@ test(() => {
   assert_equals(circleAfter.namespaceURI, SVG_NS);
   assert_equals(circleAfter.parentElement, host);
 
-  assert_not_equals(document.getElementById("font-breakout-g"), null);
+  const fontG = document.getElementById("font-breakout-g");
+  assert_not_equals(fontG, null);
   assert_equals(document.getElementById("html-font-color"), null,
-    "<font color> inside <g> must pop <g> and be ignored rather than inserted into SVG");
+    "<font color> inside <g> must be ignored without closing <g>");
+  const circleInG = document.getElementById("circle-in-font-g");
+  assert_not_equals(circleInG, null);
+  assert_equals(circleInG.namespaceURI, SVG_NS);
+  assert_equals(circleInG.parentElement, fontG,
+    "<circle> after ignored <font color> must remain inside <g>");
+  assert_equals(fontG.textContent, "hi");
   assert_equals(document.getElementById("html-font-size"), null,
     "<font size> must be ignored and not inserted into SVG");
 }, "<font> inside SVG <template for> stays SVG, while face, color, or size is ignored");

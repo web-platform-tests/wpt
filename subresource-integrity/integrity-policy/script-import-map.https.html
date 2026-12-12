@@ -1,0 +1,405 @@
+<!doctype html>
+<meta name="timeout" content="long">
+<meta name="variant" content="?reporting=false">
+<meta name="variant" content="?reporting=true">
+<title>Integrity-Policy with import maps</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/reporting/resources/report-helper.js"></script>
+<script src="resources/report-helper.js"></script>
+
+<body>
+<script>
+  const params = new URLSearchParams(location.search);
+  const with_reporting = params.get('reporting') === "true";
+  const {ORIGIN} = get_host_info();
+
+  const DEP_URL = "/subresource-integrity/integrity-policy/resources/module-dep.js";
+  const DEP_INTEGRITY = "sha384-3ZbGCgVNQkXEhzj7sqaJzi5XSO04atHvfqt/x9uXTM/I6JJK4CxvGz9A44mgKwo5";
+  const ENTRY_URL = "/subresource-integrity/integrity-policy/resources/module-entry.js";
+  const ENTRY_INTEGRITY = "sha384-+4VwpGnSlY+XZCr0gspwrm4ia5apF1QY2hfncE4HPyBeuYvY5c5PVRXCAhYIm32d";
+  const JSON_DEP_URL = "/subresource-integrity/integrity-policy/resources/module-data.json";
+  const JSON_DEP_INTEGRITY = "sha384-faxE8PLxsBMBhmGxulCYdzhtxBwBXN2+qfuYTNrxW8sbKqE1yRydFMxvncWWYvdH";
+  const JSON_ENTRY_URL = "/subresource-integrity/integrity-policy/resources/module-json-entry.js";
+  const JSON_ENTRY_INTEGRITY = "sha384-3I2NTgP9IRk/FZ4TkksQ/10+BPX4+Erh5uDbNfCuKlSvu98atWl2A1BkSkxthF43";
+
+  const test_cases = [
+    {
+      description: "Static module import with integrity in import map runs",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: { [DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: ENTRY_INTEGRITY,
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Static module import from inline module with integrity in import map runs",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: { [DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "inline-module",
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Static module import without integrity in import map is blocked",
+      import_map: {
+        imports: { dep: DEP_URL },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: ENTRY_INTEGRITY,
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + DEP_URL, ran: false },
+    },
+    {
+      description: "Static module import without integrity in import map runs and reports in report-only mode",
+      import_map: {
+        imports: { dep: DEP_URL },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: ENTRY_INTEGRITY,
+      policy_violation: true,
+      add_blocking_header: false,
+      expected: { blocked: ORIGIN + DEP_URL, ran: true },
+    },
+    {
+      description: "Static module import with unknown integrity algorithm in import map is blocked",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: { [DEP_URL]: "foobar-AAAAAAAAAAAAAAAAAAAa" },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: ENTRY_INTEGRITY,
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + DEP_URL, ran: false },
+    },
+    {
+      description: "Top-level module script without integrity attribute using import map integrity runs",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: {
+          [ENTRY_URL]: ENTRY_INTEGRITY,
+          [DEP_URL]: DEP_INTEGRITY,
+        },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: null,
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Top-level module script with explicit empty integrity attribute overrides import map and is blocked",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: {
+          [ENTRY_URL]: ENTRY_INTEGRITY,
+          [DEP_URL]: DEP_INTEGRITY,
+        },
+      },
+      mode: "external-module",
+      entry_url: ENTRY_URL,
+      entry_integrity: "",
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + ENTRY_URL, ran: false },
+    },
+    {
+      description: "Dynamic import() with integrity in import map runs",
+      import_map: {
+        imports: { dep: DEP_URL },
+        integrity: { [DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "dynamic-import",
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Dynamic import() without integrity in import map is blocked",
+      import_map: {
+        imports: { dep: DEP_URL },
+      },
+      mode: "dynamic-import",
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + DEP_URL, ran: false },
+    },
+    {
+      description: "Static JSON module import with integrity in import map runs",
+      import_map: {
+        imports: { "dep-json": JSON_DEP_URL },
+        integrity: { [JSON_DEP_URL]: JSON_DEP_INTEGRITY },
+      },
+      mode: "external-module",
+      entry_url: JSON_ENTRY_URL,
+      entry_integrity: JSON_ENTRY_INTEGRITY,
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Static JSON module import with mismatched integrity in import map fails SRI without Integrity-Policy violation",
+      import_map: {
+        imports: { "dep-json": JSON_DEP_URL },
+        integrity: { [JSON_DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "external-module",
+      entry_url: JSON_ENTRY_URL,
+      entry_integrity: JSON_ENTRY_INTEGRITY,
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: false },
+    },
+    {
+      description: "Modulepreload link without integrity attribute using import map integrity loads",
+      import_map: {
+        integrity: { [DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "modulepreload",
+      entry_url: DEP_URL,
+      entry_integrity: null,
+      policy_violation: false,
+      add_blocking_header: true,
+      expected: { blocked: "", ran: true },
+    },
+    {
+      description: "Modulepreload link without integrity in import map is blocked",
+      import_map: {},
+      mode: "modulepreload",
+      entry_url: DEP_URL,
+      entry_integrity: null,
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + DEP_URL, ran: false },
+    },
+    {
+      description: "Modulepreload link with explicit empty integrity attribute overrides import map and is blocked",
+      import_map: {
+        integrity: { [DEP_URL]: DEP_INTEGRITY },
+      },
+      mode: "modulepreload",
+      entry_url: DEP_URL,
+      entry_integrity: "",
+      policy_violation: true,
+      add_blocking_header: true,
+      expected: { blocked: ORIGIN + DEP_URL, ran: false },
+    },
+  ];
+
+  for (const test_case of test_cases) {
+    promise_test(async t => {
+      const REMOTE_EXECUTOR = `/common/dispatcher/remote-executor.html?pipe=`;
+      const iframe_uuid = token();
+      const reporting_uuid_1 = token();
+      const reporting_uuid_2 = token();
+      const reporting_endpoint = `${ORIGIN}/reporting/resources/report.py`;
+
+      let header = "";
+      if (test_case.add_blocking_header) {
+        header +=
+          `header(Integrity-Policy,blocked-destinations=\\(script\\)\\, endpoints=\\(integrity-endpoint-1\\))`;
+      }
+      header +=
+        (header ? "|" : "") +
+        `header(Integrity-Policy-Report-Only,blocked-destinations=\\(script\\)\\, endpoints=\\(integrity-endpoint-2\\))`;
+      header +=
+        `|header(Reporting-Endpoints, integrity-endpoint-1="${reporting_endpoint}?reportID=${reporting_uuid_1}"\\, ` +
+        `integrity-endpoint-2="${reporting_endpoint}?reportID=${reporting_uuid_2}")`;
+
+      const iframe_url = `${REMOTE_EXECUTOR}${encodeURIComponent(header)}&uuid=${iframe_uuid}`;
+      const iframe = document.createElement('iframe');
+      t.add_cleanup(() => iframe.remove());
+      iframe.src = iframe_url;
+      document.body.appendChild(iframe);
+
+      const ctx = new RemoteContext(iframe_uuid);
+      const ran = await ctx.execute_script(async (test_case) => {
+        window.ran = false;
+        window.observed_reports = [];
+        window.integrity_observer = new ReportingObserver(reports => {
+          for (const report of reports) {
+            window.observed_reports.push({
+              documentURL: report.body.documentURL,
+              blockedURL: report.body.blockedURL,
+              destination: report.body.destination,
+              reportOnly: report.body.reportOnly,
+            });
+          }
+        }, { types: ['integrity-violation'] });
+        window.integrity_observer.observe();
+
+        const importMapScript = document.createElement('script');
+        importMapScript.type = 'importmap';
+        importMapScript.textContent = JSON.stringify(test_case.import_map);
+        document.head.appendChild(importMapScript);
+
+        if (test_case.mode === "external-module") {
+          await new Promise(resolve => {
+            const script = document.createElement('script');
+            script.type = 'module';
+            if (test_case.entry_integrity !== null) {
+              script.setAttribute('integrity', test_case.entry_integrity);
+            }
+            script.onload = resolve;
+            script.onerror = resolve;
+            script.src = test_case.entry_url;
+            document.body.appendChild(script);
+          });
+        } else if (test_case.mode === "inline-module") {
+          await new Promise(resolve => {
+            window.done = resolve;
+            const script = document.createElement('script');
+            script.type = 'module';
+            script.textContent = `
+              import { value } from "dep";
+              window.ran = value === "dep";
+              window.done();
+            `;
+            script.onerror = resolve;
+            document.body.appendChild(script);
+          });
+        } else if (test_case.mode === "dynamic-import") {
+          try {
+            const mod = await import("dep");
+            window.ran = mod.value === "dep";
+          } catch (e) {
+            window.ran = false;
+          }
+        } else if (test_case.mode === "modulepreload") {
+          await new Promise(resolve => {
+            const link = document.createElement('link');
+            link.rel = 'modulepreload';
+            if (test_case.entry_integrity !== null) {
+              link.setAttribute('integrity', test_case.entry_integrity);
+            }
+            link.onload = () => { window.ran = true; resolve(); };
+            link.onerror = () => { window.ran = false; resolve(); };
+            link.href = test_case.entry_url;
+            document.head.appendChild(link);
+          });
+        }
+
+        return window.ran;
+      }, [test_case]);
+
+      let report_body = null;
+      if (with_reporting) {
+        const read_report = () => ctx.execute_script(() => {
+          for (const report of window.integrity_observer.takeRecords()) {
+            window.observed_reports.push({
+              documentURL: report.body.documentURL,
+              blockedURL: report.body.blockedURL,
+              destination: report.body.destination,
+              reportOnly: report.body.reportOnly,
+            });
+          }
+          return window.observed_reports.length > 0 ? window.observed_reports[0] : null;
+        });
+
+        if (test_case.policy_violation) {
+          for (let attempt = 0; attempt < 20; attempt++) {
+            report_body = await read_report();
+            if (report_body) {
+              break;
+            }
+            await new Promise(r => t.step_timeout(r, 50));
+          }
+        } else {
+          await new Promise(r => t.step_timeout(r, 100));
+          report_body = await read_report();
+        }
+      }
+
+      assert_equals(ran, test_case.expected.ran, "Ran");
+      if (with_reporting) {
+        if (test_case.policy_violation) {
+          assert_not_equals(report_body, null, "Expected a policy violation report");
+          assert_equals(report_body.blockedURL, test_case.expected.blocked);
+          assert_true(report_body.documentURL.endsWith(iframe_url));
+          assert_equals(report_body.destination, "script");
+          assert_equals(report_body.reportOnly, !test_case.add_blocking_header);
+        } else {
+          assert_equals(report_body, null, "No policy violation report should be observed");
+        }
+
+        if (test_case.policy_violation) {
+          if (test_case.add_blocking_header) {
+            await checkIntegrityViolationReport(reporting_endpoint, reporting_uuid_1, iframe_url, test_case.expected.blocked, "script", false);
+          }
+          await checkIntegrityViolationReport(reporting_endpoint, reporting_uuid_2, iframe_url, test_case.expected.blocked, "script", true);
+        }
+      }
+    }, test_case.description);
+  }
+
+  promise_test(async t => {
+    const reporting_uuid = token();
+    const reporting_endpoint = `${ORIGIN}/reporting/resources/report.py`;
+
+    const headers = [
+      `header(Integrity-Policy,blocked-destinations=\\(script\\)\\, endpoints=\\(integrity-endpoint\\))`,
+      `header(Integrity-Policy-Report-Only,blocked-destinations=\\(script\\)\\, endpoints=\\(integrity-endpoint-ro\\))`,
+      `header(Reporting-Endpoints, integrity-endpoint="${reporting_endpoint}?reportID=${reporting_uuid}"\\, integrity-endpoint-ro="${reporting_endpoint}?reportID=${reporting_uuid}-ro")`
+    ].join('|');
+
+    const iframe_url = `resources/page-with-import-map-module.html?pipe=${encodeURIComponent(headers)}`;
+    const iframe = document.createElement('iframe');
+    t.add_cleanup(() => iframe.remove());
+
+    const resultPromise = new Promise((resolve, reject) => {
+      const timeout = t.step_timeout(() => {
+        reject(new Error('Timeout waiting for iframe to load'));
+      }, 10000);
+
+      window.addEventListener('message', function handler(e) {
+        if (e.data && e.data.loaded !== undefined) {
+          clearTimeout(timeout);
+          window.removeEventListener('message', handler);
+          resolve(e.data);
+        }
+      });
+    });
+
+    iframe.src = iframe_url;
+    document.body.appendChild(iframe);
+
+    const result = await resultPromise;
+    assert_true(result.ran, 'Module script with import map integrity in initial HTML should execute');
+
+    if (with_reporting) {
+      await new Promise(r => t.step_timeout(r, 500));
+
+      let reports = [];
+      try {
+        reports = await pollReports(reporting_endpoint, reporting_uuid);
+      } catch (e) {}
+      assert_equals(reports.length, 0,
+        'No integrity-violation reports should be sent for initial HTML module script with import map integrity');
+
+      let reportsRO = [];
+      try {
+        reportsRO = await pollReports(reporting_endpoint, reporting_uuid + '-ro');
+      } catch (e) {}
+      assert_equals(reportsRO.length, 0,
+        'No report-only integrity-violation reports should be sent for initial HTML module script with import map integrity');
+    }
+  }, 'Initial HTML module script with import map integrity runs without Integrity-Policy reports');
+</script>
+</body>

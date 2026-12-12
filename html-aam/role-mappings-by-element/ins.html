@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+  <title>HTML-AAM Role Verification Tests: ins</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-ins">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests the computedrole mappings defined in <a href="https://w3c.github.io/html-aam/">HTML-AAM</a>. Most test names correspond to a unique ID defined in the spec.</p>
+
+<ins data-testname="el-ins" data-expectedrole="insertion" class="ex">x</ins>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

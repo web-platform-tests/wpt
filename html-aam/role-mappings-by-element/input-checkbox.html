@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <title>HTML-AAM Role Verification Tests: input type="checkbox"</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-input-checkbox">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests the computedrole mappings defined in <a href="https://w3c.github.io/html-aam/">HTML-AAM</a>. Most test names correspond to a unique ID defined in the spec.</p>
+
+<input type="checkbox" data-testname="el-input-checkbox" data-expectedrole="checkbox" class="ex">
+<input type="checkbox" role="switch checkbox" data-testname="el-input-checkbox-with-role" data-expectedrole="switch" class="ex">
+<input type="checkbox" switch data-testname="el-input-checkbox-switch" data-expectedrole="switch" class="ex">
+<input type="checkbox" switch role="checkbox" data-testname="el-input-checkbox-switch-with-role" data-expectedrole="checkbox" class="ex">
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

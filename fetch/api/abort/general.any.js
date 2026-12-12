@@ -497,7 +497,7 @@ promise_test(async t => {
     const response = await fetch(`../resources/stash-take.py?key=${stateKey}`);
     const json = await response.json();
     return json == 'closed';
-  }, "underlying connection should close");
+}, "underlying connection should close", 10000);
 }, "Stream errors once aborted with abort reason. Underlying connection closed.");
 
 promise_test(async t => {

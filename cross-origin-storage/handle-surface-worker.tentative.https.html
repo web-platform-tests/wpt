@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: createSyncAccessHandle() on a COS handle in a dedicated worker</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<script>
+'use strict';
+
+// The tests run in a dedicated worker, since createSyncAccessHandle() exists
+// only there. This window runs the Cross-Origin Storage automation commands
+// the worker's tests send through `cosServeAutomation()`.
+fetch_tests_from_worker(cosServeAutomation(new Worker('resources/handle-surface-worker.js')));
+</script>

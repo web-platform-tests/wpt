@@ -169,6 +169,7 @@ PARSE-FAILED: custom-elements/xhtml-crash.xhtml
 SET TIMEOUT: *-manual.*
 SET TIMEOUT: annotation-model/scripts/ajv.min.js
 SET TIMEOUT: apng/animated-png-timeout.html
+SET TIMEOUT: cross-origin-storage/resources/cross-origin-helpers.js
 SET TIMEOUT: avif/animated-avif-timeout.html
 SET TIMEOUT: jpegxl/animated-img-timeout.html
 SET TIMEOUT: clear-site-data/no-cors-fetch-iframe.https.sub.html

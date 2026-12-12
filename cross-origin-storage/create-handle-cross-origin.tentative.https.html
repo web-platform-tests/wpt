@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a create request for another origin's entry grants no read access</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#creating-and-writing-files
+// https://wicg.github.io/cross-origin-storage/#verify-and-store
+//
+// A create request never consults the COS registry, so it returns the same
+// unreadable handle whether or not someone else already stored the hash.
+// getFile() on it rejects with "NotAllowedError", and a writable stream on it
+// starts empty even with `keepExistingData`, so closing that stream without
+// writing verifies zero bytes against the hash and fails. Neither path lets
+// this document read an entry a cross-site origin stored.
+
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+async function storeCrossSite(t, label) {
+  const content = cosUniqueContent(label);
+  const hash = cosHash(await cosSha256Hex(content));
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  const stored = await cosRemoteStore(ctx, hash, content);
+  assert_true(stored.ok, `the cross-site write succeeds, got ${stored.name}: ${stored.message}`);
+  cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
+    'the storing origin reads its own write');
+  return hash;
+}
+
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup
+// and let the checks that a charged read is refused pass for the wrong reason.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const hash = await storeCrossSite(t, 'create-handle-getfile');
+  const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
+  await promise_rejects_dom(t, 'NotAllowedError', handle.getFile(),
+    'getFile() on a create-request handle that was not written through');
+  await promise_rejects_dom(t, 'NotFoundError',
+    navigator.crossOriginStorage.getFileHandle(hash),
+    'the create request did not make this document a reader');
+}, 'getFile() on a create-request handle for another origin\'s entry rejects');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const hash = await storeCrossSite(t, 'create-handle-keep-existing-data');
+  const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
+  const writable = await handle.createWritable({keepExistingData: true});
+  await promise_rejects_dom(t, 'DataError', writable.close(),
+    'the stream starts empty, so closing it verifies zero bytes against the hash');
+  await promise_rejects_dom(t, 'NotAllowedError', handle.getFile(),
+    'the failed close leaves the handle unreadable');
+  await promise_rejects_dom(t, 'NotFoundError',
+    navigator.crossOriginStorage.getFileHandle(hash),
+    'the failed close did not make this document a storing origin');
+}, 'keepExistingData does not seed a create-request handle with another origin\'s bytes');
+</script>
+</body>

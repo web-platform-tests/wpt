@@ -2716,6 +2716,93 @@
         },
 
         /**
+         * Clears all Cross-Origin Storage state: every stored file, every
+         * site's cross-site lookup budget and write limit, and every override
+         * made with :js:func:`set_cross_origin_storage_limits` or
+         * :js:func:`add_to_cross_origin_storage_public_hash_list`.
+         *
+         * Matches the `Reset Cross-Origin Storage
+         * <https://wicg.github.io/cross-origin-storage/#automation-reset>`_
+         * WebDriver command.
+         *
+         * @returns {Promise} Fulfilled once the state is cleared. Rejected in
+         *                    case the WebDriver command errors out.
+         */
+        reset_cross_origin_storage: function() {
+            return window.test_driver_internal.reset_cross_origin_storage();
+        },
+
+        /**
+         * Overrides the implementation-defined limits of Cross-Origin
+         * Storage until the next :js:func:`reset_cross_origin_storage`.
+         *
+         * Matches the `Set Cross-Origin Storage limits
+         * <https://wicg.github.io/cross-origin-storage/#automation-set-limits>`_
+         * WebDriver command.
+         *
+         * @param {Object} limits - Any of the following properties. One that
+         *                          is omitted leaves its limit unchanged.
+         * @param {number} [limits.maxLookups] - The maximum number of
+         *                                       charged cross-site lookups
+         *                                       per site.
+         * @param {number} [limits.maxWrites] - The maximum number of writes
+         *                                      per site.
+         * @param {number} [limits.maxWriteBytes] - The maximum number of
+         *                                          bytes written per site.
+         * @param {number} [limits.storageLimit] - The maximum number of bytes
+         *                                         each origin may hold.
+         * @param {number} [limits.maxOriginsListLength] - The maximum number
+         *                                                of origins in an
+         *                                                entry's origins
+         *                                                list.
+         * @param {boolean} [limits.grease] - false to stop the user agent
+         *                                    from GREASE'ing, true to allow
+         *                                    it again.
+         *
+         * @returns {Promise} Fulfilled once the limits apply. Rejected in case
+         *                    the WebDriver command errors out.
+         */
+        set_cross_origin_storage_limits: function(limits) {
+            return window.test_driver_internal.set_cross_origin_storage_limits(limits);
+        },
+
+        /**
+         * Makes the user agent treat hashes as on the Public Hash List of
+         * Cross-Origin Storage until the next
+         * :js:func:`reset_cross_origin_storage`.
+         *
+         * Matches the `Add to the Public Hash List
+         * <https://wicg.github.io/cross-origin-storage/#automation-add-to-phl>`_
+         * WebDriver command.
+         *
+         * @param {Array} hashes - Objects with string properties `algorithm`
+         *                         and `value`, shaped as the first argument
+         *                         of ``navigator.crossOriginStorage.getFileHandle()``.
+         *
+         * @returns {Promise} Fulfilled once the hashes are added. Rejected in
+         *                    case the WebDriver command errors out.
+         */
+        add_to_cross_origin_storage_public_hash_list: function(hashes) {
+            return window.test_driver_internal.add_to_cross_origin_storage_public_hash_list(hashes);
+        },
+
+        /**
+         * Ends the current window of every site's Cross-Origin Storage
+         * cross-site lookup budget and write limit, as if their time windows
+         * had passed. Nothing else changes.
+         *
+         * Matches the `End Cross-Origin Storage windows
+         * <https://wicg.github.io/cross-origin-storage/#automation-end-windows>`_
+         * WebDriver command.
+         *
+         * @returns {Promise} Fulfilled once the windows have ended. Rejected
+         *                    in case the WebDriver command errors out.
+         */
+        end_cross_origin_storage_windows: function() {
+            return window.test_driver_internal.end_cross_origin_storage_windows();
+        },
+
+        /**
          * Installs a WebExtension.
          *
          * Matches the `Install WebExtension
@@ -3148,6 +3235,22 @@
 
         async get_global_privacy_control() {
             throw new Error("get_global_privacy_control() is not implemented by testdriver-vendor.js");
+        },
+
+        async reset_cross_origin_storage() {
+            throw new Error("reset_cross_origin_storage() is not implemented by testdriver-vendor.js");
+        },
+
+        async set_cross_origin_storage_limits(limits) {
+            throw new Error("set_cross_origin_storage_limits() is not implemented by testdriver-vendor.js");
+        },
+
+        async add_to_cross_origin_storage_public_hash_list(hashes) {
+            throw new Error("add_to_cross_origin_storage_public_hash_list() is not implemented by testdriver-vendor.js");
+        },
+
+        async end_cross_origin_storage_windows() {
+            throw new Error("end_cross_origin_storage_windows() is not implemented by testdriver-vendor.js");
         }
     };
 })();

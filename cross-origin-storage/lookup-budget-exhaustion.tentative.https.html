@@ -1,0 +1,168 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: the cross-site lookup budget runs out and stays out</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// Every site has a cross-site lookup budget, which a page brought up by the
+// user draws on for its top-level site. A charged lookup over budget returns
+// NotFoundError, exactly as a miss does, so the budget is only observable on
+// an entry the reader is known to be entitled to. This file uses a first-party
+// list record: this document writes an entry listing an alt-site origin, and
+// that origin reads it as a top-level page on its own site. Such a read is
+// disclosed, and charged, because the record was written under another
+// top-level site.
+//
+// The budget's size is implementation-defined, so the test sets it through
+// the "Set Cross-Origin Storage limits" WebDriver command, and starts from and
+// leaves behind a cleared state through "Reset Cross-Origin Storage".
+//
+// The list-scoped write relies on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
+
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+const MAX_LOOKUPS = 3;
+
+// The last test reads from a frame of this document and from a page this
+// document opens without user activation, which both draw on this document's
+// COS budget site. This document is opened by script, so that budget site is
+// the one its opener passed along, possibly null.
+promise_setup(() => cosGiveDocumentBudgetSite());
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
+  const content = cosUniqueContent('budget-exhaustion');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  for (let i = 1; i <= MAX_LOOKUPS; ++i) {
+    cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+      `charged read ${i} of ${MAX_LOOKUPS} is within the budget`);
+  }
+  for (let i = MAX_LOOKUPS + 1; i <= MAX_LOOKUPS + 3; ++i) {
+    const result = await cosRemoteRead(reader, hash);
+    assert_false(result.ok, `charged read ${i} is over the budget`);
+    assert_equals(result.name, 'NotFoundError',
+      `read ${i}: a read refused over budget rejects exactly as a miss`);
+  }
+
+  // The budget belongs to the top-level site and survives new tabs.
+  const second = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const fromSecond = await cosRemoteRead(second, hash);
+  assert_false(fromSecond.ok,
+    'a new top-level window on the same site draws from the same, used-up budget');
+  assert_equals(fromSecond.name, 'NotFoundError', 'a refusal is a plain miss');
+
+  // Lookups answered by the reader's own storing-origins record stay free.
+  const own = cosUniqueContent('budget-exhaustion-own');
+  const ownHash = cosHash(await cosSha256Hex(own));
+  const stored = await cosRemoteStore(second, ownHash, own);
+  assert_true(stored.ok, `the write succeeds, got ${stored.name}: ${stored.message}`);
+  cosAssertDisclosed(await cosRemoteRead(second, ownHash), own,
+    'an origin reading what it stored under the same top-level site is never charged');
+}, 'charged lookups run out at the budget, stay refused as misses, and leave own reads free');
+
+promise_test(async t => {
+  // A miss discloses as much as a hit, so it is charged the same.
+  await cosAutomationSetup(t, {maxLookups: 2});
+  const content = cosUniqueContent('budget-misses');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  for (let i = 1; i <= 2; ++i) {
+    const miss = await cosRemoteRead(reader, cosMissingHash());
+    assert_equals(miss.name, 'NotFoundError', `lookup ${i} is a miss`);
+  }
+  const result = await cosRemoteRead(reader, hash);
+  assert_false(result.ok, 'two misses spent the budget, so a read the reader is entitled to is refused');
+  assert_equals(result.name, 'NotFoundError', 'a refusal is a plain miss');
+}, 'a charged lookup that misses spends the budget like one that hits');
+
+promise_test(async t => {
+  // The budget persists across page loads, and only the user's own clearing
+  // of site data resets it: a Clear-Site-Data header, which a site sends
+  // itself, must not.
+  await cosAutomationSetup(t, {maxLookups: 1});
+  const content = cosUniqueContent('budget-persists');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the one charged read the budget allows');
+  assert_false((await cosRemoteRead(reader, hash)).ok, 'the budget is spent');
+
+  await cosReloadRemote(reader);
+  const afterReload = await cosRemoteRead(reader, hash);
+  assert_false(afterReload.ok, 'a reload does not reset the budget');
+  assert_equals(afterReload.name, 'NotFoundError', 'a refusal is a plain miss');
+
+  await cosClearSiteDataRemote(reader);
+  const afterClear = await cosRemoteRead(reader, hash);
+  assert_false(afterClear.ok, 'a Clear-Site-Data header does not reset the budget');
+  assert_equals(afterClear.name, 'NotFoundError', 'a refusal is a plain miss');
+}, 'the budget survives a reload and a Clear-Site-Data response header');
+
+promise_test(async t => {
+  // The "End Cross-Origin Storage windows" WebDriver command moves the
+  // window's start back by a full lookup window, so the next charged lookup
+  // finds the window over and starts a new one.
+  await cosAutomationSetup(t, {maxLookups: 1});
+  const content = cosUniqueContent('budget-window');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  const reader = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'the one charged read the budget allows');
+  assert_false((await cosRemoteRead(reader, hash)).ok, 'the budget is spent');
+
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'once the lookup window has passed, the budget is available again');
+  assert_false((await cosRemoteRead(reader, hash)).ok,
+    'the new window has the same budget, which this read exceeds');
+}, 'a spent budget comes back once its lookup window has passed');
+
+promise_test(async t => {
+  // Every frame on a page draws on the budget of the page's top-level site,
+  // whatever the frame's own site. An alt-site page opened by this document
+  // without user activation draws on that budget too, which shows what is
+  // left of it.
+  await cosAutomationSetup(t, {maxLookups: 2});
+  const content = cosUniqueContent('budget-frame');
+  const {hash} = await cosStore(content, {origins: [HTTPS_NOTSAMESITE_ORIGIN]});
+
+  assert_false(navigator.userActivation.isActive,
+    'this document must open the page without user activation');
+  const borrower = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(borrower, hash), content,
+    'the first of the two charged lookups of this document\'s site');
+
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  const miss = await cosRemoteRead(frame, cosMissingHash());
+  assert_equals(miss.name, 'NotFoundError', 'the alt-site frame\'s lookup is a miss');
+
+  cosAssertNotDisclosed(await cosRemoteRead(borrower, hash),
+    'the alt-site frame\'s miss spent the second lookup of this document\'s site');
+
+  const own = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  cosAssertDisclosed(await cosRemoteRead(own, hash), content,
+    'the frame\'s miss was not charged to the alt site\'s own budget');
+}, 'a cross-site frame\'s charged lookup draws on the budget of the top-level site it runs under');
+</script>
+</body>

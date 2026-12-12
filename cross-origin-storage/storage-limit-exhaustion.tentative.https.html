@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: the per-origin storage limit</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storage-limits
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// The COS storage limit caps the bytes one origin holds in Cross-Origin
+// Storage. A write that would take an origin past it rejects with
+// QuotaExceededError, and rewriting bytes the origin already holds adds
+// nothing. The limit is per origin and has no time window. Its size is
+// implementation-defined, so the test sets it through the "Set Cross-Origin
+// Storage limits" WebDriver command, with a write limit high enough to stay
+// out of the way.
+
+const {HTTPS_REMOTE_ORIGIN} = get_host_info();
+
+function sized(label, length) {
+  const prefix = cosUniqueContent(label);
+  return prefix + 'x'.repeat(length - prefix.length);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {storageLimit: 1000, maxWrites: 100, maxWriteBytes: 1e6});
+  const first = sized('storage-limit-first', 600);
+  const second = sized('storage-limit-second', 600);
+  await cosStore(first);
+  await promise_rejects_quotaexceedederror(t, cosStore(second), null, null,
+    'this origin would hold 1200 bytes, over its limit of 1000');
+  await cosStore(first);
+
+  await test_driver.end_cross_origin_storage_windows();
+  await promise_rejects_quotaexceedederror(t, cosStore(second), null, null,
+    'the storage limit has no window, so ending the windows does not lift it');
+
+  // Another origin, even one of this site, has a limit of its own.
+  const {ctx} = await cosOpenRemoteContext(HTTPS_REMOTE_ORIGIN, {t});
+  const hash = cosHash(await cosSha256Hex(second));
+  const stored = await cosRemoteStore(ctx, hash, second);
+  assert_true(stored.ok,
+    `a same-site origin stores within its own limit, got ${stored.name}: ${stored.message}`);
+}, 'an origin runs into its storage limit, rewrites stay free, and other origins have their own');
+</script>
+</body>

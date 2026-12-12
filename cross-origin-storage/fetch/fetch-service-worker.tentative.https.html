@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: fetch() integration in a service worker</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
+// https://wicg.github.io/cross-origin-storage/#permissions-policy-integration
+//
+// The "cross-origin-storage" feature cannot be enabled in service workers, so
+// "check Cross-Origin Storage permission" returns false for a
+// ServiceWorkerGlobalScope, and "store a fetched resource in Cross-Origin
+// Storage" returns before storing anything. A crossOriginStorage
+// fetch() made by a service worker therefore never writes to COS. This page is
+// same-origin with the service worker, so it would be a storing origin of any
+// entry the worker had written, and reads it back unconditionally. The same
+// fetch made from this page afterwards is the control that stores.
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const swFetch = await cosServiceWorkerFetcher(t);
+  for (const scope of ['', '*']) {
+    const content = cosUniqueContent(`sw-fetch-store-${scope || 'samesite'}`);
+    const integrity = await cosSha256Integrity(content);
+    const result = await swFetch(cosResourceUrl(content), {integrity, crossOriginStorage: scope});
+    assert_true(result.ok,
+      `the service worker's integrity-checked fetch itself succeeds (crossOriginStorage: "${scope}")`);
+    assert_equals(result.text, content);
+    const hash = cosHash(await cosSha256Hex(content));
+    await cosAssertNotStored(t, hash,
+      `a service worker's fetch with crossOriginStorage: "${scope}" stores nothing`);
+
+    // Control: the same fetch from this window, which may use COS, stores the
+    // bytes, so the check above is not passing for want of a store step.
+    const here = await fetch(cosResourceUrl(content), {integrity, crossOriginStorage: scope});
+    assert_equals(await here.text(), content, 'the window\'s fetch itself succeeds');
+    assert_equals(await cosReadText(hash), content,
+      `the same fetch with crossOriginStorage: "${scope}" from the window stores the bytes`);
+  }
+}, 'fetch, service worker: a crossOriginStorage fetch() in a service worker never stores into COS');
+</script>
+</body>

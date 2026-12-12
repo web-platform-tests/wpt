@@ -1,0 +1,229 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a top-level page the user did not bring up draws on the lookup budget of the page that navigated to it</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#budget-site
+//
+// A top-level page gets its own site's cross-site lookup budget when the user
+// brought it up from the user agent's UI or through user activation, or once
+// the user interacts with it. Any other top-level page draws on the budget of
+// the page that navigated to it, so a chain of sites that navigate the tab to
+// each other on load shares the budget of the page where it began.
+//
+// Every test here starts from a cleared state with a budget of BUDGET lookups,
+// set through the Cross-Origin Storage WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation). It first uses up
+// the alt site's budget, and then reads an entry that this document wrote with
+// a list naming an alt-site origin. Such a read by that origin, top-level on
+// its own site, is charged. Whether it is disclosed then tells which budget
+// paid for it: the alt site's, which is used up, or this document's site's,
+// which each test leaves almost untouched. The setup below gives this document
+// a COS budget site of its own.
+//
+// A shared worker uses its site's budget only once that budget has been
+// opened. lookup-budget-shared-worker.tentative.https.html covers that.
+//
+// The list-scoped writes rely on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origins.
+
+const {HTTPS_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+// This document is opened by script, so its COS budget site is the one its
+// opener passed along, possibly null, which would refuse every charged lookup.
+// Activation notification sets it to this document's own site and opens that
+// site's budget. The activation then has to expire, so that pages this
+// document opens are not brought up through user activation.
+promise_setup(async () => {
+  await test_driver.bless('give this document a lookup budget of its own');
+  for (let waited = 0; navigator.userActivation.isActive; waited += 100) {
+    assert_less_than(waited, 30000, 'transient activation expires');
+    await new Promise(resolve => step_timeout(resolve, 100));
+  }
+});
+const ALT = HTTPS_NOTSAMESITE_ORIGIN;
+
+const BUDGET = 2;
+
+async function storeForAlt(label) {
+  const content = cosUniqueContent(label);
+  const {hash} = await cosStore(content, {origins: [ALT]});
+  return {hash, content};
+}
+
+// Clears all Cross-Origin Storage state, sets every site's budget to BUDGET,
+// and stores an entry listing the alt-site origin.
+async function setUp(t, label) {
+  await cosAutomationSetup(t, {maxLookups: BUDGET});
+  return storeForAlt(label);
+}
+
+// Uses up the alt site's budget from an alt-site page that has a budget of its
+// own.
+async function exhaustAltBudget(t, hash, content) {
+  const spender = await cosOpenTopLevel(t, ALT);
+  for (let i = 1; i <= BUDGET; ++i) {
+    cosAssertDisclosed(await cosRemoteRead(spender, hash), content,
+      `read ${i} of ${BUDGET} is within the alt site's budget`);
+  }
+  cosAssertNotDisclosed(await cosRemoteRead(spender, hash),
+    'the alt site\'s budget is used up');
+}
+
+function assertNoTransientActivation() {
+  assert_false(navigator.userActivation.isActive,
+    'this document must open the page without user activation');
+}
+
+promise_test(async t => {
+  const {hash, content} = await setUp(t, 'budget-site-opener');
+  await exhaustAltBudget(t, hash, content);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'an alt-site page opened without user activation draws on the budget of this ' +
+    'document\'s site, which has lookups left, so the read is disclosed while the ' +
+    'alt site\'s own budget is used up');
+}, 'a page opened by script without user activation draws on the opener\'s budget');
+
+promise_test(async t => {
+  const {hash, content} = await setUp(t, 'budget-site-activation');
+  await exhaustAltBudget(t, hash, content);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'before user activation, the page draws on this document\'s site\'s budget');
+
+  await cosActivateRemote(page);
+  cosAssertNotDisclosed(await cosRemoteRead(page, hash),
+    'after user activation, the page draws on the alt site\'s used-up budget');
+}, 'user activation moves such a page to its own site\'s budget');
+
+// Reads `hash` from a dedicated worker that the page behind the RemoteContext
+// `page` keeps across calls, or, with `nested`, from a dedicated worker that
+// worker starts.
+function dedicatedWorkerRead(page, hash, {nested = false} = {}) {
+  return page.execute_script((url, hash, op) => new Promise((resolve) => {
+    self.cosBudgetWorker ??= new Worker(url);
+    self.cosBudgetWorker.onmessage = ({data}) => resolve(data);
+    self.cosBudgetWorker.onerror = () => resolve({ok: false, name: 'WorkerLoadError'});
+    self.cosBudgetWorker.postMessage({op, hash});
+  }), ['/cross-origin-storage/resources/cos-policy-worker.js', hash, nested ? 'nested' : 'read']);
+}
+
+promise_test(async t => {
+  // A dedicated worker uses the COS budget site of its first owner, and a
+  // nested one that of the worker that owns it, so both follow the page.
+  const {hash, content} = await setUp(t, 'budget-site-dedicated-worker');
+  await exhaustAltBudget(t, hash, content);
+
+  assertNoTransientActivation();
+  const page = await cosOpenTopLevel(t, ALT, {activate: false});
+  for (const nested of [false, true]) {
+    const result = await dedicatedWorkerRead(page, hash, {nested});
+    assert_true(result.ok,
+      `a ${nested ? 'nested ' : ''}dedicated worker of the page draws on this document's ` +
+      `site's budget, got ${result.name}: ${result.message}`);
+  }
+
+  await cosActivateRemote(page);
+  cosAssertNotDisclosed(await dedicatedWorkerRead(page, hash),
+    'after the page\'s user activation, the worker draws on the alt site\'s used-up budget');
+  cosAssertNotDisclosed(await dedicatedWorkerRead(page, hash, {nested: true}),
+    'and so does the nested worker');
+}, 'a dedicated worker draws on the budget of the page that owns it');
+
+promise_test(async t => {
+  const {hash, content} = await setUp(t, 'budget-site-chain');
+  await exhaustAltBudget(t, hash, content);
+
+  // The chain starts on an alt-site page with a budget of its own, which is
+  // the used-up one. Its navigations must not count as user-triggered, so the
+  // activation that gave it that budget has to expire first.
+  const start = await cosOpenTopLevel(t, ALT);
+  await cosWaitForTransientActivationToExpire(start);
+
+  const middle = await cosNavigateRemote(start, HTTPS_ORIGIN);
+  assert_false(await middle.execute_script(() => navigator.userActivation.hasBeenActive),
+    'the page in the middle of the chain has no user activation');
+
+  const end = await cosNavigateRemote(middle, ALT);
+  cosAssertNotDisclosed(await cosRemoteRead(end, hash),
+    'the last page draws on the budget of the page where the chain began, the alt ' +
+    'site\'s used-up one, which the page on this document\'s site passed along');
+
+  // A null budget site would refuse the read as well. Ending the windows
+  // refills the alt site's budget and leaves a null one refusing.
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(end, hash), content,
+    'once the alt site\'s window has ended, the last page reads on its budget');
+}, 'a chain of navigations without user activation shares the budget of the page where it began');
+
+promise_test(async t => {
+  const {hash, content} = await setUp(t, 'budget-site-initiator-gone');
+  await exhaustAltBudget(t, hash, content);
+
+  // The initiator is a page on this document's site, opened without user
+  // activation, so it draws on this document's site's budget.
+  assertNoTransientActivation();
+  const initiator = await cosOpenTopLevel(t, HTTPS_ORIGIN, {activate: false});
+
+  // The initiator opens an alt-site page through a slow server-side redirect
+  // and closes itself right away, so the navigation it started commits after
+  // the initiator is gone.
+  const uuid = token();
+  const target = remoteExecutorUrl(uuid, {host: new URL(ALT).host}).href;
+  const url = `/common/slow-redirect.py?delay=3&location=${encodeURIComponent(target)}`;
+  await cosOpenFromRemoteAndClose(initiator, url);
+  const page = new RemoteContext(uuid);
+  t.add_cleanup(() => cosCloseRemote(page));
+  await page.execute_script(() => true);
+
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'the page draws on the budget its initiator had when the navigation ' +
+    'started, this document\'s site\'s, even though the initiator was gone ' +
+    'when the page committed');
+}, 'a page draws on the budget its initiator had when the navigation started');
+
+promise_test(async t => {
+  const {hash, content} = await setUp(t, 'budget-site-redirect');
+  await exhaustAltBudget(t, hash, content);
+
+  const uuid = token();
+  const target = remoteExecutorUrl(uuid, {host: new URL(ALT).host}).href;
+  const url = `/common/redirect.py?location=${encodeURIComponent(target)}`;
+  let win;
+  await test_driver.bless('open a page through a server-side redirect', () => {
+    win = window.open(url, '_blank');
+  });
+  t.add_cleanup(() => win.close());
+  const page = new RemoteContext(uuid);
+  await page.execute_script(() => true);
+
+  cosAssertNotDisclosed(await cosRemoteRead(page, hash),
+    'a server-side redirect continues the activated navigation, so the page it ' +
+    'lands on draws on the alt site\'s own, used-up budget');
+
+  // A null budget site would refuse the read as well. Ending the windows
+  // refills the alt site's budget and leaves a null one refusing.
+  await test_driver.end_cross_origin_storage_windows();
+  cosAssertDisclosed(await cosRemoteRead(page, hash), content,
+    'once the alt site\'s window has ended, the page reads on its budget');
+}, 'a server-side redirect keeps the user activation of the navigation it continues');
+</script>
+</body>

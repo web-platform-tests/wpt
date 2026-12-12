@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: reusing a WebNN derived artifact is charged once per site</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<body>
+<script type="module">
+// https://wicg.github.io/cross-origin-storage/#derived-artifacts
+//
+// Reusing a derived artifact with page-chosen inputs under another top-level
+// site is charged to that site's cross-site lookup budget, and then records
+// the site among the artifact's producers, so its later reuses of the same
+// artifact are free. This test builds one graph under this document's
+// top-level site, then builds the same graph several times under another one,
+// and checks that the other site can still read the weights afterwards.
+//
+// The other site makes three charged lookups at most: two reads and one
+// reuse. The test sets the budget to exactly that through the "Set
+// Cross-Origin Storage limits" WebDriver command
+// (https://wicg.github.io/cross-origin-storage/#automation), so a user agent
+// that charged every reuse would use it up before the last build, and the
+// final read would be refused as a miss. A user agent that reuses nothing
+// charges nothing, so the test holds for it as well.
+//
+// The list-scoped write relies on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origin.
+import {expectedWebNN, runWebNN, store, weights} from '../resources/derived-artifacts.mjs';
+
+const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const INPUT = [2, 2, 2, 2];
+const GRAPH = {op: 'add', maxValue: 10};
+
+// Two reads and one reuse.
+const MAX_LOOKUPS = 3;
+// Enough builds that charging each reuse would exceed MAX_LOOKUPS.
+const BUILDS = 4;
+
+function runIn(ctx, value, graphs) {
+  return ctx.execute_script(async (path, value, input, graphs) => {
+    try {
+      const module = await import(path);
+      return {ok: true, value: await module.runWebNN(value, input, graphs)};
+    } catch (e) {
+      return {ok: false, name: e.name, message: e.message};
+    }
+  }, [MODULE, value, INPUT, graphs]);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
+  const w = weights();
+  const value = await store(w, [HTTPS_NOTSAMESITE_ORIGIN]);
+  const expected = expectedWebNN(w, INPUT, GRAPH);
+
+  // This site computes the artifact, so builds on the other site are
+  // cross-site reuses.
+  const here = await runWebNN(value, INPUT, [GRAPH]);
+  assert_implements_optional(!here.unsupported, 'WebNN');
+  assert_implements_optional(here.blobConstants, 'constant() backed by a Blob');
+  assert_array_approx_equals(here.results[0], expected, 1e-5, 'this site: output');
+
+  const there = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const first = await runIn(there, value, Array(BUILDS).fill(GRAPH));
+  assert_true(first.ok,
+    `the first read on the other site is disclosed (got ${first.name}: ${first.message})`);
+  assert_implements_optional(!first.value.unsupported, 'WebNN on another top-level site');
+  assert_true(first.value.blobConstants, 'constant() backed by a Blob on another top-level site');
+  assert_equals(first.value.results.length, BUILDS, 'number of outputs');
+  first.value.results.forEach((actual, i) =>
+    assert_array_approx_equals(actual, expected, 1e-5, `other site, build ${i}: output`));
+
+  const second = await runIn(there, value, [GRAPH]);
+  assert_true(second.ok,
+    `after ${BUILDS} builds of one graph, the other site can still read the ` +
+    'weights, so reusing one artifact was charged at most once ' +
+    `(got ${second.name}: ${second.message})`);
+  assert_array_approx_equals(second.value.results[0], expected, 1e-5, 'other site, last build: output');
+}, 'a site pays for reusing a derived artifact once, however often it builds the same graph');
+</script>
+</body>

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>The source of events fired by the user agent during and after dispatch</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#dom-commandevent-source">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#dom-toggleevent-source">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+// The user agent passes the source of the events it fires as the event's
+// relatedTarget, so dispatch retargets it for each listener and sets it to null
+// afterwards if shadow trees are involved.
+
+function makeHost(t, mode, html, options = {}) {
+  const host = document.createElement("x-host");
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  const shadow = host.attachShadow({ mode, ...options });
+  shadow.innerHTML = html;
+  return { host, shadow };
+}
+
+function afterDispatch(t) {
+  return new Promise(resolve => t.step_timeout(resolve, 0));
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const { host, shadow } = makeHost(t, mode,
+      '<button id="button" command="--x" commandfor="target"></button><div id="target"></div>');
+    const button = shadow.getElementById("button");
+    const target = shadow.getElementById("target");
+    host.addEventListener("command", t.unreached_func("command should not reach the host"),
+                          { signal: t.get_signal() });
+    let event = null;
+    target.addEventListener("command", t.step_func(e => {
+      event = e;
+      assert_true(e.composed, "command is composed");
+      assert_equals(e.source, button, "source during dispatch");
+    }), { signal: t.get_signal() });
+
+    button.click();
+
+    assert_not_equals(event, null, "command was fired");
+    assert_equals(event.source, null, "source after dispatch");
+  }, `command source is null after dispatch when the button and target share a shadow root (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode,
+      '<button id="button" popovertarget="popover"></button><div id="popover" popover></div>');
+    const button = shadow.getElementById("button");
+    const popover = shadow.getElementById("popover");
+    t.add_cleanup(() => {
+      if (popover.matches(":popover-open")) popover.hidePopover();
+    });
+    for (const type of ["beforetoggle", "toggle"]) {
+      host.addEventListener(type, t.unreached_func(`${type} should not reach the host`),
+                            { signal: t.get_signal() });
+    }
+    let beforetoggle = null;
+    popover.addEventListener("beforetoggle", t.step_func(e => {
+      beforetoggle = e;
+      assert_true(e.composed, "beforetoggle is composed");
+      assert_equals(e.source, button, "beforetoggle source during dispatch");
+    }), { signal: t.get_signal() });
+    const toggle = new Promise(resolve => {
+      popover.addEventListener("toggle", t.step_func(e => {
+        assert_equals(e.source, button, "toggle source during dispatch");
+        resolve(e);
+      }), { once: true, signal: t.get_signal() });
+    });
+
+    button.click();
+
+    assert_not_equals(beforetoggle, null, "beforetoggle was fired");
+    assert_equals(beforetoggle.source, null, "beforetoggle source after dispatch");
+    const toggleEvent = await toggle;
+    await afterDispatch(t);
+    assert_equals(toggleEvent.source, null, "toggle source after dispatch");
+  }, `beforetoggle and toggle source is null after dispatch when the button and popover share a shadow root (${mode})`);
+
+  promise_test(async t => {
+    const host = document.createElement("div");
+    host.setAttribute("popover", "");
+    document.body.append(host);
+    t.add_cleanup(() => {
+      if (host.matches(":popover-open")) host.hidePopover();
+      host.remove();
+    });
+    const shadow = host.attachShadow({ mode });
+    shadow.innerHTML = '<button id="button"></button>';
+    const button = shadow.getElementById("button");
+    button.popoverTargetElement = host;
+
+    let beforetoggle = null;
+    let documentBeforetoggle = null;
+    let documentToggle = null;
+    host.addEventListener("beforetoggle", t.step_func(e => {
+      beforetoggle = e;
+      assert_equals(e.target, host, "beforetoggle target");
+      assert_true(e.composed, "beforetoggle is composed");
+      assert_equals(e.source, host, "beforetoggle source during dispatch");
+    }), { signal: t.get_signal() });
+    document.addEventListener("beforetoggle", e => {
+      if (e.target === host) documentBeforetoggle = e;
+    }, { capture: true, signal: t.get_signal() });
+    document.addEventListener("toggle", e => {
+      if (e.target === host) documentToggle = e;
+    }, { capture: true, signal: t.get_signal() });
+    const toggle = new Promise(resolve => {
+      host.addEventListener("toggle", t.step_func(e => {
+        assert_equals(e.source, host, "toggle source during dispatch");
+        resolve(e);
+      }), { once: true, signal: t.get_signal() });
+    });
+
+    button.click();
+
+    assert_true(host.matches(":popover-open"), "the host is shown");
+    assert_not_equals(beforetoggle, null, "the host gets beforetoggle");
+    assert_equals(documentBeforetoggle, beforetoggle, "beforetoggle reaches the document");
+    assert_equals(beforetoggle.source, host, "beforetoggle source after dispatch");
+    const toggleEvent = await toggle;
+    await afterDispatch(t);
+    assert_equals(documentToggle, toggleEvent, "toggle reaches the document");
+    assert_equals(toggleEvent.source, host, "toggle source after dispatch");
+  }, `beforetoggle and toggle source is the host during and after dispatch when a button in the host's shadow tree shows the host (${mode})`);
+
+  function makeDialogHost(t, command) {
+    const { host, shadow } = makeHost(t, mode, '<dialog id="dialog"></dialog>',
+                                      { referenceTarget: "dialog" });
+    host.id = `dialog-host-${mode}`;
+    const dialog = shadow.getElementById("dialog");
+    const button = document.createElement("button");
+    button.setAttribute("command", command);
+    button.setAttribute("commandfor", host.id);
+    document.body.append(button);
+    t.add_cleanup(() => {
+      if (dialog.open) dialog.close();
+      button.remove();
+    });
+    return { host, dialog, button };
+  }
+
+  function listenForToggleEvents(t, host, dialog, button, newState) {
+    const events = { dialogBeforetoggle: null, hostBeforetoggle: null, hostToggle: null };
+    dialog.addEventListener("beforetoggle", t.step_func(e => {
+      events.dialogBeforetoggle = e;
+      assert_true(e.composed, "beforetoggle is composed");
+      assert_equals(e.newState, newState, "newState");
+      assert_equals(e.source, button, "beforetoggle source on the dialog");
+    }), { signal: t.get_signal() });
+    host.addEventListener("beforetoggle", t.step_func(e => {
+      events.hostBeforetoggle = e;
+      assert_equals(e.target, host, "beforetoggle target on the host");
+      assert_equals(e.source, button, "beforetoggle source on the host");
+    }), { signal: t.get_signal() });
+    host.addEventListener("toggle", t.step_func(e => {
+      events.hostToggle = e;
+      assert_equals(e.target, host, "toggle target on the host");
+      assert_equals(e.newState, newState, "toggle newState");
+      assert_equals(e.source, button, "toggle source on the host");
+    }), { once: true, signal: t.get_signal() });
+    events.toggle = new Promise(resolve => {
+      dialog.addEventListener("toggle", resolve, { once: true, signal: t.get_signal() });
+    });
+    return events;
+  }
+
+  promise_test(async t => {
+    const { host, dialog, button } = makeDialogHost(t, "show-modal");
+    const events = listenForToggleEvents(t, host, dialog, button, "open");
+
+    button.click();
+
+    assert_true(dialog.matches(":modal"), "the dialog is shown as a modal");
+    assert_not_equals(events.dialogBeforetoggle, null, "the dialog gets beforetoggle");
+    assert_equals(events.hostBeforetoggle, events.dialogBeforetoggle, "the host gets beforetoggle");
+    assert_equals(events.dialogBeforetoggle.source, button, "beforetoggle source after dispatch");
+    await events.toggle;
+    await afterDispatch(t);
+    assert_not_equals(events.hostToggle, null, "the host gets toggle");
+    assert_equals(events.hostToggle.source, button, "toggle source after dispatch");
+  }, `dialog beforetoggle and toggle reach the host's tree when commandfor shows it across shadow trees (${mode})`);
+
+  promise_test(async t => {
+    const { host, dialog, button } = makeDialogHost(t, "close");
+    const shown = new Promise(resolve => {
+      dialog.addEventListener("toggle", resolve, { once: true, signal: t.get_signal() });
+    });
+    dialog.show();
+    await shown;
+    await afterDispatch(t);
+    const events = listenForToggleEvents(t, host, dialog, button, "closed");
+
+    button.click();
+
+    assert_false(dialog.open, "the dialog is closed");
+    assert_not_equals(events.dialogBeforetoggle, null, "the dialog gets beforetoggle");
+    assert_equals(events.hostBeforetoggle, events.dialogBeforetoggle, "the host gets beforetoggle");
+    assert_equals(events.dialogBeforetoggle.source, button, "beforetoggle source after dispatch");
+    await events.toggle;
+    await afterDispatch(t);
+    assert_not_equals(events.hostToggle, null, "the host gets toggle");
+    assert_equals(events.hostToggle.source, button, "toggle source after dispatch");
+  }, `dialog beforetoggle and toggle reach the host's tree when commandfor closes it across shadow trees (${mode})`);
+}
+</script>

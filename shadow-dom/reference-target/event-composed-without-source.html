@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>beforetoggle, toggle, and submit events aren't composed without a source or submitter</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#show-popover">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#hide-popover-algorithm">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#light-dismiss-open-popovers">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interactive-elements.html#show-a-modal-dialog">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/html/semantics/popovers/resources/popover-utils.js"></script>
+<body>
+<script>
+"use strict";
+const ESCAPE = "\uE00C";
+const ENTER = "\uE007";
+
+function makeHost(t, mode, html) {
+  const host = document.createElement("x-host");
+  document.body.append(host);
+  t.add_cleanup(() => host.remove());
+  const shadow = host.attachShadow({ mode });
+  shadow.innerHTML = html;
+  return { host, shadow };
+}
+
+// Fails the test if an event of one of the given types reaches the host, or
+// reaches the document retargeted to the host.
+function assertStaysInShadowTree(t, host, types) {
+  for (const type of types) {
+    host.addEventListener(type, t.unreached_func(`${type} should not reach the host`),
+                          { signal: t.get_signal() });
+    document.addEventListener(type, t.step_func(e => {
+      assert_not_equals(e.target, host, `${type} should not reach the document`);
+    }), { capture: true, signal: t.get_signal() });
+  }
+}
+
+function nextEvent(t, target, type) {
+  return new Promise(resolve => {
+    target.addEventListener(type, resolve, { once: true, signal: t.get_signal() });
+  });
+}
+
+function afterDispatch(t) {
+  return new Promise(resolve => t.step_timeout(resolve, 0));
+}
+
+async function assertToggleEventsNotComposed(t, popover, action, newState) {
+  const beforetoggle = nextEvent(t, popover, "beforetoggle");
+  const toggle = nextEvent(t, popover, "toggle");
+  await action();
+  let e = await beforetoggle;
+  assert_equals(e.newState, newState, "beforetoggle newState");
+  assert_false(e.composed, "beforetoggle is not composed");
+  assert_equals(e.source, null, "beforetoggle source");
+  e = await toggle;
+  assert_equals(e.newState, newState, "toggle newState");
+  assert_false(e.composed, "toggle is not composed");
+  assert_equals(e.source, null, "toggle source");
+  await afterDispatch(t);
+}
+
+for (const mode of ["open", "closed"]) {
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<div id="popover" popover></div>');
+    const popover = shadow.getElementById("popover");
+    t.add_cleanup(() => {
+      if (popover.matches(":popover-open")) popover.hidePopover();
+    });
+    assertStaysInShadowTree(t, host, ["beforetoggle", "toggle"]);
+
+    await assertToggleEventsNotComposed(t, popover, () => popover.showPopover(), "open");
+    await assertToggleEventsNotComposed(t, popover, () => popover.hidePopover(), "closed");
+  }, `showPopover() and hidePopover() without a source fire events that aren't composed (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<div id="popover" popover></div>');
+    const popover = shadow.getElementById("popover");
+    t.add_cleanup(() => {
+      if (popover.matches(":popover-open")) popover.hidePopover();
+    });
+    const shown = nextEvent(t, popover, "toggle");
+    popover.showPopover();
+    await shown;
+    await afterDispatch(t);
+    assertStaysInShadowTree(t, host, ["beforetoggle", "toggle"]);
+
+    await assertToggleEventsNotComposed(
+        t, popover, () => test_driver.send_keys(document.documentElement, ESCAPE), "closed");
+    assert_false(popover.matches(":popover-open"), "the popover is closed");
+  }, `A close request fires events that aren't composed (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<div id="popover" popover>Popover</div>');
+    const popover = shadow.getElementById("popover");
+    const outside = document.createElement("div");
+    outside.style = "position: fixed; top: 0; left: 0; width: 20px; height: 20px;";
+    document.body.append(outside);
+    t.add_cleanup(() => {
+      outside.remove();
+      if (popover.matches(":popover-open")) popover.hidePopover();
+    });
+    const shown = nextEvent(t, popover, "toggle");
+    popover.showPopover();
+    await shown;
+    await afterDispatch(t);
+    assertStaysInShadowTree(t, host, ["beforetoggle", "toggle"]);
+
+    await assertToggleEventsNotComposed(t, popover, () => clickOn(outside), "closed");
+    assert_false(popover.matches(":popover-open"), "the popover is light dismissed");
+  }, `Light dismiss fires events that aren't composed (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<dialog id="dialog"></dialog>');
+    const dialog = shadow.getElementById("dialog");
+    t.add_cleanup(() => {
+      if (dialog.open) dialog.close();
+    });
+    assertStaysInShadowTree(t, host, ["beforetoggle", "toggle"]);
+
+    await assertToggleEventsNotComposed(t, dialog, () => dialog.showModal(), "open");
+    assert_true(dialog.matches(":modal"), "the dialog is shown as a modal");
+  }, `showModal() fires events that aren't composed (${mode})`);
+
+  promise_test(async t => {
+    const { host, shadow } = makeHost(t, mode, '<form id="form"><input name="x"></form>');
+    const form = shadow.getElementById("form");
+    assertStaysInShadowTree(t, host, ["submit"]);
+    const submit = new Promise(resolve => {
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        resolve(e);
+      }, { once: true, signal: t.get_signal() });
+    });
+
+    form.requestSubmit();
+
+    const e = await submit;
+    assert_false(e.composed, "submit is not composed");
+    assert_equals(e.submitter, null, "submitter");
+    await afterDispatch(t);
+  }, `requestSubmit() without a submitter fires a submit event that isn't composed (${mode})`);
+}
+
+promise_test(async t => {
+  const { host, shadow } = makeHost(t, "open", '<form id="form"><input id="input"></form>');
+  const form = shadow.getElementById("form");
+  const input = shadow.getElementById("input");
+  assertStaysInShadowTree(t, host, ["submit"]);
+  const submit = new Promise(resolve => {
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      resolve(e);
+    }, { once: true, signal: t.get_signal() });
+  });
+
+  input.focus();
+  assert_equals(shadow.activeElement, input, "input is focused");
+  await new test_driver.Actions().keyDown(ENTER).keyUp(ENTER).send();
+
+  const e = await submit;
+  assert_false(e.composed, "submit is not composed");
+  assert_equals(e.submitter, null, "submitter");
+  await afterDispatch(t);
+}, "Implicit submission without a submit button fires a submit event that isn't composed");
+</script>

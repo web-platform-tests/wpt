@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Controls associated with a form across shadow trees are in shadow-including tree order</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constructing-the-form-data-set">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-form-elements">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#the-form-element">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#radionodelist">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#statically-validate-the-constraints">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#implicit-submission">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#default-button">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<body>
+<script>
+"use strict";
+const ENTER = "\uE007";
+
+function makeInput(name, value) {
+  const input = document.createElement("input");
+  input.name = name;
+  input.value = value;
+  input.setAttribute("form", "host");
+  return input;
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const container = document.createElement("div");
+    t.add_cleanup(() => container.remove());
+
+    // Shadow-including tree order is a, the shadow tree of host (b), host's
+    // children (d), and then c.
+    const a = makeInput("a", "1");
+    const host = document.createElement("x-form");
+    host.id = "host";
+    const shadow = host.attachShadow({ mode, referenceTarget: "f" });
+    shadow.innerHTML = '<form id="f"><input name="b" value="2"></form>';
+    const form = shadow.getElementById("f");
+    const b = form.firstElementChild;
+    const d = makeInput("d", "4");
+    host.append(d);
+    const c = makeInput("c", "3");
+    container.append(a, host, c);
+    document.body.append(container);
+
+    for (const input of [a, c, d]) {
+      assert_equals(input.form, host, `${input.name}.form`);
+    }
+    assert_array_equals(Array.from(form.elements), [a, b, d, c], "form.elements");
+    assert_array_equals(Array.from(new FormData(form), ([name, value]) => `${name}=${value}`),
+                        ["a=1", "b=2", "d=4", "c=3"], "FormData entries");
+  }, `form.elements and FormData use shadow-including tree order (${mode})`);
+}
+
+// Builds a, host (whose shadow tree has a form with b), d (host's child), and
+// c, with a, d, and c associated with the form in host's shadow tree.
+function makeTree(t, mode, makeControl) {
+  const container = document.createElement("div");
+  t.add_cleanup(() => container.remove());
+  const host = document.createElement("x-form");
+  host.id = "host";
+  const shadow = host.attachShadow({ mode, referenceTarget: "f" });
+  const form = document.createElement("form");
+  form.id = "f";
+  shadow.append(form);
+  const [a, b, c, d] = ["a", "b", "c", "d"].map(makeControl);
+  form.append(b);
+  host.append(d);
+  for (const control of [a, c, d]) {
+    control.setAttribute("form", "host");
+  }
+  container.append(a, host, c);
+  document.body.append(container);
+  return { form, a, b, c, d };
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const { form, a, b, c, d } = makeTree(t, mode, id => {
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.id = id;
+      input.name = "r";
+      input.value = id;
+      return input;
+    });
+    b.checked = true;
+    c.checked = true;
+    const list = form.elements.namedItem("r");
+    assert_true(list instanceof RadioNodeList, "namedItem() returns a RadioNodeList");
+    assert_array_equals(Array.from(list), [a, b, d, c], "RadioNodeList order");
+    assert_equals(list.value, "b", "value is the first checked radio button");
+  }, `RadioNodeList uses shadow-including tree order (${mode})`);
+
+  test(t => {
+    const { form, a, b, c, d } = makeTree(t, mode, id => {
+      const input = document.createElement("input");
+      input.id = id;
+      input.required = true;
+      return input;
+    });
+    const order = [];
+    for (const input of [a, b, c, d]) {
+      input.addEventListener("invalid", () => order.push(input.id));
+    }
+    assert_false(form.checkValidity(), "checkValidity()");
+    assert_array_equals(order, ["a", "b", "d", "c"], "invalid event order");
+  }, `invalid events fire in shadow-including tree order (${mode})`);
+
+  test(t => {
+    const { form } = makeTree(t, mode, name => {
+      const input = document.createElement("input");
+      input.name = name;
+      return input;
+    });
+    assert_array_equals(Object.getOwnPropertyNames(form), ["0", "1", "2", "3", "a", "b", "d", "c"],
+                        "supported property names");
+  }, `The form's supported property names are in shadow-including tree order (${mode})`);
+
+  test(t => {
+    const { b, c, d } = makeTree(t, mode, id => {
+      const control = document.createElement(id === "a" ? "input" : "button");
+      control.id = id;
+      if (id !== "a") control.type = "submit";
+      return control;
+    });
+    assert_true(b.matches(":default"), "the submit button in the shadow tree is the default button");
+    assert_false(d.matches(":default"), "the host's child is not the default button");
+    assert_false(c.matches(":default"), "the submit button after the host is not the default button");
+    b.remove();
+    assert_true(d.matches(":default"), "the host's child is the default button once b is removed");
+    assert_false(c.matches(":default"), "the submit button after the host is still not the default button");
+  }, `The default button is the first submit button in shadow-including tree order (${mode})`);
+
+  promise_test(async t => {
+    const { form, a, b } = makeTree(t, mode, id => {
+      const control = document.createElement(id === "a" ? "input" : "button");
+      control.id = id;
+      if (id !== "a") control.type = "submit";
+      return control;
+    });
+    // Read submitter during dispatch; https://github.com/whatwg/html/issues/13351
+    // could make it null afterwards.
+    const submitter = new Promise(resolve => {
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        resolve(e.submitter);
+      }, { once: true, signal: t.get_signal() });
+    });
+    a.focus();
+    assert_equals(document.activeElement, a, "a is focused");
+    await new test_driver.Actions().keyDown(ENTER).keyUp(ENTER).send();
+    assert_equals(await submitter, b, "implicit submission uses the submit button in the shadow tree");
+  }, `Implicit submission uses the default button in shadow-including tree order (${mode})`);
+}
+</script>

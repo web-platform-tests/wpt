@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>A control's labels across shadow trees are in shadow-including tree order</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-lfe-labels">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+function makeLabel(htmlFor) {
+  const label = document.createElement("label");
+  label.htmlFor = htmlFor;
+  return label;
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const container = document.createElement("div");
+    t.add_cleanup(() => container.remove());
+
+    // Shadow-including tree order is before, the shadow tree of host (inside),
+    // host's children (child), and then after.
+    const host = document.createElement("x-input");
+    host.id = "host";
+    const shadow = host.attachShadow({ mode, referenceTarget: "input" });
+    const inside = makeLabel("input");
+    const input = document.createElement("input");
+    input.id = "input";
+    shadow.append(inside, input);
+    const before = makeLabel("host");
+    const child = makeLabel("host");
+    host.append(child);
+    const after = makeLabel("host");
+    container.append(before, host, after);
+    document.body.append(container);
+
+    assert_array_equals(Array.from(input.labels), [before, inside, child, after]);
+  }, `input.labels uses shadow-including tree order (${mode})`);
+}
+</script>

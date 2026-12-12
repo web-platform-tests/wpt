@@ -1,0 +1,113 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS Content Visibility: containment eligibility determined by generated box</title>
+<link rel="help" href="https://drafts.csswg.org/css-contain-2/#content-visibility">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .child {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+  }
+  .inline-img {
+    content: linear-gradient(red, blue) linear-gradient(red, blue);
+    content-visibility: hidden;
+  }
+  .replaced-span {
+    content: linear-gradient(red, blue);
+    content-visibility: hidden;
+    contain-intrinsic-size: 80px 60px;
+  }
+  .base-ruby-select {
+    appearance: base-select;
+    display: ruby;
+    content-visibility: hidden;
+  }
+  #cq {
+    container-type: inline-size;
+    width: 200px;
+  }
+  @container (width > 100px) {
+    .cq-inline-img {
+      content: linear-gradient(red, blue) linear-gradient(red, blue);
+      content-visibility: hidden;
+    }
+  }
+</style>
+
+<div id="host"></div>
+<span id="replaced_span" class="replaced-span"></span>
+<select id="ruby_select" class="base-ruby-select">
+  <button id="select_btn" class="child">x</button>
+</select>
+
+<svg width="100" height="100">
+  <g style="content-visibility: hidden">
+    <rect id="svg_g_rect" width="30" height="30"></rect>
+  </g>
+  <foreignObject width="50" height="50" style="content-visibility: hidden">
+    <div id="svg_fo_div" style="width: 30px; height: 30px"></div>
+  </foreignObject>
+</svg>
+
+<svg id="outer_svg" width="50" height="50" style="content-visibility: hidden">
+  <rect id="outer_svg_rect" width="30" height="30"></rect>
+</svg>
+
+<div id="cq"></div>
+
+<script>
+test(() => {
+  const img = document.createElement("img");
+  img.className = "inline-img";
+  const child = document.createElement("span");
+  child.className = "child";
+  img.appendChild(child);
+  host.appendChild(img);
+
+  assert_true(child.checkVisibility(),
+      "Child of non-atomic inline <img> must not be skipped");
+
+  // Switching content to a single image makes it replaced (no child box), then
+  // switching back makes it a non-atomic inline again.
+  img.style.content = "linear-gradient(red, blue)";
+  assert_false(child.checkVisibility(),
+      "Child is not visible while <img> is replaced");
+  img.style.content = "";
+  assert_true(child.checkVisibility(),
+      "Child is visible again after <img> reverts to non-atomic inline");
+}, "content-visibility: hidden does not skip contents of non-atomic inline <img>");
+
+test(() => {
+  const rect = replaced_span.getBoundingClientRect();
+  assert_equals(rect.width, 80);
+  assert_equals(rect.height, 60);
+}, "content-visibility: hidden applies size containment to replaced <span>");
+
+test(() => {
+  assert_true(select_btn.checkVisibility(),
+      "Child of display: ruby base-select must not be skipped");
+}, "content-visibility: hidden does not skip contents of display: ruby base-select");
+
+test(() => {
+  assert_true(svg_g_rect.checkVisibility(),
+      "Child of SVG <g> must not be skipped");
+  assert_true(svg_fo_div.checkVisibility(),
+      "Child of SVG <foreignObject> must not be skipped");
+  assert_false(outer_svg_rect.checkVisibility(),
+      "Child of outermost <svg> must be skipped");
+}, "content-visibility: hidden applies only to outermost <svg>, not SVG sub-elements");
+
+test(() => {
+  const img = document.createElement("img");
+  img.className = "cq-inline-img";
+  const child = document.createElement("span");
+  child.className = "child";
+  img.appendChild(child);
+  cq.appendChild(img);
+
+  assert_true(child.checkVisibility(),
+      "Child of non-atomic inline <img> inside size container must not be skipped");
+}, "content-visibility: hidden inside size container does not skip non-atomic inline <img>");
+</script>

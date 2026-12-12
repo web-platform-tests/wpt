@@ -76,15 +76,20 @@ promise_test(async t => {
 
 promise_test(async t => {
   await registerTool(t, {name: 'no_nlp_tool', execute: () => 'done'});
+  await registerTool(t, {
+    name: 'nlp_tool',
+    execute: () => 'done',
+    naturalLanguageProperties: {
+      description: 'A tool with natural language properties',
+      inputSchema,
+      outputSchema,
+    },
+  });
 
-  const tool = await getTool('no_nlp_tool');
-  assert_true(!!tool, 'the tool is registered');
-  assert_equals(tool.title, '');
-  assert_equals(tool.description, '');
-  assert_equals(tool.inputSchema, null);
-  assert_equals(tool.outputSchema, null);
-  assert_equals(tool.annotations, null);
-}, 'A tool can be registered without naturalLanguageProperties');
+  const names = (await document.modelContext.getTools()).map(tool => tool.name);
+  assert_array_equals(names, ['nlp_tool']);
+}, 'A tool can be registered without naturalLanguageProperties, but ' +
+   'document.modelContext.getTools() only returns tools with them');
 
 promise_test(async t => {
   const requiredMembers = ['description', 'inputSchema', 'outputSchema'];

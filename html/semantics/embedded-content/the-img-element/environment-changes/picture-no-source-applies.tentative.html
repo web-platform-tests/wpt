@@ -1,0 +1,113 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>img in picture drops its image when a viewport change leaves no source that applies</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
+<link rel="help" href="https://github.com/whatwg/html/issues/13365">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<body>
+<script>
+const imageURL = name => new URL(`/images/green.png?${name}-${token()}`, location).href;
+
+async function setUp(t, sourcesHTML, {waitForLoad = true} = {}) {
+  const iframe = document.createElement('iframe');
+  iframe.width = 1000;
+  iframe.height = 100;
+  iframe.srcdoc = '<!doctype html><body>';
+  const loaded = new Promise(resolve => iframe.onload = resolve);
+  document.body.append(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await loaded;
+  const win = iframe.contentWindow;
+  win.document.body.innerHTML = `<picture>${sourcesHTML}<img alt=""></picture>`;
+  const img = win.document.querySelector('img');
+  if (waitForLoad) {
+    await nextLoad(t, img, 'initially');
+  } else {
+    await new Promise(resolve => win.requestAnimationFrame(resolve));
+  }
+  return {iframe, win, img};
+}
+
+function nextLoad(t, img, description) {
+  return new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error(`error event ${description}`));
+    t.step_timeout(() => reject(new Error(`no load event ${description}`)), 5000);
+  });
+}
+
+async function shrink(t, {iframe, win, img}) {
+  iframe.width = 50;
+  await t.step_wait(() => win.matchMedia('(max-width: 499px)').matches, 'viewport after shrinking');
+  await t.step_wait(() => img.currentSrc === '', 'currentSrc after shrinking', 5000);
+  await new Promise(resolve => t.step_timeout(resolve, 200));
+}
+
+promise_test(async t => {
+  const wide = imageURL('wide');
+  const s = await setUp(t, `<source media="(min-width: 500px)" srcset="${wide}">`);
+  assert_equals(s.img.currentSrc, wide, 'currentSrc before shrinking');
+  assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth before shrinking');
+  s.img.onload = t.unreached_func('load event after shrinking');
+  s.img.onerror = t.unreached_func('error event after shrinking');
+  await shrink(t, s);
+  assert_equals(s.img.naturalWidth, 0, 'naturalWidth after shrinking');
+  await promise_rejects_dom(t, 'EncodingError', s.win.DOMException, s.img.decode(),
+                            'decode() after shrinking');
+  const reloaded = nextLoad(t, s.img, 'after widening');
+  s.iframe.width = 1000;
+  await reloaded;
+  assert_equals(s.img.currentSrc, wide, 'currentSrc after widening');
+  assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth after widening');
+}, 'img in picture drops its image without events when no source applies, and reloads it when the source applies again');
+
+promise_test(async t => {
+  const wide = imageURL('wide');
+  const medium = imageURL('medium');
+  const s = await setUp(t, `<source media="(min-width: 800px)" srcset="${wide}">
+  <source media="(min-width: 500px)" srcset="${medium}">`);
+  assert_equals(s.img.currentSrc, wide, 'currentSrc at 1000px');
+  let loaded = nextLoad(t, s.img, 'at 600px');
+  s.iframe.width = 600;
+  await loaded;
+  assert_equals(s.img.currentSrc, medium, 'currentSrc at 600px');
+  s.img.onload = t.unreached_func('load event at 50px');
+  s.img.onerror = t.unreached_func('error event at 50px');
+  await shrink(t, s);
+  loaded = nextLoad(t, s.img, 'back at 600px');
+  s.iframe.width = 600;
+  await loaded;
+  assert_equals(s.img.currentSrc, medium, 'currentSrc back at 600px');
+  assert_greater_than(s.img.naturalWidth, 0, 'naturalWidth back at 600px');
+}, 'img in picture reloads its previous source when that source applies again after none applied');
+
+promise_test(async t => {
+  const slow = imageURL('slow') + '&pipe=trickle(d3)';
+  const s = await setUp(t, `<source media="(min-width: 500px)" srcset="${slow}">`,
+                        {waitForLoad: false});
+  assert_equals(s.img.naturalWidth, 0, 'naturalWidth before shrinking');
+  s.img.onload = t.unreached_func('load event');
+  s.img.onerror = t.unreached_func('error event');
+  s.iframe.width = 50;
+  await new Promise(resolve => t.step_timeout(resolve, 4000));
+  assert_true(s.win.matchMedia('(max-width: 499px)').matches, 'viewport after shrinking');
+  assert_equals(s.img.currentSrc, '', 'currentSrc after the response would have arrived');
+  assert_equals(s.img.naturalWidth, 0, 'naturalWidth after the response would have arrived');
+}, 'img in picture that is still loading stops loading without events when no source applies');
+
+promise_test(async t => {
+  const slow = imageURL('slow') + '&pipe=trickle(d3)';
+  const s = await setUp(t, `<source media="(min-width: 500px)" srcset="${slow}">`,
+                        {waitForLoad: false});
+  assert_equals(s.img.naturalWidth, 0, 'naturalWidth before shrinking');
+  const decoded = s.img.decode();
+  s.iframe.width = 50;
+  const timedOut = new Promise((resolve, reject) =>
+    t.step_timeout(() => reject(new Error('decode() did not settle')), 5000));
+  await promise_rejects_dom(t, 'EncodingError', s.win.DOMException,
+                            Promise.race([decoded, timedOut]));
+}, 'decode() for an img in picture that is still loading rejects when no source applies');
+</script>

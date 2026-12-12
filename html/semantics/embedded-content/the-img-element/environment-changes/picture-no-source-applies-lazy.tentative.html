@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lazy img in picture doesn't load when a viewport change leaves no source that applies</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#reacting-to-environment-changes">
+<link rel="help" href="https://github.com/whatwg/html/issues/13365">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<body>
+<script>
+promise_test(async t => {
+  const wide = new URL(`/images/green.png?wide-${token()}`, location).href;
+  const iframe = document.createElement('iframe');
+  iframe.width = 1000;
+  iframe.height = 100;
+  iframe.srcdoc = `<!doctype html>
+<body style="margin: 0">
+<div style="height: 10000px"></div>
+<picture>
+  <source media="(min-width: 500px)" srcset="${wide}">
+  <img loading="lazy" alt="">
+</picture>`;
+  const loaded = new Promise(resolve => iframe.onload = resolve);
+  document.body.append(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await loaded;
+  const win = iframe.contentWindow;
+  const img = iframe.contentDocument.querySelector('img');
+  const fetched = () => win.performance.getEntriesByName(wide).length;
+  img.onload = t.unreached_func('load event before widening');
+  img.onerror = t.unreached_func('error event');
+  iframe.width = 50;
+  await new Promise(resolve => win.requestAnimationFrame(resolve));
+  await new Promise(resolve => win.requestAnimationFrame(resolve));
+  await new Promise(resolve => t.step_timeout(resolve, 1000));
+  assert_true(win.matchMedia('(max-width: 499px)').matches, 'viewport after shrinking');
+  img.scrollIntoView();
+  await new Promise(resolve => t.step_timeout(resolve, 1000));
+  assert_equals(fetched(), 0, 'fetches after scrolling into view');
+  assert_equals(img.currentSrc, '', 'currentSrc after scrolling into view');
+  assert_equals(img.naturalWidth, 0, 'naturalWidth after scrolling into view');
+  const reloaded = new Promise((resolve, reject) => {
+    img.onload = resolve;
+    t.step_timeout(() => reject(new Error('no load event after widening')), 5000);
+  });
+  iframe.width = 1000;
+  await reloaded;
+  assert_equals(img.currentSrc, wide, 'currentSrc after widening');
+}, 'lazy img in picture loads nothing when scrolled into view while no source applies');
+</script>

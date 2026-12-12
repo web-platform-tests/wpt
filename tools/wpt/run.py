@@ -788,6 +788,18 @@ class Ladybird(BrowserSetup):
     browser_cls = browser.Ladybird
 
 
+class Nordstjernen(BrowserSetup):
+    name = "nordstjernen"
+    browser_cls = browser.Nordstjernen
+
+    def setup_kwargs(self, kwargs):
+        if kwargs["binary"] is None:
+            binary = self.browser.find_binary(self.venv.path)
+            if binary is None:
+                raise WptrunError("Unable to find nordstjernen binary in PATH")
+            kwargs["binary"] = binary
+
+
 class WebKitTestRunner(BrowserSetup):
     name = "wktr"
     browser_cls = browser.WebKitTestRunner
@@ -889,6 +901,7 @@ BUILTIN_PRODUCT_SETUP = {
     "wpewebkit_minibrowser": WPEWebKitMiniBrowser,
     "epiphany": Epiphany,
     "ladybird": Ladybird,
+    "nordstjernen": Nordstjernen,
 }
 
 

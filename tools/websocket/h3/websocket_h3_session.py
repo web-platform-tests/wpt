@@ -11,6 +11,7 @@ two APIs.
 import asyncio
 import logging
 import threading
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import Dict, List, Optional, Tuple, TYPE_CHECKING, Union
 
 from pywebsocket3 import dispatch
@@ -89,8 +90,15 @@ class _WebSocketH3Connection:
         self.remote_addr = ("unknown", 0)
         self._handshake_data: Optional[list[bytes]] = []
         self._handshake_size = 0
+        self.pause_credit_until_first_read = False
+        self.wait_for_write_packetization = False
 
     def read(self, length: int) -> bytes:
+        if length > 0 and self.pause_credit_until_first_read:
+            self.pause_credit_until_first_read = False
+            # Resume before blocking: the read may need more than the initial credit.
+            self._loop.call_soon_threadsafe(
+                self._protocol.resume_receive_credit, self._stream_id)
         return self._rfile.read(length)
 
     def write(self, data: bytes) -> None:
@@ -106,7 +114,11 @@ class _WebSocketH3Connection:
         except RuntimeError:
             write.close()
             raise
-        future.result(timeout=30)
+        try:
+            future.result(timeout=30)
+        except FutureTimeoutError:
+            future.cancel()
+            raise
 
     def finish_handshake(self) -> None:
         data = self._handshake_data
@@ -121,6 +133,9 @@ class _WebSocketH3Connection:
 
     async def _async_write(self, data: bytes) -> None:
         if self._protocol._http is None:
+            return
+        if self.wait_for_write_packetization:
+            await self._protocol.send_data_and_wait_for_packetization(self._stream_id, data)
             return
         self._protocol._http.send_data(
             stream_id=self._stream_id, data=data, end_stream=False)
@@ -156,6 +171,20 @@ class _WebSocketH3Request:
         self.extra_headers: List[Tuple[_HeaderName, _HeaderValue]] = []
         self._dispatcher: Optional[dispatch.Dispatcher] = None
         self._status = 0
+        self._pause_credit_until_first_read = False
+        self._wait_for_write_packetization = False
+
+    def configure_h3_flow_control(
+        self, *, pause_credit_until_first_read: bool = False,
+        wait_for_write_packetization: bool = False,
+    ) -> None:
+        """Opt in from web_socket_do_extra_handshake, before accepting CONNECT.
+
+        Hold initial receive credit until the first read starts, or make
+        writes wait for packetization (not acknowledgment or a peer read).
+        """
+        self._pause_credit_until_first_read = pause_credit_until_first_read
+        self._wait_for_write_packetization = wait_for_write_packetization
 
     @property
     def status(self) -> int:
@@ -196,6 +225,13 @@ class _WebSocketH3Session:
     @property
     def request(self) -> _WebSocketH3Request:
         return self._request
+
+    def apply_flow_control(self) -> None:
+        connection = self._request.connection
+        connection.pause_credit_until_first_read = self._request._pause_credit_until_first_read
+        connection.wait_for_write_packetization = self._request._wait_for_write_packetization
+        if connection.pause_credit_until_first_read:
+            self._protocol.pause_receive_credit(self.stream_id)
 
     def start(self) -> None:
         self._handler_thread = threading.Thread(
@@ -248,5 +284,6 @@ class _WebSocketH3Session:
         self._protocol.transmit()
 
     def _remove_from_protocol(self) -> None:
+        self._protocol.clear_flow_control(self.stream_id)
         if self._protocol._sessions.get(self.stream_id) is self:
             del self._protocol._sessions[self.stream_id]

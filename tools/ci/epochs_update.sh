@@ -21,12 +21,17 @@ function get_epoch_timeval () {
 }
 
 main () {
+    # One clock reading for the whole run, so every epoch is picked as of the
+    # same time.
+    RUN_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     ALL_BRANCHES_NAMES=""
     for e in "${EPOCHS[@]}";
     do
         EPOCH=$(get_epoch_timeval ${e})
         EPOCH_BRANCH_NAME=$(get_epoch_branch_name ${e})
-        EPOCH_SHA=$(./wpt rev-list --epoch ${EPOCH})
+        REV_LIST=$(./wpt rev-list --epoch "${EPOCH}" --until "${RUN_TIME}" --json)
+        EPOCH_SHA=$(jq -r .commit <<<"${REV_LIST}")
+        EPOCH_BOUNDARY=$(jq -r .boundary <<<"${REV_LIST}")
         if [ "${EPOCH_SHA}" = "" ]; then
             echo "ERROR: Empty SHA returned from ./wpt rev-list"
             exit 1
@@ -35,7 +40,7 @@ main () {
 
         # Only set epoch tag if is not already tagged from a previous run.
         if ! git tag --points-at "${EPOCH_SHA}" | grep "${EPOCH_BRANCH_NAME}"; then
-            EPOCH_STAMP="$(date +%Y-%m-%d_%HH)"
+            EPOCH_STAMP="$(date -u -d "${EPOCH_BOUNDARY}" +%Y-%m-%d_%HH)"
             git tag "${EPOCH_BRANCH_NAME}/${EPOCH_STAMP}" "${EPOCH_SHA}"
         fi
 
@@ -45,9 +50,10 @@ main () {
     # push, for example if the remote branch is ahead of the local branch.
     # We save the output so that GitHub Actions workflows can find out what got
     # pushed, as workflows are not triggered by push events caused by another
-    # workflow. We need to pass core.abbrev as actions/checkout only allows refs to
-    # be specified as an object id if they are exactly 40 characters.
-    git -c core.abbrev=40 push --porcelain --tags ${REMOTE} ${ALL_BRANCHES_NAMES} | tee "${RUNNER_TEMP}/git-push-output.txt"
+    # workflow. We need to pass core.abbrev=no so object names are printed in full:
+    # actions/checkout only allows refs to be specified as an object id if they
+    # are exactly 40 characters.
+    git -c core.abbrev=no push --atomic --porcelain --tags ${REMOTE} ${ALL_BRANCHES_NAMES} | tee "${RUNNER_TEMP}/git-push-output.txt"
 }
 
 cd $WPT_ROOT

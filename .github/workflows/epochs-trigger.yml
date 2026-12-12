@@ -1,0 +1,33 @@
+name: epochs-trigger
+# Dispatches epochs.yml once a manifest build has finished after the grace
+# period following each 3-hour boundary. If no build does, the :40 cron in
+# epochs.yml covers the boundary instead.
+on:
+  workflow_run:
+    workflows: [manifest]
+    types: [completed]
+    branches: [master]
+
+concurrency:
+  group: epochs-trigger
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    if: github.repository == 'web-platform-tests/wpt' && github.event.workflow_run.event == 'push'
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 1
+        sparse-checkout: |
+          tools
+    - name: Dispatch epochs if needed
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: ./tools/ci/epochs_trigger.sh

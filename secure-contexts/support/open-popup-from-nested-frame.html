@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<body>
+<script>
+// Appends the frame that location.search describes. That frame, or a frame nested in it, opens a
+// popup and reports to the top-level page whether it and its popup are secure contexts.
+const mode = new URLSearchParams(location.search).get("mode");
+const sandbox = "allow-scripts allow-popups allow-popups-to-escape-sandbox";
+
+// Escapes "<" so that the string can be embedded in an inline script.
+const js_string = s => JSON.stringify(s).replace(/</g, "\\u003c");
+
+const opener_source = `<script>
+const popup = window.open();
+top.postMessage({ mode: ${js_string(mode)}, frame: isSecureContext, popup: popup.isSecureContext }, "*");
+popup.close();
+<\/script>`;
+
+function frame_source(type, sandboxed, source) {
+  return `const f = document.createElement("iframe");
+${sandboxed ? `f.sandbox = ${js_string(sandbox)};` : ""}
+${type === "srcdoc" ? "f.srcdoc" : "f.src"} = ${js_string(type === "srcdoc" ? source : "data:text/html," + encodeURIComponent(source))};
+document.body.append(f);`;
+}
+
+// A mode is a ">"-separated list of frames, outermost first, each "srcdoc" or "data", optionally
+// prefixed with "sandboxed-".
+let source = opener_source;
+for (const frame of mode.split(">").reverse()) {
+  const sandboxed = frame.startsWith("sandboxed-");
+  const type = sandboxed ? frame.slice("sandboxed-".length) : frame;
+  source = `<body><script>${frame_source(type, sandboxed, source)}<\/script>`;
+}
+document.write(source);
+</script>

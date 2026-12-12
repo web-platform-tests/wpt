@@ -2,11 +2,11 @@
 // opened by, a data: URL iframe.
 //
 // Per the HTML Standard, whether a window environment is a secure context
-// depends on its top-level creation URL. For every case below, that is this
-// (top-level) test document's URL: nested documents share it as their
-// top-level document, and a popup's initial about:blank inherits its
-// creator's top-level creation URL. So each case must be a secure context iff
-// this document is.
+// depends on its top-level creation URL, or for a top-level about:blank
+// document, on its top-level origin. Nested documents share this (top-level)
+// test document's top-level creation URL. A popup's initial about:blank has the
+// data: URL iframe's opaque origin, which was created from this document's
+// origin. So each case must be a secure context iff this document is.
 //
 // https://html.spec.whatwg.org/multipage/webappapis.html#secure-context
 // https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context

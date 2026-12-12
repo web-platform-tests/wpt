@@ -125,7 +125,51 @@
 <input type="submit" value="x" data-testname="el-input-submit" data-expectedrole="button" class="ex">
 <input type="tel" data-testname="el-input-tel" data-expectedrole="textbox" class="ex">
 <input type="text" data-testname="el-input-text" data-expectedrole="textbox" class="ex">
-<!-- todo: input (type attribute in the Text, Search, Telephone, URL, or E-mail states with a suggestions source element) -->
+<input type="text" list="superhero" data-testname="el-input-text-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="superhero">
+  <option value="Azarath"></option>
+  <option value="Krypton"></option>
+  <option value="Tamaran"></option>
+</datalist>
+
+<input type="email" list="emails" data-testname="el-input-email-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="emails">
+  <option value="me@example.com"></option>
+  <option value="you@example.com"></option>
+</datalist>
+
+<input type="search" list="search-opt" data-testname="el-input-search-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="search-opt">
+  <option value="Castle"></option>
+  <option value="Vine"></option>
+</datalist>
+
+<input type="telephone" list="numbers" data-testname="el-input-tele-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="numbers">
+  <option value="0123456784"></option>
+  <option value="+4468594039"></option>
+</datalist>
+
+<input type="url" list="urls" data-testname="el-input-url-list"
+       data-expectedrole="combobox" class="ex"/>
+<!--aria-controls should also be set to the IDREF of the list but there is no way to test this
+yet-->
+<datalist id="urls">
+  <option value="example.com"></option>
+  <option value="youexample.com"></option>
+</datalist>
 <!-- todo: input type="time" -->
 <input type="url" data-testname="el-input-url" data-expectedrole="textbox" class="ex">
 <!-- todo: input type="week" -->

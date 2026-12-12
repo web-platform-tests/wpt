@@ -1,6 +1,3 @@
-// META: script=./resources/testharness.js
-// META: script=./resources/testharnessreport.js
-
 function run_test(cross_origin, same_doc, sandbox, name) {
   promise_test(async t => {
     const child_frame = document.createElement('iframe');
@@ -21,7 +18,7 @@ function run_test(cross_origin, same_doc, sandbox, name) {
 
     let load_count = 0;
     const test_finished = new Promise(resolve => {
-      window.onmessage = (e) => {
+      window.onmessage = t.step_func((e) => {
         load_count++;
         if (load_count == 1) {
           assert_equals(e.data, "about:srcdoc");
@@ -41,18 +38,13 @@ function run_test(cross_origin, same_doc, sandbox, name) {
             // or not.
             assert_equals(e.data, "about:srcdoc#the_anchor");
           } else if (cross_origin) {
-            const child_url = new URL(child_frame.src);
-            const expected_data = "SecurityError: " +
-                    "Failed to read a named property 'href' from 'Location': " +
-                    "Blocked a frame with origin \"" + child_url.origin +
-                    "\" from accessing a cross-origin frame."
-            assert_equals(String(e.data), expected_data);
+            assert_equals(e.data, "SecurityError");
           } else {
             assert_equals(e.data, "about:srcdoc");
           }
           resolve();
         }
-      }
+      });
     });
     let cmd_str = "load grandchild";
     if (sandbox) {

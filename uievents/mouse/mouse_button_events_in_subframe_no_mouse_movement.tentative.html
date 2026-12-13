@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Mouse button events in a subframe that the mouse did not move into</title>
+<link rel="help" href="https://w3c.github.io/uievents/#events-mouseevent-event-order">
+<link rel="help" href="https://crbug.com/582970197">
+<meta name="assert" content="When a mousedown or mouseup targets a different
+  subframe than the last mousemove did, because what is under a stationary
+  mouse changed, boundary events are dispatched as if the mouse had moved there
+  first, and a later move out of the subframe is noticed.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<style>
+body {
+  margin: 0;
+}
+#outside {
+  width: 100px;
+  height: 100px;
+}
+#container {
+  position: relative;
+  width: 200px;
+  height: 200px;
+}
+#under, iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  border: 0;
+}
+</style>
+<div id="outside"></div>
+<div id="container">
+  <div id="under"></div>
+</div>
+<script>
+"use strict";
+
+// Hit testing is not specified, so these tests avoid depending on how the
+// content under the mouse changes: the subframe is always on top of #under,
+// and `pointer-events` on the <iframe> decides which of the two a mouse event
+// at the center of #container targets.
+//
+// Each test moves the mouse to the center of #container and clicks there in a
+// single action sequence, and changes `pointer-events` from an event listener
+// in between, so that no mouse move can follow the change.
+
+const outside = document.getElementById("outside");
+const container = document.getElementById("container");
+const under = document.getElementById("under");
+
+const eventTypes = [
+  "mouseover", "mouseenter", "mouseout", "mouseleave", "mousedown", "mouseup",
+];
+
+function moveTo(element) {
+  return new test_driver.Actions()
+    .pointerMove(0, 0, {origin: element})
+    .send();
+}
+
+function moveToContainerAndClick() {
+  return new test_driver.Actions()
+    .pointerMove(0, 0, {origin: container})
+    .pointerDown()
+    .pointerUp()
+    .send();
+}
+
+// Calls `callback` from the mousemove that `node` gets when the mouse reaches
+// the center of #container. `node` is #under or the subframe's document, which
+// both have their origin at the top left corner of #container.
+function whenMouseArrives(node, callback) {
+  node.addEventListener("mousemove", function listener(event) {
+    const rect = container.getBoundingClientRect();
+    const offset = node === under ? rect : {left: 0, top: 0};
+    if (Math.abs(event.clientX - offset.left - rect.width / 2) < 1 &&
+        Math.abs(event.clientY - offset.top - rect.height / 2) < 1) {
+      node.removeEventListener("mousemove", listener, {capture: true});
+      callback();
+    }
+  }, {capture: true});
+}
+
+// Starts with the mouse over #outside, and adds an <iframe> on top of #under.
+// Returns the <iframe>, its document, the element filling that document, and
+// a log of "<type>@subframe" (events targeted at that element) and
+// "<type>@under" (events targeted at #under) entries.
+async function addSubframe(test, {hitTestable}) {
+  await moveTo(outside);
+
+  const iframe = document.createElement("iframe");
+  iframe.style.pointerEvents = hitTestable ? "auto" : "none";
+  const loaded = new Promise(resolve => {
+    iframe.addEventListener("load", resolve, {once: true});
+  });
+  iframe.srcdoc = `
+    <style>#target { position: fixed; inset: 0; }</style>
+    <div id="target"></div>
+  `;
+  container.appendChild(iframe);
+  await loaded;
+
+  const doc = iframe.contentDocument;
+  const target = doc.getElementById("target");
+  const log = [];
+  const controller = new AbortController();
+  for (const type of eventTypes) {
+    doc.addEventListener(type, event => {
+      if (event.target === target) {
+        log.push(`${type}@subframe`);
+      }
+    }, {capture: true});
+    under.addEventListener(type, event => {
+      if (event.target === under) {
+        log.push(`${type}@under`);
+      }
+    }, {capture: true, signal: controller.signal});
+  }
+
+  test.add_cleanup(() => {
+    controller.abort();
+    iframe.remove();
+  });
+  return {iframe, doc, target, log, signal: controller.signal};
+}
+
+function count(log, entry) {
+  return log.filter(e => e === entry).length;
+}
+
+function isHovered(doc) {
+  return doc.querySelector(":hover") !== null;
+}
+
+promise_test(async t => {
+  const {iframe, doc, target, log} =
+    await addSubframe(t, {hitTestable: false});
+  let changed = false;
+  let mouseOverCountBeforeChange;
+  whenMouseArrives(under, () => {
+    mouseOverCountBeforeChange = count(log, "mouseover@subframe");
+    iframe.style.pointerEvents = "auto";
+    changed = true;
+  });
+  await moveToContainerAndClick();
+  assert_true(changed, "The mouse reached the element under the subframe");
+  assert_equals(mouseOverCountBeforeChange, 0,
+                "The mouse was not over the subframe before the change");
+  assert_equals(count(log, "mousedown@subframe"), 1,
+                "The subframe gets the mousedown");
+  assert_equals(count(log, "mouseover@subframe"), 1,
+                "The subframe gets a mouseover");
+  assert_equals(count(log, "mouseenter@subframe"), 1,
+                "The subframe gets a mouseenter");
+  assert_less_than(log.indexOf("mouseover@subframe"),
+                   log.indexOf("mousedown@subframe"),
+                   "The mouseover precedes the mousedown");
+  assert_true(target.matches(":hover"), "The subframe is hovered");
+
+  await moveTo(outside);
+  assert_equals(count(log, "mouseout@subframe"), 1,
+                "The subframe gets a mouseout when the mouse leaves it");
+  assert_equals(count(log, "mouseleave@subframe"), 1,
+                "The subframe gets a mouseleave when the mouse leaves it");
+  assert_false(isHovered(doc), "The subframe is no longer hovered");
+
+  await moveTo(container);
+  assert_equals(count(log, "mouseover@subframe"), 2,
+                "The subframe gets a mouseover when the mouse comes back");
+  assert_equals(count(log, "mouseenter@subframe"), 2,
+                "The subframe gets a mouseenter when the mouse comes back");
+  assert_true(target.matches(":hover"), "The subframe is hovered again");
+}, "mousedown in a subframe that came under a stationary mouse");
+
+promise_test(async t => {
+  const {iframe, doc, log, signal} =
+    await addSubframe(t, {hitTestable: false});
+  under.addEventListener("mousedown", () => {
+    iframe.style.pointerEvents = "auto";
+  }, {once: true, signal});
+  await moveToContainerAndClick();
+  assert_equals(count(log, "mousedown@under"), 1,
+                "The element under the subframe gets the mousedown");
+  // Which document gets the mouseup is not what is being tested. If it is the
+  // subframe, the mouse has to enter it first.
+  if (log.includes("mouseup@subframe")) {
+    assert_true(log.includes("mouseover@subframe"),
+                "The subframe gets a mouseover");
+    assert_less_than(log.indexOf("mouseover@subframe"),
+                     log.indexOf("mouseup@subframe"),
+                     "The mouseover precedes the mouseup");
+  }
+
+  await moveTo(outside);
+  const enterCount = count(log, "mouseenter@subframe");
+  assert_equals(count(log, "mouseout@subframe"),
+                count(log, "mouseover@subframe"),
+                "Each mouseover in the subframe is matched by a mouseout");
+  assert_equals(count(log, "mouseleave@subframe"), enterCount,
+                "Each mouseenter in the subframe is matched by a mouseleave");
+  assert_false(isHovered(doc), "The subframe is not hovered");
+
+  await moveTo(container);
+  assert_equals(count(log, "mouseenter@subframe"), enterCount + 1,
+                "The subframe gets a mouseenter when the mouse comes back");
+}, "mouseup after a subframe came under a stationary mouse");
+
+promise_test(async t => {
+  const {iframe, doc, log} = await addSubframe(t, {hitTestable: true});
+  let changed = false;
+  let mouseOverCountBeforeChange;
+  whenMouseArrives(doc, () => {
+    mouseOverCountBeforeChange = count(log, "mouseover@subframe");
+    iframe.style.pointerEvents = "none";
+    changed = true;
+  });
+  await moveToContainerAndClick();
+  assert_true(changed, "The mouse reached the subframe");
+  assert_equals(mouseOverCountBeforeChange, 1,
+                "The mouse was over the subframe before the change");
+  assert_equals(count(log, "mousedown@under"), 1,
+                "The element under the subframe gets the mousedown");
+  assert_equals(count(log, "mousedown@subframe"), 0,
+                "The subframe does not get the mousedown");
+  assert_equals(count(log, "mouseout@subframe"), 1,
+                "The subframe gets a mouseout");
+  assert_equals(count(log, "mouseleave@subframe"), 1,
+                "The subframe gets a mouseleave");
+  assert_less_than(log.indexOf("mouseleave@subframe"),
+                   log.indexOf("mousedown@under"),
+                   "The mouseleave precedes the mousedown");
+  assert_false(isHovered(doc), "The subframe is no longer hovered");
+}, "mousedown outside a subframe that is no longer under a stationary mouse");
+
+promise_test(async t => {
+  const {iframe, doc, target} = await addSubframe(t, {hitTestable: false});
+  let activeAtMouseOver;
+  let activeAtMouseDown;
+  doc.addEventListener("mouseover", () => {
+    activeAtMouseOver =
+      doc.querySelector(":active") !== null || iframe.matches(":active");
+  }, {capture: true, once: true});
+  doc.addEventListener("mousedown", () => {
+    activeAtMouseDown = target.matches(":active");
+  }, {capture: true, once: true});
+  whenMouseArrives(under, () => {
+    iframe.style.pointerEvents = "auto";
+  });
+  await moveToContainerAndClick();
+  assert_equals(activeAtMouseOver, false,
+                "Nothing is :active when the mouseover is dispatched");
+  assert_equals(activeAtMouseDown, true,
+                "The target is :active when the mousedown is dispatched");
+}, "Boundary events for a mousedown in a subframe are dispatched before " +
+   "anything is :active");
+
+promise_test(async t => {
+  const {iframe, log, signal} = await addSubframe(t, {hitTestable: false});
+  let activeAtMouseDown;
+  iframe.addEventListener("mouseover", () => iframe.remove(), {once: true});
+  under.addEventListener("mousedown", () => {
+    activeAtMouseDown = under.matches(":active");
+  }, {once: true, signal});
+  whenMouseArrives(under, () => {
+    iframe.style.pointerEvents = "auto";
+  });
+  await moveToContainerAndClick();
+  assert_false(iframe.isConnected,
+               "The <iframe> gets a mouseover before the mousedown");
+  assert_equals(count(log, "mousedown@under"), 1,
+                "The mousedown goes to what is under the mouse once the " +
+                "<iframe> is gone");
+  assert_equals(activeAtMouseDown, true,
+                "The element that gets the mousedown is :active");
+}, "mousedown is not lost if a boundary event listener removes the subframe " +
+   "it was going to");
+</script>

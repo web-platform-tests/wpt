@@ -1,10 +1,10 @@
 # Media Session specification Tests
 
-The Media Session specification is available here: https://wicg.github.io/mediasession
+The Media Session specification is available here: https://w3c.github.io/mediasession
 
-GitHub repository: https://github.com/WICG/mediasession
+GitHub repository: https://github.com/w3c/mediasession
 
-File an issue: https://github.com/WICG/mediasession/issues/new
+File an issue: https://github.com/w3c/mediasession/issues/new
 
 ## Device/system dependency
 

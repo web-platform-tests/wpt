@@ -22,7 +22,7 @@ window.onmessage = (e) => {
   let grandchild_frame = document.createElement('iframe');
   grandchild_frame.onload = () => {
     // Each time the grandchild frame loads, send its location to the
-    // parent. If that fails, send the error message.
+    // parent. If that fails, send the exception name.
     // For the sandbox case, the child directly sends the href value before
     // self-navigating.
     if (!sandbox) {
@@ -30,7 +30,7 @@ window.onmessage = (e) => {
       try {
         result = grandchild_frame.contentWindow.location.href;
       } catch (error) {
-        result = error;
+        result = error.name;
       }
       e.source.postMessage(result, "*");
     }

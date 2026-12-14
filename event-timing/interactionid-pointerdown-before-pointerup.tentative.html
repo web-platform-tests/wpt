@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: pointerdown flushes and emits first-input before pointerup</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target" style="width: 200px; height: 100px;">Hold pointer here</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    let pointerUpDispatched = false;
+    let pointerDownObservedBeforePointerUp = false;
+    let firstInputObservedBeforePointerUp = false;
+    let pointerDownEntry = null;
+    let pointerUpEntry = null;
+    let clickEntry = null;
+    let firstInputEntry = null;
+
+    const firstInputObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (!firstInputEntry) {
+          firstInputEntry = entry;
+          if (!pointerUpDispatched) {
+            firstInputObservedBeforePointerUp = true;
+          }
+        }
+      }
+    });
+    firstInputObserver.observe({ type: 'first-input' });
+    t.add_cleanup(() => firstInputObserver.disconnect());
+
+    const eventObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'pointerdown' && !pointerDownEntry) {
+          pointerDownEntry = entry;
+          if (!pointerUpDispatched) {
+            pointerDownObservedBeforePointerUp = true;
+          }
+        } else if (entry.name === 'pointerup' && !pointerUpEntry) {
+          pointerUpEntry = entry;
+        } else if (entry.name === 'click' && !clickEntry) {
+          clickEntry = entry;
+        }
+      }
+    });
+    eventObserver.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => eventObserver.disconnect());
+
+    target.addEventListener('pointerdown', () => {
+      mainThreadBusy(30);
+      target.textContent = 'pointerdown';
+    }, { once: true });
+
+    window.addEventListener('pointerup', () => {
+      pointerUpDispatched = true;
+      mainThreadBusy(30);
+      target.textContent = 'pointerup';
+    }, { once: true });
+
+    target.addEventListener('click', () => {
+      mainThreadBusy(30);
+      target.textContent = 'click';
+    }, { once: true });
+
+    // Single action sequence with explicit pause tick so pointerdown paints
+    // and flushes eagerly before pointerup is dispatched.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .addTick(250)
+      .addTick()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => pointerDownEntry && pointerUpEntry && clickEntry && firstInputEntry,
+      'pointerdown, pointerup, click, and first-input entries should all be reported'
+    );
+
+    assert_true(pointerDownObservedBeforePointerUp, 'pointerdown entry should flush before pointerup dispatches');
+    assert_true(firstInputObservedBeforePointerUp, 'first-input entry should flush before pointerup dispatches');
+    assert_greater_than(pointerDownEntry.interactionId, 0, 'pointerdown should have a non-0 interactionId');
+    assert_equals(firstInputEntry.name, 'pointerdown', 'first-input should be the pointerdown entry');
+    assert_equals(firstInputEntry.interactionId, pointerDownEntry.interactionId, 'first-input should share pointerdown interactionId');
+    assert_equals(pointerUpEntry.interactionId, pointerDownEntry.interactionId, 'pointerup should share pointerdown interactionId');
+    assert_equals(clickEntry.interactionId, pointerDownEntry.interactionId, 'click should share pointerdown interactionId');
+  }, 'pointerdown flushes with a non-0 interactionId and emits first-input before pointerup dispatches');
+</script>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: pointerdown keeps eager interactionId after pointercancel and flushes via fallback</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="drag" draggable="true" style="width: 100px; height: 100px;">Drag me</div>
+<div id="drop" style="width: 100px; height: 100px;">Drop zone</div>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const drag = document.getElementById('drag');
+    const drop = document.getElementById('drop');
+
+    t.add_cleanup(() => {
+      const Escape = '\uE00C';
+      return new test_driver.Actions()
+        .keyDown(Escape)
+        .keyUp(Escape)
+        .send()
+        .catch(() => {});
+    });
+
+    let pointerCancelDispatched = false;
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'pointerdown' || entry.name === 'pointercancel') &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    // Intentionally avoid DOM mutations so flushing relies on pointercancel's
+    // render-time fallback rather than forcing a paint.
+    drag.addEventListener('pointerdown', () => {
+      mainThreadBusy(30);
+    }, { once: true });
+
+    drag.addEventListener('pointercancel', () => {
+      pointerCancelDispatched = true;
+      mainThreadBusy(30);
+    }, { once: true });
+
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: drag })
+      .pointerDown()
+      .pointerMove(10, 10, { origin: drag })
+      .pointerMove(0, 0, { origin: drop })
+      .addTick(100)
+      .addTick()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => entries.has('pointerdown') && entries.has('pointercancel'),
+      'Both pointerdown and pointercancel entries should flush promptly'
+    );
+
+    assert_true(pointerCancelDispatched, 'pointercancel should have dispatched during drag');
+    assert_greater_than(entries.get('pointerdown').interactionId, 0, 'Eager pointerdown should retain its non-0 interactionId after pointercancel');
+    assert_equals(entries.get('pointercancel').interactionId, 0, 'pointercancel should receive interactionId 0');
+  }, 'pointerdown retains its eager non-0 interactionId after pointercancel and flushes promptly via pointercancel fallback');
+</script>

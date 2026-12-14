@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>HTMLImageElement.prototype.decode(), settlement timing with empty src.</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+
+<script>
+"use strict";
+
+// See image-decode-settlement-timing.html. Setting src to the empty string
+// makes the current request broken, so the promise is rejected by queueing a
+// global task on the DOM manipulation task source.
+
+// Returns a promise that resolves to whether `promise` settled before the
+// current microtask checkpoint completes. The checks are chained via
+// microtasks only, so no task can run in between.
+function settlesInCurrentMicrotaskCheckpoint(promise) {
+  let settled = false;
+  promise.then(() => { settled = true; }, () => { settled = true; });
+  return new Promise(resolve => {
+    let remaining = 100;
+    const check = () => {
+      if (settled || --remaining === 0) {
+        resolve(settled);
+        return;
+      }
+      queueMicrotask(check);
+    };
+    queueMicrotask(check);
+  });
+}
+
+promise_test(async t => {
+  const img = new Image();
+  // A URL that is not cached and does not finish loading within the current
+  // task.
+  img.src = `/images/green.png?pipe=trickle(d1)&${token()}`;
+  const promise = img.decode();
+  // Let the decode microtask run so that it waits in parallel.
+  await Promise.resolve();
+  img.src = "";
+  assert_false(await settlesInCurrentMicrotaskCheckpoint(promise),
+               "decode() should be rejected in a task");
+  await promise_rejects_dom(t, "EncodingError", promise);
+}, document.title + " Setting src to the empty string rejects in a task.");
+</script>

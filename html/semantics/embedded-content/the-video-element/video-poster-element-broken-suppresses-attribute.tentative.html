@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<title>A broken poster image element suppresses the poster attribute</title>
+<link rel="author" title="Squarespace" href="https://www.squarespace.com/">
+<link rel="help" href="https://github.com/whatwg/html/pull/12585">
+<link rel="match" href="video-poster-element-broken-suppresses-attribute-ref.html">
+<video width="100" height="100" poster="/images/green-100x50.png">
+  <poster><img src="/images/nonexistent.png"></poster>
+</video>

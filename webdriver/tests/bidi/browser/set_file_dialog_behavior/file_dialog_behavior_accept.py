@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 
 from tests.bidi.input.file_dialog_opened import assert_file_dialog_opened_event
@@ -72,7 +73,7 @@ async def test_unselectable_path_cancels_file_input(
     bidi_session, new_tab, temp_files, trigger_input_file_dialog, case
 ):
     unselectable_paths = {
-        "nonexistent": f"{temp_files['root']}/does_not_exist.txt",
+        "nonexistent": str(Path(temp_files["root"]) / "does_not_exist.txt"),
         "directory": temp_files["subdir"],
     }
     await bidi_session.browser.set_file_dialog_behavior(
@@ -94,7 +95,7 @@ async def test_unselectable_path_among_selectable_paths_cancels_file_input(
             "type": "accept",
             "paths": [
                 temp_files["file1"],
-                f"{temp_files['root']}/does_not_exist.txt",
+                str(Path(temp_files["root"]) / "does_not_exist.txt"),
             ],
         }
     )

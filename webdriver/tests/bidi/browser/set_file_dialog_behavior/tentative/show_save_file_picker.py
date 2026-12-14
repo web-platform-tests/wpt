@@ -3,7 +3,6 @@ import pytest
 
 from tests.bidi import remote_mapping_to_dict
 from tests.bidi.input.file_dialog_opened import assert_file_dialog_opened_event
-from webdriver.bidi.modules.script import ContextTarget
 from webdriver.bidi.undefined import UNDEFINED
 
 pytestmark = pytest.mark.asyncio
@@ -16,16 +15,12 @@ async def test_show_save_file_picker_accept_new_file(
     subscribe_events,
     wait_for_event,
     wait_for_future_safe,
-    inline,
     new_tab,
     temp_files,
+    run_picker_script,
 ):
     await subscribe_events(events=[FILE_DIALOG_OPENED_EVENT])
     on_opened = wait_for_event(FILE_DIALOG_OPENED_EVENT)
-
-    await bidi_session.browsing_context.navigate(
-        context=new_tab["context"], url=inline(""), wait="complete"
-    )
 
     new_save_path = Path(temp_files["root"]) / "created_by_save_picker.txt"
     assert not new_save_path.exists()
@@ -37,15 +32,18 @@ async def test_show_save_file_picker_accept_new_file(
         }
     )
 
-    result = await bidi_session.script.evaluate(
-        expression="""(async () => {
+    result = await run_picker_script(
+        new_tab,
+        """async () => {
             const handle = await window.showSaveFilePicker();
+            const permission = await handle.queryPermission({ mode: "readwrite" });
             const file = await handle.getFile();
-            return { name: handle.name, text: await file.text() };
-        })()""",
-        target=ContextTarget(new_tab["context"]),
-        await_promise=True,
-        user_activation=True,
+            return {
+                name: handle.name,
+                text: await file.text(),
+                permission,
+            };
+        }""",
     )
 
     event = await wait_for_future_safe(on_opened)
@@ -57,21 +55,18 @@ async def test_show_save_file_picker_accept_new_file(
         element=UNDEFINED,
     )
 
-    assert remote_mapping_to_dict(result["value"]) == {
+    assert remote_mapping_to_dict(result) == {
         "name": "created_by_save_picker.txt",
         "text": "",
+        "permission": "granted",
     }
     assert new_save_path.exists()
     assert new_save_path.read_bytes() == b""
 
 
 async def test_show_save_file_picker_accept_existing_file(
-    bidi_session, inline, new_tab, temp_files
+    bidi_session, new_tab, temp_files, run_picker_script
 ):
-    await bidi_session.browsing_context.navigate(
-        context=new_tab["context"], url=inline(""), wait="complete"
-    )
-
     overwrite_path = Path(temp_files["root"]) / "overwrite.txt"
     overwrite_path.write_text("Initial non-empty content", encoding="utf-8")
 
@@ -81,17 +76,15 @@ async def test_show_save_file_picker_accept_existing_file(
             "paths": [str(overwrite_path)],
         }
     )
-    result = await bidi_session.script.evaluate(
-        expression="""(async () => {
+    result = await run_picker_script(
+        new_tab,
+        """async () => {
             const handle = await window.showSaveFilePicker();
             const file = await handle.getFile();
             return { name: handle.name, text: await file.text() };
-        })()""",
-        target=ContextTarget(new_tab["context"]),
-        await_promise=True,
-        user_activation=True,
+        }""",
     )
-    assert remote_mapping_to_dict(result["value"]) == {
+    assert remote_mapping_to_dict(result) == {
         "name": "overwrite.txt",
         "text": "",
     }
@@ -117,7 +110,9 @@ async def test_show_save_file_picker_unselectable_paths(
     paths_by_case = {
         "multiple_paths": [temp_files["file1"], temp_files["file2"]],
         "directory": [temp_files["subdir"]],
-        "missing_parent": [f"{temp_files['root']}/missing_dir/save.txt"],
+        "missing_parent": [
+            str(Path(temp_files["root"]) / "missing_dir" / "save.txt")
+        ],
     }
     await bidi_session.browser.set_file_dialog_behavior(
         file_dialog_behavior={

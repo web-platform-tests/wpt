@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 
 pytestmark = pytest.mark.asyncio
@@ -15,6 +16,17 @@ async def test_accept_webkitdirectory(
 
     result = await trigger_input_file_dialog(new_tab, webkitdirectory=True)
     assert result == {"event": "change", "files": ["nested.txt"]}
+
+
+async def test_dismiss_webkitdirectory(
+    bidi_session, new_tab, trigger_input_file_dialog
+):
+    await bidi_session.browser.set_file_dialog_behavior(
+        file_dialog_behavior={"type": "dismiss"}
+    )
+
+    result = await trigger_input_file_dialog(new_tab, webkitdirectory=True)
+    assert result == {"event": "cancel", "files": []}
 
 
 @pytest.mark.parametrize("multiple", [False, True])
@@ -41,7 +53,7 @@ async def test_unselectable_path_cancels_webkitdirectory(
 ):
     unselectable_paths = {
         "file": temp_files["file1"],
-        "nonexistent": f"{temp_files['root']}/does_not_exist_dir",
+        "nonexistent": str(Path(temp_files["root"]) / "does_not_exist_dir"),
     }
     await bidi_session.browser.set_file_dialog_behavior(
         file_dialog_behavior={

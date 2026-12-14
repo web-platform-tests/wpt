@@ -1,8 +1,8 @@
+from pathlib import Path
 import pytest
 
 from tests.bidi import remote_mapping_to_dict
 from tests.bidi.input.file_dialog_opened import assert_file_dialog_opened_event
-from webdriver.bidi.modules.script import ContextTarget
 from webdriver.bidi.undefined import UNDEFINED
 
 pytestmark = pytest.mark.asyncio
@@ -15,16 +15,13 @@ async def test_show_open_file_picker_accept_single(
     subscribe_events,
     wait_for_event,
     wait_for_future_safe,
-    inline,
     new_tab,
     temp_files,
+    run_picker_script,
 ):
     await subscribe_events(events=[FILE_DIALOG_OPENED_EVENT])
     on_opened = wait_for_event(FILE_DIALOG_OPENED_EVENT)
 
-    await bidi_session.browsing_context.navigate(
-        context=new_tab["context"], url=inline(""), wait="complete"
-    )
     await bidi_session.browser.set_file_dialog_behavior(
         file_dialog_behavior={
             "type": "accept",
@@ -32,15 +29,13 @@ async def test_show_open_file_picker_accept_single(
         }
     )
 
-    result = await bidi_session.script.evaluate(
-        expression="""(async () => {
+    result = await run_picker_script(
+        new_tab,
+        """async () => {
             const [handle] = await window.showOpenFilePicker();
             const file = await handle.getFile();
             return { name: file.name, text: await file.text() };
-        })()""",
-        target=ContextTarget(new_tab["context"]),
-        await_promise=True,
-        user_activation=True,
+        }""",
     )
 
     event = await wait_for_future_safe(on_opened)
@@ -52,7 +47,7 @@ async def test_show_open_file_picker_accept_single(
         element=UNDEFINED,
     )
 
-    assert remote_mapping_to_dict(result["value"]) == {
+    assert remote_mapping_to_dict(result) == {
         "name": "file1.txt",
         "text": "Hello File 1",
     }
@@ -63,16 +58,13 @@ async def test_show_open_file_picker_accept_multiple(
     subscribe_events,
     wait_for_event,
     wait_for_future_safe,
-    inline,
     new_tab,
     temp_files,
+    run_picker_script,
 ):
     await subscribe_events(events=[FILE_DIALOG_OPENED_EVENT])
     on_opened = wait_for_event(FILE_DIALOG_OPENED_EVENT)
 
-    await bidi_session.browsing_context.navigate(
-        context=new_tab["context"], url=inline(""), wait="complete"
-    )
     await bidi_session.browser.set_file_dialog_behavior(
         file_dialog_behavior={
             "type": "accept",
@@ -80,14 +72,12 @@ async def test_show_open_file_picker_accept_multiple(
         }
     )
 
-    result = await bidi_session.script.evaluate(
-        expression="""(async () => {
+    result = await run_picker_script(
+        new_tab,
+        """async () => {
             const handles = await window.showOpenFilePicker({ multiple: true });
             return handles.map(h => h.name);
-        })()""",
-        target=ContextTarget(new_tab["context"]),
-        await_promise=True,
-        user_activation=True,
+        }""",
     )
 
     event = await wait_for_future_safe(on_opened)
@@ -99,7 +89,7 @@ async def test_show_open_file_picker_accept_multiple(
         element=UNDEFINED,
     )
 
-    assert [item["value"] for item in result["value"]] == [
+    assert [item["value"] for item in result] == [
         "file1.txt",
         "file2.txt",
     ]
@@ -124,7 +114,7 @@ async def test_show_open_file_picker_unselectable_paths(
     paths_by_case = {
         "multiple_paths": [temp_files["file1"], temp_files["file2"]],
         "directory": [temp_files["subdir"]],
-        "nonexistent": [f"{temp_files['root']}/missing.txt"],
+        "nonexistent": [str(Path(temp_files["root"]) / "missing.txt")],
     }
     await bidi_session.browser.set_file_dialog_behavior(
         file_dialog_behavior={

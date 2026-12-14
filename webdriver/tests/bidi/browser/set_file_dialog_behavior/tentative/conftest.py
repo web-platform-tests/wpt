@@ -13,6 +13,9 @@ def get_picker_error(bidi_session, dialog_timeout_ms, inline):
     """
 
     async def get_picker_error(context, method):
+        await bidi_session.browsing_context.activate(
+            context=context["context"]
+        )
         await bidi_session.browsing_context.navigate(
             context=context["context"], url=inline(""), wait="complete"
         )
@@ -37,3 +40,40 @@ def get_picker_error(bidi_session, dialog_timeout_ms, inline):
         return result["value"]
 
     return get_picker_error
+
+
+@pytest.fixture
+def run_picker_script(bidi_session, dialog_timeout_ms, inline):
+    """
+    Activates and navigates `context` to a secure empty page, then runs the
+    given async JS function with user activation and a `dialog_timeout_ms`
+    deadline so tests fail fast instead of hanging if a real dialog opens.
+    """
+
+    async def _run(context, function_declaration):
+        await bidi_session.browsing_context.activate(
+            context=context["context"]
+        )
+        await bidi_session.browsing_context.navigate(
+            context=context["context"], url=inline(""), wait="complete"
+        )
+        result = await bidi_session.script.call_function(
+            function_declaration=f"""(timeout) => Promise.race([
+                ({function_declaration})(),
+                new Promise((resolve) => {{
+                    setTimeout(() => resolve("timeout"), timeout);
+                }}),
+            ])""",
+            arguments=[
+                {"type": "number", "value": dialog_timeout_ms},
+            ],
+            target=ContextTarget(context["context"]),
+            await_promise=True,
+            user_activation=True,
+        )
+        assert result != {"type": "string", "value": "timeout"}, (
+            "Timed out waiting for file picker"
+        )
+        return result["value"]
+
+    return _run

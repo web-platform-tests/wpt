@@ -50,13 +50,15 @@
 </div>
 
 <script>
+const scrollerHeight = 200 - scroller.clientHeight;
+
 promise_test(async () => {
   await waitUntilNextAnimationFrame();
   assert_fallback_position(abspos, anchor, 'bottom');
 });
 
 promise_test(async () => {
-  scroller.scrollTop = -116;
+  scroller.scrollTop = -100 - scrollerHeight - 1;
   await waitUntilNextAnimationFrame();
   assert_fallback_position(abspos, anchor, 'top');
 });

@@ -7,7 +7,7 @@
 <script src=/resources/testdriver-actions.js></script>
 <script src=/resources/testdriver-vendor.js></script>
 <script src=resources/event-timing-test-utils.js></script>
-<button id="target">Click me</button>
+<button id="target" style="width: 200px; height: 100px;">Click me</button>
 <script>
   promise_test(async t => {
     assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
@@ -58,7 +58,6 @@
 
     // Phase 1: Complete a full pointer click.
     await new test_driver.Actions()
-      .addPointer('mousePointer', 'mouse')
       .pointerMove(0, 0, { origin: target })
       .pointerDown()
       .pointerUp()
@@ -77,7 +76,6 @@
     // Phase 2: Send an orphan pointerup after click, followed by a keydown flush sentinel.
     phase = 'orphan-up';
     await new test_driver.Actions()
-      .addPointer('mousePointer', 'mouse')
       .pointerMove(0, 0, { origin: target })
       .pointerUp()
       .send();
@@ -98,7 +96,6 @@
     // Phase 3: A subsequent click must receive a fresh, distinct interactionId.
     phase = 'second-click';
     await new test_driver.Actions()
-      .addPointer('mousePointer', 'mouse')
       .pointerMove(0, 0, { origin: target })
       .pointerDown()
       .pointerUp()

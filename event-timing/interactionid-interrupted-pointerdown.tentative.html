@@ -80,9 +80,8 @@
     const secondDownId = pointerDownEntries[1].interactionId;
     const finalUpId = pointerUpEntries[0].interactionId;
 
-    assert_greater_than(firstDownId, 0, 'Interrupted first pointerdown should resolve to a non-0 interactionId');
+    assert_equals(firstDownId, 0, 'Interrupted first pointerdown should be canceled to interactionId 0');
     assert_greater_than(secondDownId, 0, 'Second pointerdown should have a non-0 interactionId');
-    assert_not_equals(secondDownId, firstDownId, 'Consecutive pointerdowns should have distinct interactionIds');
     assert_equals(finalUpId, secondDownId, 'Final pointerup should match the second pointerdown interactionId');
-  }, 'Consecutive pointerdowns on the same pointerId resolve the first pointerdown with a distinct non-0 interactionId');
+  }, 'Consecutive pointerdowns on the same pointerId cancel the interrupted first pointerdown to interactionId 0');
 </script>

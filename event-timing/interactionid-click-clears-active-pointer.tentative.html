@@ -8,11 +8,13 @@
 <script src=/resources/testdriver-vendor.js></script>
 <script src=resources/event-timing-test-utils.js></script>
 <button id="target" style="width: 200px; height: 100px;">Click me</button>
+<div id="log"></div>
 <script>
   promise_test(async t => {
     assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
 
     const target = document.getElementById('target');
+    const log = document.getElementById('log');
     let phase = 'first-click';
     const firstClick = new Map();
     const orphanPhasePointerUps = [];
@@ -48,12 +50,14 @@
     for (const type of ['pointerdown', 'pointerup', 'click']) {
       target.addEventListener(type, () => {
         mainThreadBusy(30);
-        target.textContent = `${phase}-${type}`;
+        // Mutate a separate element so target's child text node is not replaced
+        // between pointerdown and pointerup (which suppresses click in WebKit).
+        log.textContent = `${phase}-${type}`;
       });
     }
     window.addEventListener('keydown', () => {
       mainThreadBusy(30);
-      target.textContent = `${phase}-keydown`;
+      log.textContent = `${phase}-keydown`;
     });
 
     // Phase 1: Complete a full pointer click.

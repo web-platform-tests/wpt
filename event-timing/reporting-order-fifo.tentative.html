@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: entries are reported in strict FIFO order when pointerdown is held</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target">Hold pointer here</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    target.focus();
+
+    const trackedTypes = new Set(['pointerdown', 'keydown', 'keyup', 'pointerup']);
+    const dispatchOrder = [];
+    const observedOrder = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (trackedTypes.has(entry.name)) {
+          observedOrder.push(entry.name);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    target.addEventListener('pointerdown', () => {
+      dispatchOrder.push('pointerdown');
+      mainThreadBusy(30);
+      target.textContent = 'pointerdown';
+    }, { once: true });
+
+    window.addEventListener('keydown', () => {
+      dispatchOrder.push('keydown');
+      mainThreadBusy(30);
+      target.textContent = 'keydown';
+    }, { once: true });
+
+    window.addEventListener('keyup', () => {
+      dispatchOrder.push('keyup');
+      mainThreadBusy(30);
+      target.textContent = 'keyup';
+    }, { once: true });
+
+    target.addEventListener('pointerup', () => {
+      dispatchOrder.push('pointerup');
+      mainThreadBusy(30);
+      target.textContent = 'pointerup';
+    }, { once: true });
+
+    // Use a single action sequence with explicit ticks so pointerdown stays
+    // held while keydown and keyup dispatch and paint before pointerup.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .addTick(150)
+      .addTick()
+      .keyDown('k')
+      .keyUp('k')
+      .addTick(150)
+      .addTick()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => observedOrder.length >= 4,
+      'pointerdown, keydown, keyup, and pointerup entries should all be reported'
+    );
+
+    assert_array_equals(
+      dispatchOrder,
+      ['pointerdown', 'keydown', 'keyup', 'pointerup'],
+      'DOM events should dispatch in expected interleaved order'
+    );
+    assert_array_equals(
+      observedOrder.slice(0, 4),
+      ['pointerdown', 'keydown', 'keyup', 'pointerup'],
+      'Event Timing entries should be reported in strict FIFO order'
+    );
+  }, 'Event Timing entries are reported in strict FIFO order when keydown/keyup occur during a held pointerdown');
+</script>

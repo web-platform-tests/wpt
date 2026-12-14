@@ -15,6 +15,8 @@
     const target = document.getElementById('target');
     const firstInputs = [];
     const pointerDownEvents = [];
+    let paintedBeforePointerUp = false;
+    let pointerUpDispatched = false;
 
     const firstInputObserver = new PerformanceObserver(list => {
       firstInputs.push(...list.getEntries());
@@ -30,53 +32,41 @@
     });
     eventObserver.observe({ type: 'event', durationThreshold: 16 });
 
-    const pointerDownHandled = new Promise(resolve => {
-      target.addEventListener('pointerdown', () => {
-        mainThreadBusy(30);
-        target.textContent = 'pressed';
-        resolve();
-      }, { once: true });
-    });
+    target.addEventListener('pointerdown', () => {
+      mainThreadBusy(30);
+      target.textContent = 'pressed';
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (!pointerUpDispatched) {
+            paintedBeforePointerUp = true;
+          }
+        });
+      });
+    }, { once: true });
 
-    const pointerUpHandled = new Promise(resolve => {
-      target.addEventListener('pointerup', () => {
-        mainThreadBusy(30);
-        target.textContent = 'released';
-        resolve();
-      }, { once: true });
-    });
+    target.addEventListener('pointerup', () => {
+      pointerUpDispatched = true;
+      mainThreadBusy(30);
+      target.textContent = 'released';
+    }, { once: true });
 
-    let pointerIsDown = false;
-    try {
-      await new test_driver.Actions()
-        .pointerMove(0, 0, { origin: target })
-        .pointerDown()
-        .send();
-      pointerIsDown = true;
-      await pointerDownHandled;
-
-      // Allow pointerdown to receive its render time before pointerup resolves
-      // its interactionId.
-      await afterNextPaint();
-      await new Promise(resolve => t.step_timeout(resolve, 100));
-      await afterNextPaint();
-
-      await new test_driver.Actions()
-        .pointerUp()
-        .send();
-      pointerIsDown = false;
-      await pointerUpHandled;
-    } finally {
-      if (pointerIsDown) {
-        await new test_driver.Actions().pointerUp().send();
-      }
-    }
+    // Use a single action sequence with an explicit pause tick so wptrunner
+    // does not auto-release the pointer between separate .send() calls.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .addTick(250)
+      .addTick()
+      .pointerUp()
+      .send();
 
     await t.step_wait(
       () => firstInputs.length > 0 && pointerDownEvents.length > 0,
       'first-input and pointerdown event entries should be reported'
     );
 
+    assert_true(pointerUpDispatched, 'pointerup should have dispatched');
+    assert_true(paintedBeforePointerUp, 'a frame should have painted between pointerdown and pointerup');
     assert_equals(firstInputs.length, 1, 'exactly one first-input entry');
     assert_equals(firstInputs[0].name, 'pointerdown', 'first-input should be the pointerdown entry');
     assert_greater_than(firstInputs[0].interactionId, 0, 'first-input should have a non-0 interactionId');

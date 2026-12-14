@@ -45,8 +45,8 @@ promise_test(async () => {
     'select.value should update when moving selected option in.');
   assert_equals(s2.value, 'three',
     'select.value should update when moving selected option out.');
-  assert_equals(checkedClone(), null,
-    'The clone of the option that is no longer selected should not be selected before microtask.');
+  assert_equals(checkedClone().innerHTML, 'one',
+    'selectedcontent should not update when moving selected option in before microtask.');
   await new Promise(queueMicrotask);
   assert_equals(checkedClone().innerHTML, 'two',
     'selectedcontent should update when moving selected option in after microtask.');

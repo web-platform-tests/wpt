@@ -133,8 +133,8 @@ promise_test(async t => {
   const takeRecords = observeRecords(t, selectedcontent);
 
   select.options[0].remove();
-  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
-    'Removing the selected option should update the selectedness of the clones synchronously.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
+    'Removing the selected option should not update selectedcontent synchronously.');
 
   select.append(new Option('three'));
 
@@ -186,8 +186,8 @@ promise_test(async t => {
     'The inserted script should have removed an option.');
   assert_equals(select.value, 'two',
     'Removing the selected option should select the next one.');
-  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
-    'The selectedness of the clones should be updated synchronously.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
+    'The selectedness of the clones should not be updated synchronously.');
   assert_equals(selectedcontent.children.length, 2,
     'The clones should not be replaced synchronously.');
   await new Promise(queueMicrotask);

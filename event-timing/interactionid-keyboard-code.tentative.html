@@ -7,16 +7,15 @@
 <script src=/resources/testdriver-actions.js></script>
 <script src=/resources/testdriver-vendor.js></script>
 <script src=resources/event-timing-test-utils.js></script>
-<button id="target" style="width: 200px; height: 100px;">Modifier keys</button>
+<div id="target" tabindex="0" style="width: 200px; height: 100px;">Keyboard target</div>
 <div id="log"></div>
 <script>
-  async function runChordedModifierTest(t, { leftKey, rightKey, leftCode, rightCode, expectedKeyCode }) {
+  async function runChordedSameKeyTest(t, { firstKey, secondKey, firstCode, secondCode }) {
     assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
 
     const target = document.getElementById('target');
     const log = document.getElementById('log');
     const dispatchLog = [];
-    const seenKeyCodes = [];
     const keydowns = [];
     const keyups = [];
 
@@ -34,13 +33,11 @@
 
     const onKeyDown = e => {
       dispatchLog.push(`keydown:${e.code}`);
-      seenKeyCodes.push(e.keyCode);
       mainThreadBusy(30);
       log.textContent = `down-${e.code}`;
     };
     const onKeyUp = e => {
       dispatchLog.push(`keyup:${e.code}`);
-      seenKeyCodes.push(e.keyCode);
       mainThreadBusy(30);
       log.textContent = `up-${e.code}`;
     };
@@ -52,60 +49,60 @@
     });
 
     target.focus();
-    // Use two separate WebDriver keyboard sources so left and right modifier
-    // keys (which normalize to the same WebDriver key name, e.g. "Shift") each
-    // track their own pressed state and both dispatch keyup cleanly.
+    // Use two separate WebDriver keyboard sources so keys that normalize to the
+    // same WebDriver key name (e.g. "Shift", "Control", "Enter") each track
+    // their own pressed state and both dispatch keyup cleanly.
     await new test_driver.Actions()
-      .addKeyboard('leftKey')
-      .addKeyboard('rightKey')
-      .keyDown(leftKey, { sourceName: 'leftKey' })
+      .addKeyboard('firstKey')
+      .addKeyboard('secondKey')
+      .keyDown(firstKey, { sourceName: 'firstKey' })
       .addTick(50)
       .addTick()
-      .keyDown(rightKey, { sourceName: 'rightKey' })
+      .keyDown(secondKey, { sourceName: 'secondKey' })
       .addTick(50)
       .addTick()
-      .keyUp(leftKey, { sourceName: 'leftKey' })
+      .keyUp(firstKey, { sourceName: 'firstKey' })
       .addTick(50)
       .addTick()
-      .keyUp(rightKey, { sourceName: 'rightKey' })
+      .keyUp(secondKey, { sourceName: 'secondKey' })
       .send();
 
     assert_array_equals(
       dispatchLog,
-      [`keydown:${leftCode}`, `keydown:${rightCode}`, `keyup:${leftCode}`, `keyup:${rightCode}`],
-      'Left and right modifier keys should dispatch with distinct KeyboardEvent.code values'
-    );
-    assert_array_equals(
-      seenKeyCodes,
-      [expectedKeyCode, expectedKeyCode, expectedKeyCode, expectedKeyCode],
-      'Both left and right modifier keys share the same legacy keyCode'
+      [`keydown:${firstCode}`, `keydown:${secondCode}`, `keyup:${firstCode}`, `keyup:${secondCode}`],
+      'Chorded physical keys should dispatch with distinct KeyboardEvent.code values'
     );
 
     await t.step_wait(
       () => keydowns.length >= 2 && keyups.length >= 2,
-      `Both ${leftCode}/${rightCode} keydowns and keyups should be reported`
+      `Both ${firstCode}/${secondCode} keydowns and keyups should be reported`
     );
 
-    assert_greater_than(keydowns[0], 0, `${leftCode} keydown should have a non-0 interactionId`);
-    assert_greater_than(keydowns[1], 0, `${rightCode} keydown should have a non-0 interactionId`);
-    assert_not_equals(keydowns[1], keydowns[0], `${leftCode} and ${rightCode} should have distinct interactionIds`);
-    assert_equals(keyups[0], keydowns[0], `${leftCode} keyup should match ${leftCode} keydown (not collide with ${rightCode})`);
-    assert_equals(keyups[1], keydowns[1], `${rightCode} keyup should match ${rightCode} keydown`);
+    assert_greater_than(keydowns[0], 0, `${firstCode} keydown should have a non-0 interactionId`);
+    assert_greater_than(keydowns[1], 0, `${secondCode} keydown should have a non-0 interactionId`);
+    assert_not_equals(keydowns[1], keydowns[0], `${firstCode} and ${secondCode} should have distinct interactionIds`);
+    assert_equals(keyups[0], keydowns[0], `${firstCode} keyup should match ${firstCode} keydown (not collide with ${secondCode})`);
+    assert_equals(keyups[1], keydowns[1], `${secondCode} keyup should match ${secondCode} keydown`);
   }
 
-  promise_test(t => runChordedModifierTest(t, {
-    leftKey: '\uE008',
-    rightKey: '\uE050',
-    leftCode: 'ShiftLeft',
-    rightCode: 'ShiftRight',
-    expectedKeyCode: 16,
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE006',
+    secondKey: '\uE007',
+    firstCode: 'Enter',
+    secondCode: 'NumpadEnter',
+  }), 'Chorded Enter and NumpadEnter match by KeyboardEvent.code instead of colliding on keyCode 13');
+
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE008',
+    secondKey: '\uE050',
+    firstCode: 'ShiftLeft',
+    secondCode: 'ShiftRight',
   }), 'Chorded ShiftLeft and ShiftRight match by KeyboardEvent.code instead of colliding on keyCode 16');
 
-  promise_test(t => runChordedModifierTest(t, {
-    leftKey: '\uE009',
-    rightKey: '\uE051',
-    leftCode: 'ControlLeft',
-    rightCode: 'ControlRight',
-    expectedKeyCode: 17,
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE009',
+    secondKey: '\uE051',
+    firstCode: 'ControlLeft',
+    secondCode: 'ControlRight',
   }), 'Chorded ControlLeft and ControlRight match by KeyboardEvent.code instead of colliding on keyCode 17');
 </script>

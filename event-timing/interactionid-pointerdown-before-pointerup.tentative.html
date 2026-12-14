@@ -8,11 +8,13 @@
 <script src=/resources/testdriver-vendor.js></script>
 <script src=resources/event-timing-test-utils.js></script>
 <button id="target" style="width: 200px; height: 100px;">Hold pointer here</button>
+<div id="log"></div>
 <script>
   promise_test(async t => {
     assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
 
     const target = document.getElementById('target');
+    const log = document.getElementById('log');
     let pointerUpDispatched = false;
     let pointerDownObservedBeforePointerUp = false;
     let firstInputObservedBeforePointerUp = false;
@@ -53,18 +55,20 @@
 
     target.addEventListener('pointerdown', () => {
       mainThreadBusy(30);
-      target.textContent = 'pointerdown';
+      // Mutate a separate element so target's child text node is not replaced
+      // between pointerdown and pointerup (which suppresses click in WebKit).
+      log.textContent = 'pointerdown';
     }, { once: true });
 
     window.addEventListener('pointerup', () => {
       pointerUpDispatched = true;
       mainThreadBusy(30);
-      target.textContent = 'pointerup';
+      log.textContent = 'pointerup';
     }, { once: true });
 
     target.addEventListener('click', () => {
       mainThreadBusy(30);
-      target.textContent = 'click';
+      log.textContent = 'click';
     }, { once: true });
 
     // Single action sequence with explicit pause tick so pointerdown paints

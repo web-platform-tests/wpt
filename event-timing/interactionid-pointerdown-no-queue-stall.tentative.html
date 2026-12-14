@@ -74,12 +74,16 @@
       .keyUp('a')
       .send();
 
-    await t.step_wait(
-      () => pointerDownEntry && keyDownEntry && keyUpEntry,
-      'Orphaned pointerdown and subsequent keydown/keyup should all flush promptly'
-    );
+    // Give the browser ample frames to flush pointerdown and keydown/keyup
+    // without hanging for the full testharness timeout when stalled.
+    await afterNextPaint();
+    await new Promise(resolve => t.step_timeout(resolve, 300));
+    await afterNextPaint();
 
     assert_false(mainPointerUpDispatched, 'pointerup should have routed to the iframe, leaving pointerdown orphaned in main frame');
+    assert_not_equals(pointerDownEntry, null, 'Orphaned pointerdown should flush promptly without waiting for pointerup');
+    assert_not_equals(keyDownEntry, null, 'Subsequent keydown should not be stalled behind orphaned pointerdown');
+    assert_not_equals(keyUpEntry, null, 'Subsequent keyup should not be stalled behind orphaned pointerdown');
     assert_greater_than(pointerDownEntry.interactionId, 0, 'Orphaned pointerdown should still flush with a non-0 interactionId');
     assert_greater_than(keyDownEntry.interactionId, 0, 'Subsequent keydown should flush with a non-0 interactionId');
     assert_equals(keyUpEntry.interactionId, keyDownEntry.interactionId, 'Subsequent keyup should match keydown interactionId');

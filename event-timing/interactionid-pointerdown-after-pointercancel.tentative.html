@@ -60,12 +60,13 @@
       .pointerUp()
       .send();
 
+    assert_true(pointerCancelDispatched, 'pointercancel should have dispatched during drag');
+
     await t.step_wait(
       () => entries.has('pointerdown') && entries.has('pointercancel'),
       'Both pointerdown and pointercancel entries should flush promptly'
     );
 
-    assert_true(pointerCancelDispatched, 'pointercancel should have dispatched during drag');
     assert_greater_than(entries.get('pointerdown').interactionId, 0, 'Eager pointerdown should retain its non-0 interactionId after pointercancel');
     assert_equals(entries.get('pointercancel').interactionId, 0, 'pointercancel should receive interactionId 0');
   }, 'pointerdown retains its eager non-0 interactionId after pointercancel and flushes promptly via pointercancel fallback');

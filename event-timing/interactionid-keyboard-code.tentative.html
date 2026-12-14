@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: keyboard interactionId matches by KeyboardEvent.code rather than keyCode</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target" style="width: 200px; height: 100px;">Modifier keys</button>
+<script>
+  async function runChordedModifierTest(t, { leftKey, rightKey, leftCode, rightCode, expectedKeyCode }) {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const dispatchLog = [];
+    const seenKeyCodes = [];
+    const keydowns = [];
+    const keyups = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown') {
+          keydowns.push(entry.interactionId);
+        } else if (entry.name === 'keyup') {
+          keyups.push(entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    const onKeyDown = e => {
+      dispatchLog.push(`keydown:${e.code}`);
+      seenKeyCodes.push(e.keyCode);
+      mainThreadBusy(30);
+      target.textContent = `down-${e.code}`;
+    };
+    const onKeyUp = e => {
+      dispatchLog.push(`keyup:${e.code}`);
+      seenKeyCodes.push(e.keyCode);
+      mainThreadBusy(30);
+      target.textContent = `up-${e.code}`;
+    };
+    target.addEventListener('keydown', onKeyDown);
+    target.addEventListener('keyup', onKeyUp);
+    t.add_cleanup(() => {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+    });
+
+    target.focus();
+    await new test_driver.Actions()
+      .keyDown(leftKey)
+      .addTick(50)
+      .addTick()
+      .keyDown(rightKey)
+      .addTick(50)
+      .addTick()
+      .keyUp(leftKey)
+      .addTick(50)
+      .addTick()
+      .keyUp(rightKey)
+      .send();
+
+    await t.step_wait(
+      () => keydowns.length >= 2 && keyups.length >= 2,
+      `Both ${leftCode}/${rightCode} keydowns and keyups should be reported`
+    );
+
+    assert_array_equals(
+      dispatchLog,
+      [`keydown:${leftCode}`, `keydown:${rightCode}`, `keyup:${leftCode}`, `keyup:${rightCode}`],
+      'Left and right modifier keys should dispatch with distinct KeyboardEvent.code values'
+    );
+    assert_array_equals(
+      seenKeyCodes,
+      [expectedKeyCode, expectedKeyCode, expectedKeyCode, expectedKeyCode],
+      'Both left and right modifier keys share the same legacy keyCode'
+    );
+    assert_greater_than(keydowns[0], 0, `${leftCode} keydown should have a non-0 interactionId`);
+    assert_greater_than(keydowns[1], 0, `${rightCode} keydown should have a non-0 interactionId`);
+    assert_not_equals(keydowns[1], keydowns[0], `${leftCode} and ${rightCode} should have distinct interactionIds`);
+    assert_equals(keyups[0], keydowns[0], `${leftCode} keyup should match ${leftCode} keydown (not collide with ${rightCode})`);
+    assert_equals(keyups[1], keydowns[1], `${rightCode} keyup should match ${rightCode} keydown`);
+  }
+
+  promise_test(t => runChordedModifierTest(t, {
+    leftKey: '\uE008',
+    rightKey: '\uE050',
+    leftCode: 'ShiftLeft',
+    rightCode: 'ShiftRight',
+    expectedKeyCode: 16,
+  }), 'Chorded ShiftLeft and ShiftRight match by KeyboardEvent.code instead of colliding on keyCode 16');
+
+  promise_test(t => runChordedModifierTest(t, {
+    leftKey: '\uE009',
+    rightKey: '\uE051',
+    leftCode: 'ControlLeft',
+    rightCode: 'ControlRight',
+    expectedKeyCode: 17,
+  }), 'Chorded ControlLeft and ControlRight match by KeyboardEvent.code instead of colliding on keyCode 17');
+</script>

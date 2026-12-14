@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: pointer contextmenu shares interactionId with pointerdown and pointerup</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="target" style="width: 100px; height: 100px;">Right click me</div>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'pointerdown' ||
+            entry.name === 'contextmenu' ||
+            entry.name === 'pointerup') {
+          if (!entries.has(entry.name)) {
+            entries.set(entry.name, entry);
+          }
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    target.addEventListener('pointerdown', () => {
+      mainThreadBusy(30);
+      target.textContent = 'pointerdown';
+    }, { once: true });
+
+    target.addEventListener('contextmenu', e => {
+      // Prevent native OS context menu so pointerup also dispatches reliably.
+      e.preventDefault();
+      mainThreadBusy(30);
+      target.textContent = 'contextmenu';
+    }, { once: true });
+
+    target.addEventListener('pointerup', () => {
+      mainThreadBusy(30);
+      target.textContent = 'pointerup';
+    }, { once: true });
+
+    const actions = new test_driver.Actions();
+    await actions
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown({ button: actions.ButtonType.RIGHT })
+      .pointerUp({ button: actions.ButtonType.RIGHT })
+      .send();
+
+    await t.step_wait(
+      () => entries.has('pointerdown') &&
+            entries.has('contextmenu') &&
+            entries.has('pointerup'),
+      'pointerdown, contextmenu, and pointerup entries should all be reported'
+    );
+
+    const pointerDownId = entries.get('pointerdown').interactionId;
+    const contextMenuId = entries.get('contextmenu').interactionId;
+    const pointerUpId = entries.get('pointerup').interactionId;
+
+    assert_greater_than(pointerDownId, 0, 'pointerdown should have a non-0 interactionId');
+    assert_greater_than(contextMenuId, 0, 'contextmenu should have a non-0 interactionId');
+    assert_equals(contextMenuId, pointerDownId, 'contextmenu should share pointerdown interactionId');
+    assert_equals(pointerUpId, pointerDownId, 'pointerup should share pointerdown interactionId');
+  }, 'Pointer contextmenu shares a non-0 interactionId with pointerdown and pointerup');
+</script>

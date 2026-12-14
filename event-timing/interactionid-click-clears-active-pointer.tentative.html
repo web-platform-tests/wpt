@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: click clears active pointer interactionId</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target">Click me</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    let phase = 'first-click';
+    const firstClick = new Map();
+    const orphanPhasePointerUps = [];
+    let sentinelKeyDownSeen = false;
+    const secondClick = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (phase === 'first-click') {
+          if (entry.name === 'pointerdown' || entry.name === 'pointerup' || entry.name === 'click') {
+            if (!firstClick.has(entry.name)) {
+              firstClick.set(entry.name, entry.interactionId);
+            }
+          }
+        } else if (phase === 'orphan-up') {
+          if (entry.name === 'pointerup') {
+            orphanPhasePointerUps.push(entry.interactionId);
+          } else if (entry.name === 'keydown') {
+            sentinelKeyDownSeen = true;
+          }
+        } else if (phase === 'second-click') {
+          if (entry.name === 'pointerdown' || entry.name === 'pointerup' || entry.name === 'click') {
+            if (!secondClick.has(entry.name)) {
+              secondClick.set(entry.name, entry.interactionId);
+            }
+          }
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      target.addEventListener(type, () => {
+        mainThreadBusy(30);
+        target.textContent = `${phase}-${type}`;
+      });
+    }
+    window.addEventListener('keydown', () => {
+      mainThreadBusy(30);
+      target.textContent = `${phase}-keydown`;
+    });
+
+    // Phase 1: Complete a full pointer click.
+    await new test_driver.Actions()
+      .addPointer('mousePointer', 'mouse')
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => firstClick.has('pointerdown') && firstClick.has('pointerup') && firstClick.has('click'),
+      'First click entries should be reported'
+    );
+
+    const firstId = firstClick.get('click');
+    assert_greater_than(firstId, 0, 'First click should have a non-0 interactionId');
+    assert_equals(firstClick.get('pointerdown'), firstId, 'First pointerdown should match click');
+    assert_equals(firstClick.get('pointerup'), firstId, 'First pointerup should match click');
+
+    // Phase 2: Send an orphan pointerup after click, followed by a keydown flush sentinel.
+    phase = 'orphan-up';
+    await new test_driver.Actions()
+      .addPointer('mousePointer', 'mouse')
+      .pointerMove(0, 0, { origin: target })
+      .pointerUp()
+      .send();
+    await new test_driver.Actions()
+      .keyDown('a')
+      .keyUp('a')
+      .send();
+
+    await t.step_wait(
+      () => sentinelKeyDownSeen,
+      'Sentinel keydown should be reported'
+    );
+
+    for (const id of orphanPhasePointerUps) {
+      assert_equals(id, 0, 'Orphan pointerup after click must get interactionId 0, not reuse prior click interactionId');
+    }
+
+    // Phase 3: A subsequent click must receive a fresh, distinct interactionId.
+    phase = 'second-click';
+    await new test_driver.Actions()
+      .addPointer('mousePointer', 'mouse')
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => secondClick.has('pointerdown') && secondClick.has('pointerup') && secondClick.has('click'),
+      'Second click entries should be reported'
+    );
+
+    const secondId = secondClick.get('click');
+    assert_greater_than(secondId, 0, 'Second click should have a non-0 interactionId');
+    assert_not_equals(secondId, firstId, 'Second click should get a new distinct interactionId');
+    assert_equals(secondClick.get('pointerdown'), secondId, 'Second pointerdown should match second click');
+    assert_equals(secondClick.get('pointerup'), secondId, 'Second pointerup should match second click');
+  }, 'Pointer click clears active pointer interaction state before subsequent events');
+</script>

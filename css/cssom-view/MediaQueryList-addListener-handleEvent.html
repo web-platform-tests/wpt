@@ -3,6 +3,7 @@
 <meta name="flags" content="dom">
 <title>CSS Test: CSSOM View MediaQueryList::addListener with handleEvent</title>
 <link rel="help" href="https://dom.spec.whatwg.org/#callbackdef-eventlistener">
+<link rel="help" href="https://webidl.spec.whatwg.org/#call-a-user-objects-operation">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/matchMedia.js"></script>
@@ -76,6 +77,7 @@ const uncaught_error_test = async (t, mql, getHandleEvent) => {
     const errorPromise = eventWatcher.wait_for("error");
 
     let calls = 0;
+    // This listener belongs to the test window, so Web IDL creates the `TypeError` in that realm.
     const listener = {
         get handleEvent() {
             calls++;
@@ -104,15 +106,13 @@ promise_test(async t => {
 
 promise_test(async t => {
     const mql = await createMQL(t);
-    const global = getWindow(mql);
-    return promise_rejects_js(t, global.TypeError,
+    return promise_rejects_js(t, TypeError,
                               uncaught_error_test(t, mql, () => false));
 }, "throws if handleEvent is falsy and not callable");
 
 promise_test(async t => {
     const mql = await createMQL(t);
-    const global = getWindow(mql);
-    return promise_rejects_js(t, global.TypeError,
+    return promise_rejects_js(t, TypeError,
                               uncaught_error_test(t, mql, () => "str"));
 }, "throws if handleEvent is thruthy and not callable");
 </script>

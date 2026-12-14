@@ -7,7 +7,7 @@
 <script src=/resources/testdriver-actions.js></script>
 <script src=/resources/testdriver-vendor.js></script>
 <script src=resources/event-timing-test-utils.js></script>
-<button id="target">Hold pointer here</button>
+<button id="target" style="width: 200px; height: 100px;">Hold pointer here</button>
 <script>
   promise_test(async t => {
     assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
@@ -47,7 +47,7 @@
       target.textContent = 'keyup';
     }, { once: true });
 
-    target.addEventListener('pointerup', () => {
+    window.addEventListener('pointerup', () => {
       dispatchOrder.push('pointerup');
       mainThreadBusy(30);
       target.textContent = 'pointerup';

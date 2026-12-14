@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Fragment parsing into SVG and MathML title, style, script, and noscript drops comments</title>
+<link rel="help" href="https://github.com/whatwg/html/issues/11397">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+const NS = {
+  svg: "http://www.w3.org/2000/svg",
+  math: "http://www.w3.org/1998/Math/MathML",
+};
+for (const ns of ["svg", "math"]) {
+  for (const name of ["title", "style", "script", "noscript"]) {
+    test(() => {
+      const el = document.createElementNS(NS[ns], name);
+      el.append("a", document.createComment(` </${name}><img src=x> `), "b");
+      assert_equals(el.innerHTML, `a<!-- </${name}><img src=x> -->b`);
+      el.innerHTML = el.innerHTML;
+      assert_equals(el.childNodes.length, 1);
+      assert_equals(el.firstChild.nodeType, Node.TEXT_NODE);
+      assert_equals(el.firstChild.data, "ab");
+    }, `Setting innerHTML of ${ns} ${name} to its innerHTML drops a comment`);
+  }
+}
+</script>

@@ -116,16 +116,17 @@
       .keyUp('x')
       .send();
 
-    await t.step_wait(
-      () => keydowns.length >= 2 && keyups.length >= 1,
-      'Both repeated keydowns and final keyup should be reported'
-    );
-
     assert_array_equals(
       dispatchOrder,
       ['keydown:x', 'keydown:x', 'keyup:x'],
       'Repeated keydown should dispatch twice before keyup'
     );
+
+    await t.step_wait(
+      () => keydowns.length >= 2 && keyups.length >= 1,
+      'Both repeated keydowns and final keyup should be reported'
+    );
+
     assert_greater_than(keydowns[0], 0, 'First keydown should have non-0 interactionId');
     assert_greater_than(keydowns[1], 0, 'Repeated keydown should have non-0 interactionId');
     assert_not_equals(keydowns[1], keydowns[0], 'Each repeated keydown should get a distinct interactionId');

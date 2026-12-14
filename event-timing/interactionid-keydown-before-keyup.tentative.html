@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: keydown flushes and emits first-input before keyup</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target">Hold key here</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    let keyUpDispatched = false;
+    let keyDownObservedBeforeKeyUp = false;
+    let firstInputObservedBeforeKeyUp = false;
+    let keyDownEntry = null;
+    let keyUpEntry = null;
+    let firstInputEntry = null;
+
+    const firstInputObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (!firstInputEntry) {
+          firstInputEntry = entry;
+          if (!keyUpDispatched) {
+            firstInputObservedBeforeKeyUp = true;
+          }
+        }
+      }
+    });
+    firstInputObserver.observe({ type: 'first-input' });
+    t.add_cleanup(() => firstInputObserver.disconnect());
+
+    const eventObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown' && !keyDownEntry) {
+          keyDownEntry = entry;
+          if (!keyUpDispatched) {
+            keyDownObservedBeforeKeyUp = true;
+          }
+        } else if (entry.name === 'keyup' && !keyUpEntry) {
+          keyUpEntry = entry;
+        }
+      }
+    });
+    eventObserver.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => eventObserver.disconnect());
+
+    target.addEventListener('keydown', () => {
+      mainThreadBusy(30);
+      target.textContent = 'keydown';
+    }, { once: true });
+
+    target.addEventListener('keyup', () => {
+      keyUpDispatched = true;
+      mainThreadBusy(30);
+      target.textContent = 'keyup';
+    }, { once: true });
+
+    target.focus();
+    // Single action sequence with explicit pause tick so keydown paints and
+    // flushes before keyup is dispatched.
+    await new test_driver.Actions()
+      .keyDown('a')
+      .addTick(250)
+      .addTick()
+      .keyUp('a')
+      .send();
+
+    await t.step_wait(
+      () => keyDownEntry && keyUpEntry && firstInputEntry,
+      'keydown, keyup, and first-input entries should all be reported'
+    );
+
+    assert_true(keyDownObservedBeforeKeyUp, 'keydown entry should flush before keyup dispatches');
+    assert_true(firstInputObservedBeforeKeyUp, 'first-input entry should flush before keyup dispatches');
+    assert_greater_than(keyDownEntry.interactionId, 0, 'keydown should have a non-0 interactionId');
+    assert_equals(firstInputEntry.name, 'keydown', 'first-input should be the keydown entry');
+    assert_equals(firstInputEntry.interactionId, keyDownEntry.interactionId, 'first-input should share keydown interactionId');
+    assert_equals(keyUpEntry.interactionId, keyDownEntry.interactionId, 'keyup should share keydown interactionId');
+  }, 'keydown flushes with a non-0 interactionId and emits first-input before keyup dispatches');
+</script>

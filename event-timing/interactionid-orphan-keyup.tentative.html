@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: orphan keyup after completed key press receives interactionId 0</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="target">Key target</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    let phase = 'first-key';
+    const firstKey = new Map();
+    const orphanPhaseKeyUps = [];
+    let sentinelClickSeen = false;
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (phase === 'first-key') {
+          if ((entry.name === 'keydown' || entry.name === 'keyup') && !firstKey.has(entry.name)) {
+            firstKey.set(entry.name, entry.interactionId);
+          }
+        } else if (phase === 'orphan-keyup') {
+          if (entry.name === 'keyup') {
+            orphanPhaseKeyUps.push(entry.interactionId);
+          } else if (entry.name === 'click') {
+            sentinelClickSeen = true;
+          }
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    for (const type of ['keydown', 'keyup', 'click']) {
+      target.addEventListener(type, () => {
+        mainThreadBusy(30);
+        target.textContent = `${phase}-${type}`;
+      });
+    }
+
+    // Phase 1: Complete a normal keydown + keyup interaction.
+    target.focus();
+    await new test_driver.Actions()
+      .keyDown('a')
+      .keyUp('a')
+      .send();
+
+    await t.step_wait(
+      () => firstKey.has('keydown') && firstKey.has('keyup'),
+      'First keydown and keyup should be reported'
+    );
+
+    const firstId = firstKey.get('keydown');
+    assert_greater_than(firstId, 0, 'First keydown should have a non-0 interactionId');
+    assert_equals(firstKey.get('keyup'), firstId, 'First keyup should match first keydown');
+
+    // Phase 2: Send an orphan keyup for the same key, followed by a click flush sentinel.
+    phase = 'orphan-keyup';
+    await new test_driver.Actions()
+      .keyUp('a')
+      .send();
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => sentinelClickSeen,
+      'Sentinel click should be reported'
+    );
+
+    for (const id of orphanPhaseKeyUps) {
+      assert_equals(id, 0, 'Orphan keyup after keyup cleanup must get interactionId 0, not reuse prior key interactionId');
+    }
+  }, 'Orphan keyup after keyup removes active key entry receives interactionId 0');
+</script>

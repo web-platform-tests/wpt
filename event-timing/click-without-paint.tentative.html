@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: click entry dispatched without a repaint</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="target" style="width: 200px; height: 100px; user-select: none;">Static click target</div>
+<script>
+  // When a click handler runs on a static element without causing any DOM or
+  // visual change that schedules a repaint, the Event Timing entry should still
+  // be flushed promptly via the non-renderable / skipped-paint fallback rather
+  // than waiting indefinitely for an unrelated paint.
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const clickEntries = [];
+
+    new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'click') {
+          clickEntries.push(entry);
+        }
+      }
+    }).observe({ type: 'event', durationThreshold: 16 });
+
+    // Position the pointer over the target first and let any initial paints settle.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .send();
+    await afterNextPaint();
+    await new Promise(resolve => t.step_timeout(resolve, 100));
+
+    const clickHandled = new Promise(resolve => {
+      target.addEventListener('click', () => {
+        mainThreadBusy(30);
+        resolve();
+      }, { once: true });
+    });
+
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .pointerUp()
+      .send();
+    await clickHandled;
+
+    await t.step_wait(
+      () => clickEntries.length === 1,
+      'click timing entry should be dispatched without requiring a repaint'
+    );
+
+    const entry = clickEntries[0];
+    assert_greater_than(entry.interactionId, 0, 'click should have a non-0 interactionId');
+    assert_greater_than_equal(entry.duration, 16, 'click duration should meet threshold');
+  }, 'click timing entry is dispatched promptly without a repaint');
+</script>

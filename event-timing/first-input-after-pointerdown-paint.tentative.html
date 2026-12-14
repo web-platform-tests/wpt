@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: first-input fires for pointerdown that painted before pointerup</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="target">Hold pointer here</div>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const firstInputs = [];
+    const pointerDownEvents = [];
+
+    const firstInputObserver = new PerformanceObserver(list => {
+      firstInputs.push(...list.getEntries());
+    });
+    firstInputObserver.observe({ type: 'first-input' });
+
+    const eventObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'pointerdown') {
+          pointerDownEvents.push(entry);
+        }
+      }
+    });
+    eventObserver.observe({ type: 'event', durationThreshold: 16 });
+
+    const pointerDownHandled = new Promise(resolve => {
+      target.addEventListener('pointerdown', () => {
+        mainThreadBusy(30);
+        target.textContent = 'pressed';
+        resolve();
+      }, { once: true });
+    });
+
+    const pointerUpHandled = new Promise(resolve => {
+      target.addEventListener('pointerup', () => {
+        mainThreadBusy(30);
+        target.textContent = 'released';
+        resolve();
+      }, { once: true });
+    });
+
+    let pointerIsDown = false;
+    try {
+      await new test_driver.Actions()
+        .pointerMove(0, 0, { origin: target })
+        .pointerDown()
+        .send();
+      pointerIsDown = true;
+      await pointerDownHandled;
+
+      // Allow pointerdown to receive its render time before pointerup resolves
+      // its interactionId.
+      await afterNextPaint();
+      await new Promise(resolve => t.step_timeout(resolve, 100));
+      await afterNextPaint();
+
+      await new test_driver.Actions()
+        .pointerUp()
+        .send();
+      pointerIsDown = false;
+      await pointerUpHandled;
+    } finally {
+      if (pointerIsDown) {
+        await new test_driver.Actions().pointerUp().send();
+      }
+    }
+
+    await t.step_wait(
+      () => firstInputs.length > 0 && pointerDownEvents.length > 0,
+      'first-input and pointerdown event entries should be reported'
+    );
+
+    assert_equals(firstInputs.length, 1, 'exactly one first-input entry');
+    assert_equals(firstInputs[0].name, 'pointerdown', 'first-input should be the pointerdown entry');
+    assert_greater_than(firstInputs[0].interactionId, 0, 'first-input should have a non-0 interactionId');
+    assert_equals(firstInputs[0].startTime, pointerDownEvents[0].startTime, 'startTime should match pointerdown');
+    assert_equals(firstInputs[0].duration, pointerDownEvents[0].duration, 'duration should match pointerdown');
+    assert_equals(firstInputs[0].interactionId, pointerDownEvents[0].interactionId, 'interactionId should match pointerdown');
+  }, 'first-input is emitted for a pointerdown whose render time is recorded before pointerup resolves interactionId');
+</script>

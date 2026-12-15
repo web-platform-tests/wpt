@@ -36,15 +36,28 @@
     });
 
     const img = document.createElement('img');
+    const loaded = new Promise((resolve, reject) => {
+      img.addEventListener('load', resolve, {once: true});
+      img.addEventListener('error', reject, {once: true});
+    });
     img.src = '../resources/circles.png';
-    const loaded = new Promise(resolve => img.addEventListener('load', resolve, {once: true}));
-    document.body.append(img);
-    await loaded;
+    // Ensure the image is both loaded and decoded before inserting into the
+    // DOM so it is ready to paint in the very next rendering update (without
+    // racing against network load or async image decoding).
+    await Promise.all([loaded, img.decode()]);
 
-    // Trigger a visibility change around the rendering update / presentation
-    // boundary, then restore so painting completes even if the minimize landed
-    // before the frame rendered.
-    await new Promise(resolve => requestAnimationFrame(resolve));
+    // Append inside rAF so the image paints in this rendering update, then
+    // yield via MessageChannel to run immediately after update-the-rendering
+    // (after mark paint timing, while presentation feedback is in flight).
+    await new Promise(resolve => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => resolve();
+      requestAnimationFrame(() => {
+        document.body.append(img);
+        channel.port2.postMessage(null);
+      });
+    });
+
     await minimize();
     await restore();
 

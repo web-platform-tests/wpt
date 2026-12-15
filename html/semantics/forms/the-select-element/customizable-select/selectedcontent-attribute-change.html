@@ -180,3 +180,28 @@ test(() => {
     'The options should not be cloned again when removing the multiple attribute.');
 }, 'Removing a select\'s multiple attribute does not clone its options again.');
 </script>
+
+<select id=select8>
+  <button>
+    <selectedcontent></selectedcontent>
+  </button>
+  <option id=option8a>J</option>
+  <option id=option8b selected>K</option>
+</select>
+
+<script>
+test(() => {
+  const select = document.getElementById('select8');
+  const selectedcontent = select.querySelector('selectedcontent');
+  const clones = Array.from(selectedcontent.children);
+
+  select.setAttribute('multiple', '');
+
+  assert_equals(select.value, 'K',
+    'The selected option should be unchanged.');
+  assert_equals(checkedClone(selectedcontent)?.textContent, 'K',
+    'selectedcontent should still show the selected option.');
+  assert_array_equals(Array.from(selectedcontent.children), clones,
+    'The options should not be cloned again when adding the multiple attribute.');
+}, 'Adding a select\'s multiple attribute does not clone its options again.');
+</script>

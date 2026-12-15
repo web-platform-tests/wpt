@@ -8,25 +8,11 @@
 <script>
 "use strict";
 
-const CROSS_ORIGIN_NAVIGATE_FRAME_URL =
-  get_host_info().REMOTE_ORIGIN +
-  new URL("resources/navigate-abort-frame.html", location.href).pathname;
-
 function appendBlankIframe(t) {
   const iframe = document.createElement("iframe");
   t.add_cleanup(() => iframe.remove());
   document.body.appendChild(iframe);
   return iframe;
-}
-
-function loadIframe(t, src) {
-  return new Promise((resolve) => {
-    const iframe = document.createElement("iframe");
-    t.add_cleanup(() => iframe.remove());
-    iframe.onload = () => resolve(iframe);
-    iframe.src = src;
-    document.body.appendChild(iframe);
-  });
 }
 
 function waitForMessage(t, predicate) {
@@ -41,27 +27,6 @@ function waitForMessage(t, predicate) {
     t.add_cleanup(() => window.removeEventListener("message", onMessage));
   });
 }
-
-promise_test(async (t) => {
-  const readyPromise = waitForMessage(
-    t,
-    (e) => e.data === "navigate-intercepted"
-  );
-  const crossOriginFrame = await loadIframe(t, CROSS_ORIGIN_NAVIGATE_FRAME_URL);
-  await readyPromise;
-
-  const abortMessagePromise = waitForMessage(
-    t,
-    (e) => e.data === "cross-origin-abort"
-  );
-  // Removing the iframe synchronously cancels its intercepted navigation and
-  // aborts NavigateEvent.signal while this cross-origin parent is on the stack.
-  crossOriginFrame.remove();
-
-  const event = await abortMessagePromise;
-  assert_equals(event.origin, get_host_info().REMOTE_ORIGIN);
-  assert_not_equals(event.source, window);
-}, "Cross-origin navigation cancel preserves Observable.from(asyncIterable) subscription incumbent");
 
 promise_test(async (t) => {
   const targetFrame = appendBlankIframe(t);

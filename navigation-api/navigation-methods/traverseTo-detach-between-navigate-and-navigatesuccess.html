@@ -1,7 +1,6 @@
 <!doctype html>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
-<script src="return-value/resources/helpers.js"></script>
 
 <iframe id="i" src="/common/blank.html"></iframe>
 
@@ -15,7 +14,7 @@ promise_test(async t => {
   let key = iWindow.navigation.entries()[0].key;
 
   let abortSignal;
-  let { resolve: handlerDone, promise: handlerDonePromise } = Promise.withResolvers();
+  const { resolve: handlerDone, promise: handlerDonePromise } = Promise.withResolvers();
 
   iWindow.navigation.onnavigate = t.step_func(e => {
     abortSignal = e.signal;

@@ -21,7 +21,7 @@ promise_test(async t => {
   assert_equals(i.contentWindow.navigation.currentEntry, i.contentWindow.navigation.entries()[1]);
 
   const iWindow = i.contentWindow;
-  let { resolve: onnavigateFired, promise: onnavigatePromise } = Promise.withResolvers();
+  const { resolve: onnavigateFired, promise: onnavigatePromise } = Promise.withResolvers();
   iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
   iWindow.navigation.onnavigate = () => {
     i.remove();

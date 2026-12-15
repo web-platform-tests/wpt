@@ -3447,6 +3447,28 @@ IdlNamespace.prototype.test_member_attribute = function (member)
     }.bind(this));
 };
 
+IdlNamespace.prototype.test_member_const = function (member)
+{
+    if (!shouldRunSubTest(this.name)) {
+        return;
+    }
+    subsetTestByKey(this.name, test, function()
+    {
+        assert_own_property(
+            self[this.name],
+            member.name,
+            this.name + ' does not have constant ' + format_value(member.name));
+        assert_equals(self[this.name][member.name], constValue(member.value),
+                      "property has wrong value");
+        var desc = Object.getOwnPropertyDescriptor(self[this.name], member.name);
+        assert_false("get" in desc, "property should not have a getter");
+        assert_false("set" in desc, "property should not have a setter");
+        assert_false(desc.writable, "property should not be writable");
+        assert_true(desc.enumerable, "property should be enumerable");
+        assert_false(desc.configurable, "property should not be configurable");
+    }.bind(this), this.name + ' namespace: constant ' + member.name);
+};
+
 IdlNamespace.prototype.test_self = function ()
 {
     /**
@@ -3537,6 +3559,10 @@ IdlNamespace.prototype.test = function ()
 
         case 'attribute':
             this.test_member_attribute(v);
+            break;
+
+        case 'const':
+            this.test_member_const(v);
             break;
 
         default:

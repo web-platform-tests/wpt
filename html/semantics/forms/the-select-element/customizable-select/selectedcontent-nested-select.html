@@ -16,9 +16,9 @@
 <script>
 // "update a select's descendant selectedcontent elements" collects every
 // descendant selectedcontent element whose disabled is false, without checking
-// which select is nearest. That is safe because "recalculate a selectedcontent
-// element's disabledness" sets disabled to true when there is more than one
-// ancestor select element.
+// which select is nearest. That is safe because "update a selectedcontent
+// element's select" sets disabled to true when there is more than one ancestor
+// select element.
 promise_test(async () => {
   const outer = document.getElementById('outer');
   const [outerOne, outerTwo] = outer.options;

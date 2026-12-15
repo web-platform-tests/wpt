@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="script-src 'nonce-abc' 'strict-dynamic'">
 <title>Parser-initiated option removal doesn't let parser-inserted scripts bypass 'strict-dynamic'</title>
 <link rel=help href="https://html.spec.whatwg.org/#the-option-element:stack-of-open-elements">
-<link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#clone-multiple-options-into-a-selectedcontent">
 <link rel=help href="https://html.spec.whatwg.org/#adoption-agency-algorithm">
 <link rel=help href="https://w3c.github.io/webappsec-csp/#strict-dynamic-usage">
 <script nonce="abc" src="/resources/testharness.js"></script>
@@ -22,6 +22,8 @@
   window.templateScriptRuns = 0;
   window.populatedScriptRuns = 0;
   window.controlRuns = 0;
+  // Finishing a select replaces the children of its selectedcontent elements.
+  window.parentsBeforeSelectEnd = {};
 </script>
 <script>
   window.controlRuns++;
@@ -37,6 +39,7 @@
       <b><option selected><div id="moved-inline"><script>window.reconnectedInlineRuns++;</script></b></div></option>
     </selectedcontent>
   </button>
+  <script nonce="abc">parentsBeforeSelectEnd["moved-inline"] = document.getElementById("moved-inline").parentNode;</script>
 </select>
 <select id="reconnected-external">
   <button>
@@ -44,6 +47,7 @@
       <b><option selected><div id="moved-external"><script src="data:text/javascript,window.reconnectedExternalRuns++"></script></b></div></option>
     </selectedcontent>
   </button>
+  <script nonce="abc">parentsBeforeSelectEnd["moved-external"] = document.getElementById("moved-external").parentNode;</script>
 </select>
 <select id="reconnected-selectedcontent">
   <selectedcontent></selectedcontent>
@@ -53,6 +57,7 @@
       <b><div id="moved-reconnected-sc"><script></script><script>window.reconnectedSelectRuns++;</script></b></div>
     </selectedcontent>
   </button>
+  <script nonce="abc">parentsBeforeSelectEnd["moved-reconnected-sc"] = document.getElementById("moved-reconnected-sc").parentNode;</script>
 </select>
 <select id="reconnected-module">
   <button>
@@ -63,6 +68,7 @@
       </b></div></option>
     </selectedcontent>
   </button>
+  <script nonce="abc">parentsBeforeSelectEnd["moved-module"] = document.getElementById("moved-module").parentNode;</script>
 </select>
 <select id="reconnected-shadow">
   <button>
@@ -76,6 +82,10 @@
       </b></div></option>
     </selectedcontent>
   </button>
+  <script nonce="abc">
+    parentsBeforeSelectEnd["moved-shadow"] = document.getElementById("moved-shadow").parentNode;
+    window.shadowHost = document.getElementById("shadow-host");
+  </script>
 </select>
 <select id="reconnected-svg">
   <button>
@@ -87,6 +97,7 @@
       </b></div></option>
     </selectedcontent>
   </button>
+  <script nonce="abc">parentsBeforeSelectEnd["moved-svg"] = document.getElementById("moved-svg").parentNode;</script>
 </select>
 <select id="reconnected-nonced">
   <button>
@@ -125,26 +136,26 @@
   promise_test(async () => {
     await loadPromise;
     await new Promise(resolve => step_timeout(resolve, 0));
-    assert_equals(document.getElementById("moved-inline").parentNode,
+    assert_equals(parentsBeforeSelectEnd["moved-inline"],
                   document.querySelector("#reconnected-inline selectedcontent"),
-                  "The adoption agency algorithm should have reconnected the inline script container");
-    assert_equals(document.getElementById("moved-external").parentNode,
+                  "The adoption agency algorithm should have moved the inline script container");
+    assert_equals(parentsBeforeSelectEnd["moved-external"],
                   document.querySelector("#reconnected-external selectedcontent"),
-                  "The adoption agency algorithm should have reconnected the external script container");
-    assert_equals(document.getElementById("moved-reconnected-sc").parentNode,
+                  "The adoption agency algorithm should have moved the external script container");
+    assert_equals(parentsBeforeSelectEnd["moved-reconnected-sc"],
                   document.getElementById("target-sc"),
-                  "The adoption agency algorithm should have reconnected the nested container");
+                  "The adoption agency algorithm should have moved the nested container");
     assert_equals(reconnectedInlineRuns, 0,
                   "Nonce-less inline parser script reconnected via adoption agency shouldn't run");
     assert_equals(reconnectedExternalRuns, 0,
                   "Nonce-less external parser script reconnected via adoption agency shouldn't run");
     assert_equals(reconnectedSelectRuns, 0,
-                  "Nonce-less inline parser script disconnected by queued selectedcontent update shouldn't run");
+                  "Nonce-less inline parser script in a selectedcontent shouldn't run");
     assert_equals(reconnectedNoncedRuns, 1,
                   "Nonced parser script reconnected via adoption agency should run");
     assert_equals(dynamicScriptRuns, 1,
                   "Dynamically created script should still run under strict-dynamic");
-  }, "Parser-inserted scripts disconnected by selectedcontent and reconnected by the adoption agency algorithm don't bypass 'strict-dynamic'");
+  }, "Parser-inserted scripts moved into selectedcontent by the adoption agency algorithm don't bypass 'strict-dynamic'");
 
   for (const [selectId, movedId, counter, description] of [
     ["reconnected-module", "moved-module", "reconnectedInlineModuleRuns",
@@ -157,15 +168,15 @@
   ]) {
     promise_test(async () => {
       await loadPromise;
-      assert_equals(document.getElementById(movedId).parentNode,
+      assert_equals(parentsBeforeSelectEnd[movedId],
                     document.querySelector(`#${selectId} selectedcontent`),
-                    "The adoption agency algorithm should have reconnected the script container");
+                    "The adoption agency algorithm should have moved the script container");
       if (selectId === "reconnected-shadow") {
-        assert_not_equals(document.getElementById("shadow-host").shadowRoot, null,
+        assert_not_equals(shadowHost.shadowRoot, null,
                           "The declarative shadow root should have been attached");
       }
       assert_equals(window[counter], 0, "The nonce-less script shouldn't run");
-    }, `A parser-inserted ${description} script reconnected by the adoption agency algorithm doesn't bypass 'strict-dynamic'`);
+    }, `A parser-inserted ${description} script moved into selectedcontent by the adoption agency algorithm doesn't bypass 'strict-dynamic'`);
   }
 
   test(() => {

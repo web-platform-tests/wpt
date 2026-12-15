@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>Custom element reactions for clones in selectedcontent</title>
-<link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#clone-multiple-options-into-a-selectedcontent">
 <link rel=help href="https://html.spec.whatwg.org/#cereactions">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -42,8 +42,8 @@ const parsedLog = log.slice();
 <form id="form"></form>
 <script>
 test(() => {
-  assert_array_equals(parsedLog.filter(entry => entry.endsWith(" clone")), ["connected one clone"]);
-}, "The parser's clone of a custom element is upgraded and connected before the next script runs");
+  assert_array_equals(parsedLog.filter(entry => entry.endsWith(" clone")), ["connected zero clone", "connected one clone"]);
+}, "The parser's clones of custom elements are upgraded and connected before the next script runs");
 
 function setup(t, { formOwner = false } = {}) {
   const container = formOwner ? document.getElementById("form") : document.body;
@@ -59,22 +59,28 @@ function setup(t, { formOwner = false } = {}) {
     div.remove();
   });
   const select = div.querySelector("select");
-  assert_equals(select.querySelector("selectedcontent").textContent, "zero", "setup");
+  assert_equals(select.querySelector("selectedcontent").textContent, "zeroone", "setup");
   log.length = 0;
   return select;
+}
+
+function checkedClone(select) {
+  return select.querySelector("selectedcontent option:checked").textContent;
 }
 
 test(t => {
   const select = setup(t);
   select.selectedIndex = 1;
-  assert_array_equals(log, ["constructed one", "connected one clone", "disconnected zero clone"]);
-}, "selectedIndex runs the reactions of the new and the old clone before returning");
+  assert_equals(checkedClone(select), "one");
+  assert_array_equals(log, []);
+}, "selectedIndex updates the clones without running reactions");
 
 test(t => {
   const select = setup(t);
   select.options[1].setAttribute("selected", "");
-  assert_array_equals(log, ["constructed one", "connected one clone", "disconnected zero clone"]);
-}, "setAttribute() of selected runs the reactions of the new and the old clone before returning");
+  assert_equals(checkedClone(select), "one");
+  assert_array_equals(log, []);
+}, "setAttribute() of selected updates the clones without running reactions");
 
 test(t => {
   const select = setup(t, { formOwner: true });
@@ -82,39 +88,37 @@ test(t => {
   select.selectedIndex = 0;
   log.length = 0;
   select.form.reset();
-  assert_array_equals(log, ["constructed one", "connected one clone", "disconnected zero clone"]);
-}, "reset() runs the reactions of the new and the old clone before returning");
+  assert_equals(checkedClone(select), "one");
+  assert_array_equals(log, []);
+}, "reset() updates the clones without running reactions");
 
 promise_test(async t => {
   const select = setup(t);
   select.options[0].remove();
   assert_array_equals(log, ["disconnected zero"], "during remove()");
   await new Promise(resolve => t.step_timeout(resolve, 0));
-  assert_array_equals(log, ["disconnected zero", "constructed one", "connected one clone", "disconnected zero clone"], "afterwards");
-}, "Removing the selected option updates selectedcontent and runs the clones' reactions after remove() returns");
+  assert_array_equals(log, ["disconnected zero", "constructed one", "connected one clone", "disconnected zero clone", "disconnected one clone"], "afterwards");
+}, "Removing an option clones the options into selectedcontent again and runs the clones' reactions after remove() returns");
 
-test(t => {
+promise_test(async t => {
   const select = setup(t);
-  let reentered = false;
   onConnected = element => {
-    if (reentered || element.label !== "one clone")
+    if (element.label !== "zero clone")
       return;
-    reentered = true;
-    select.selectedIndex = 0;
-    log.push("nested selectedIndex returned");
+    select.selectedIndex = 1;
+    log.push("selectedIndex returned");
   };
-  select.selectedIndex = 1;
-  log.push("outer selectedIndex returned");
+  select.add(new Option("two"));
+  await new Promise(resolve => t.step_timeout(resolve, 0));
   assert_array_equals(log, [
-    "constructed one",
-    "connected one clone",
     "constructed zero",
     "connected zero clone",
-    "disconnected one clone",
-    "nested selectedIndex returned",
+    "selectedIndex returned",
+    "constructed one",
+    "connected one clone",
     "disconnected zero clone",
-    "outer selectedIndex returned",
+    "disconnected one clone",
   ]);
-  assert_equals(select.querySelector("selectedcontent").textContent, "zero");
-}, "Changing the selection from a clone's connectedCallback runs the nested reactions before the nested call returns");
+  assert_equals(checkedClone(select), "one");
+}, "Changing the selection from a clone's connectedCallback updates the clones without running reactions");
 </script>

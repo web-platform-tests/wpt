@@ -25,14 +25,16 @@ test(() => {
   // Appending the disconnected childSelectedcontent to the disconnected
   // parentSelectedcontent does not trigger any DOM changes.
   parentSelectedcontent.appendChild(childSelectedcontent);
-  // Appending the pair of nested selectedcontent elements triggers cloning
-  // for each of them. The child one is not updated because its post-insertion
-  // steps look for an ancestor select element, but the post-insertion steps of
-  // the parent one already removed it from the select element.
+  // Appending the pair of nested selectedcontent elements clones the options
+  // into the parent one. The child one is not updated because it is disabled
+  // for having an ancestor selectedcontent element, and cloning the options into
+  // the parent one removes it.
   button.appendChild(parentSelectedcontent);
 
-  assert_equals(parentSelectedcontent.innerHTML, 'one',
-    'parent selectedcontent should not get cleared after inserting.');
+  assert_equals(parentSelectedcontent.innerHTML, '<option>one</option><option>two</option>',
+    'parent selectedcontent should contain every option after inserting.');
+  assert_equals(parentSelectedcontent.querySelector(':scope > option:checked').innerHTML, 'one',
+    'parent selectedcontent should match the selected option after inserting.');
   assert_equals(childSelectedcontent.innerHTML, 'child',
     'child selectedcontent should not be modified after inserting.');
   assert_equals(childSelectedcontent.parentNode, null,
@@ -45,13 +47,14 @@ test(() => {
   // Assigning to select.value triggers an update for descendant selectedcontent
   // elements. The child one is not updated because we check whether selectedcontent
   // elements are disabled when building the list of selectedcontent elements to update.
+  // The update only changes the selectedness of the parent one's cloned options.
   select.value = 'two';
 
-  assert_equals(parentSelectedcontent.innerHTML, 'two',
+  assert_equals(parentSelectedcontent.querySelector(':scope > option:checked').innerHTML, 'two',
     'parent selectedcontent should get updated when selected option is changed.');
   assert_equals(childSelectedcontent.innerHTML, 'child',
     'child selectedcontent should not get updated when selected option is changed.');
-  assert_equals(childSelectedcontent.parentNode, null,
-    'child selectedcontent should get disconnected when selected option is changed.');
+  assert_equals(childSelectedcontent.parentNode, parentSelectedcontent,
+    'child selectedcontent should not get disconnected when selected option is changed.');
 }, 'Modification behavior when nesting selectedcontent elements.');
 </script>

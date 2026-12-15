@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>selectedcontent omits script, frame, iframe, embed, and object elements</title>
-<link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#clone-multiple-options-into-a-selectedcontent">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <select>
@@ -44,10 +44,11 @@ test(() => {
   select.options[1].append(document.createElement("frame"));
   const frames = window.frames.length;
   select.selectedIndex = 1;
-  assert_equals(selectedcontent.querySelector("span")?.textContent, "two",
+  selectedcontent.parentNode.append(selectedcontent);
+  assert_equals(selectedcontent.querySelector(":scope > option:checked span")?.textContent, "two",
                 "selectedcontent should show the newly selected option");
   assert_equals(selectedcontent.querySelectorAll(omitted).length, 0,
                 "No frame or iframe element should be cloned");
   assert_equals(window.frames.length, frames, "No frame should be created");
-}, "Selecting an option does not clone its frame and iframe elements into selectedcontent");
+}, "Cloning the options again does not clone their frame and iframe elements into selectedcontent");
 </script>

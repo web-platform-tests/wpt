@@ -8,7 +8,11 @@ promise_test(async t => {
   await new Promise(r => window.onload = r);
   const iWindow = i.contentWindow;
   const key = iWindow.navigation.currentEntry.key;
+  const pushSuccess = new Promise(r =>
+    iWindow.navigation.addEventListener("navigatesuccess", r, { once: true })
+  );
   iWindow.history.pushState({}, null, "#1");
+  await pushSuccess;
   let { resolve, promise } = Promise.withResolvers();
   iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
   iWindow.navigation.onnavigatesuccess = t.unreached_func("navigatesuccess must not fire");

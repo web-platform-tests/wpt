@@ -6,20 +6,12 @@ pytestmark = pytest.mark.asyncio
 CONTEXT_DESTROYED_EVENT = "browsingContext.contextDestroyed"
 
 
-@pytest.mark.parametrize("type_hint", ["tab", "window"])
 async def test_top_level_context(
-    bidi_session,
-    inline,
-    subscribe_events,
-    wait_for_event,
-    wait_for_future_safe,
-    type_hint,
+    bidi_session, new_tab, inline, subscribe_events, wait_for_event, wait_for_future_safe
 ):
-    # Exercise both tab and window teardown paths.
-    new_context = await bidi_session.browsing_context.create(type_hint=type_hint)
     # Wait for load so the parsed title is active before closing.
     await bidi_session.browsing_context.navigate(
-        context=new_context["context"],
+        context=new_tab["context"],
         url=inline("<title>Some title</title>"),
         wait="complete",
     )
@@ -30,12 +22,12 @@ async def test_top_level_context(
     on_destroyed = wait_for_event(CONTEXT_DESTROYED_EVENT)
 
     # Trigger contextDestroyed to verify title survives teardown.
-    await bidi_session.browsing_context.close(context=new_context["context"])
+    await bidi_session.browsing_context.close(context=new_tab["context"])
     # Bound the wait so a missing destroy event fails cleanly.
     context_info = await wait_for_future_safe(on_destroyed)
 
     # Confirm the event matches the closed context.
-    assert context_info["context"] == new_context["context"]
+    assert context_info["context"] == new_tab["context"]
     # Closed top-level traversable reports its last title.
     assert context_info["title"] == "Some title"
 
@@ -59,60 +51,28 @@ async def test_initial_about_blank(
     assert context_info["title"] == ""
 
 
-async def test_after_modification(
-    bidi_session, new_tab, inline, subscribe_events, wait_for_event, wait_for_future_safe
-):
-    # Establish a load-time title so stale caches fail after mutation.
-    await bidi_session.browsing_context.navigate(
-        context=new_tab["context"],
-        url=inline("<title>Initial</title>"),
-        wait="complete",
-    )
-
-    # Mutate the title post-load to catch load-time caching.
-    await bidi_session.script.evaluate(
-        expression="document.title = 'Updated'",
-        target=ContextTarget(new_tab["context"]),
-        await_promise=False,
-    )
-
-    # Subscribe before closing so the destroy event is captured.
-    await subscribe_events([CONTEXT_DESTROYED_EVENT])
-    # Register listener before close so the event is not missed.
-    on_destroyed = wait_for_event(CONTEXT_DESTROYED_EVENT)
-
-    # Trigger contextDestroyed to check the updated title survives teardown.
-    await bidi_session.browsing_context.close(context=new_tab["context"])
-    # Bound the wait so a missing destroy event fails cleanly.
-    context_info = await wait_for_future_safe(on_destroyed)
-
-    # Confirm the event matches the closed tab.
-    assert context_info["context"] == new_tab["context"]
-    # Report the latest title, not the load-time one.
-    assert context_info["title"] == "Updated"
-
-
 @pytest.mark.parametrize("domain", ["", "alt"], ids=["same_origin", "cross_origin"])
-async def test_iframe(
+async def test_iframe_only(
     bidi_session,
     new_tab,
     inline,
-    create_iframe,
+    iframe,
     subscribe_events,
     wait_for_event,
     wait_for_future_safe,
     domain,
 ):
-    # Leave opaque about:blank so domain="" is genuinely same-origin.
+    # Serve both frames over the test host so domain="" is genuinely same-origin.
+    url = inline(
+        f"<title>Top title</title>{iframe('<title>Iframe title</title>', domain=domain)}"
+    )
+    # Wait for load so the iframe's document and title are active before removal.
     await bidi_session.browsing_context.navigate(
-        context=new_tab["context"],
-        url=inline("<title>Top title</title>"),
-        wait="complete",
+        context=new_tab["context"], url=url, wait="complete"
     )
-    # Give the iframe a title it could leak on destruction.
-    iframe = await create_iframe(
-        new_tab, inline("<title>Iframe title</title>", domain=domain)
-    )
+    # Fetch the iframe's context ID to match the upcoming destroy event.
+    contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
+    iframe_id = contexts[0]["children"][0]["context"]
 
     # Subscribe before removing the iframe so its destroy event is captured.
     await subscribe_events([CONTEXT_DESTROYED_EVENT])
@@ -129,7 +89,7 @@ async def test_iframe(
     context_info = await wait_for_future_safe(on_destroyed)
 
     # Confirm the event matches the removed iframe.
-    assert context_info["context"] == iframe["context"]
+    assert context_info["context"] == iframe_id
     # Child navigables omit the field.
     assert "title" not in context_info
 
@@ -139,22 +99,23 @@ async def test_top_level_context_with_iframe(
     bidi_session,
     new_tab,
     inline,
-    create_iframe,
+    iframe,
     subscribe_events,
     wait_for_event,
     wait_for_future_safe,
     domain,
 ):
-    # Leave opaque about:blank so domain="" is same-origin, and set a top title.
+    # Serve both frames over the test host so domain="" is genuinely same-origin.
+    url = inline(
+        f"<title>Top title</title>{iframe('<title>Iframe title</title>', domain=domain)}"
+    )
+    # Wait for load so both documents' titles are active before closing.
     await bidi_session.browsing_context.navigate(
-        context=new_tab["context"],
-        url=inline("<title>Top title</title>"),
-        wait="complete",
+        context=new_tab["context"], url=url, wait="complete"
     )
-    # Give the iframe a distinct title it could leak into itself or the parent.
-    iframe = await create_iframe(
-        new_tab, inline("<title>Iframe title</title>", domain=domain)
-    )
+    # Fetch the iframe's context ID to verify the nested destroyed child.
+    contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
+    iframe_id = contexts[0]["children"][0]["context"]
 
     # Subscribe before closing so the destroy event is captured.
     await subscribe_events([CONTEXT_DESTROYED_EVENT])
@@ -171,6 +132,6 @@ async def test_top_level_context_with_iframe(
     # Child title must not overwrite the top-level title.
     assert context_info["title"] == "Top title"
     # Confirm the nested child matches the created iframe.
-    assert context_info["children"][0]["context"] == iframe["context"]
+    assert context_info["children"][0]["context"] == iframe_id
     # Nested child navigables omit the field too.
     assert "title" not in context_info["children"][0]

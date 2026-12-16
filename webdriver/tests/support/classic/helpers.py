@@ -44,8 +44,12 @@ def cleanup_session(session):
         # handler of Close Window might return an error and leave the
         # window open.
         _dismiss_user_prompt(session)
+        # `_dismiss_user_prompt` swallows `InvalidSessionIdException` after
+        # `send_command` clears `session_id`; a follow-up raises `TypeError`.
         if session.session_id is None:
             return
+        # Re-query handles in case another window closed itself asynchronously,
+        # so we avoid closing the last window and ending the session.
         if len(session.handles) > 1:
             session.window.close()
 
@@ -76,6 +80,14 @@ def cleanup_session(session):
             current_window = session.window_handle
         except webdriver.NoSuchWindowException:
             current_window = None
+        except webdriver.error.WebDriverException as e:
+            # Match `ignore_exceptions` logging for unexpected errors.
+            print("Ignored exception %s" % e, file=sys.stderr)
+            # Stop if `InvalidSessionIdException` cleared `session_id`.
+            if session.session_id is None:
+                return
+            # Fall back to the first remaining handle instead of aborting.
+            current_window = None
 
         if current_window in handles:
             window_to_keep = current_window
@@ -84,13 +96,16 @@ def cleanup_session(session):
             # focusing another top-level browsing context.
             _dismiss_user_prompt(session)
         else:
-            # The current window was closed, so select the first remaining one.
+            # Current window is unavailable; keep the first remaining one.
             window_to_keep = handles[0]
 
         for window in handles:
             if window != window_to_keep:
                 _close_window(session, window)
 
+        # `_dismiss_user_prompt` and `_close_window` swallow
+        # `InvalidSessionIdException`, and `close()` clears `session_id` if
+        # the last window closed concurrently; switching raises `TypeError`.
         if session.session_id is None:
             return
 

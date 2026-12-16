@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<meta charset="utf-8"/>
+<title>TestDriver bidi.emulation.set_forced_colors_mode_theme_override method</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js?feature=bidi"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+
+<script>
+    promise_test(async t => {
+        const isInitialForced = matchMedia("(forced-colors: active)").matches;
+        const isInitialDark = matchMedia("(prefers-color-scheme: dark)").matches;
+        // Emulating the theme opposite to the initial color scheme ensures
+        // that clearing the override is observable via prefers-color-scheme.
+        const oppositeTheme = isInitialDark ? "light" : "dark";
+
+        // The override persists across navigations, so make sure it does not
+        // leak into subsequent tests if an assertion fails.
+        t.add_cleanup(() =>
+            test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+                theme: null
+            }));
+
+        function assert_emulated(theme) {
+            assert_true(matchMedia("(forced-colors: active)").matches,
+                        `forced-colors should be active for theme ${theme}`);
+            assert_equals(matchMedia("(prefers-color-scheme: dark)").matches,
+                          theme === "dark",
+                          `prefers-color-scheme should match theme ${theme}`);
+        }
+
+        function assert_initial(description) {
+            assert_equals(matchMedia("(forced-colors: active)").matches,
+                          isInitialForced,
+                          `forced-colors should be restored ${description}`);
+            assert_equals(matchMedia("(prefers-color-scheme: dark)").matches,
+                          isInitialDark,
+                          `prefers-color-scheme should be restored ${description}`);
+        }
+
+        for (const theme of ["light", "dark"]) {
+            await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+                theme
+            });
+            assert_emulated(theme);
+        }
+
+        // Clear the override using null.
+        await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+            theme: oppositeTheme
+        });
+        assert_emulated(oppositeTheme);
+        await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+            theme: null
+        });
+        assert_initial("after clearing with null");
+
+        // Clear the override by omitting the theme.
+        await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+            theme: oppositeTheme
+        });
+        assert_emulated(oppositeTheme);
+        await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({});
+        assert_initial("after clearing by omitting the theme");
+    }, "emulate forced colors mode theme and clear override");
+</script>

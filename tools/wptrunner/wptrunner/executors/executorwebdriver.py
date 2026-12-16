@@ -422,6 +422,10 @@ class WebDriverBidiEmulationProtocolPart(BidiEmulationProtocolPart):
     def setup(self):
         self.webdriver = self.parent.webdriver
 
+    async def set_forced_colors_mode_theme_override(self, theme, contexts):
+        return await self.webdriver.bidi_session.emulation.set_forced_colors_mode_theme_override(
+            theme=theme, contexts=contexts)
+
     async def set_geolocation_override(self, coordinates, error, contexts):
         return await self.webdriver.bidi_session.emulation.set_geolocation_override(
             coordinates=coordinates, error=error, contexts=contexts)

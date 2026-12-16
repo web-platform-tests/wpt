@@ -678,6 +678,12 @@ class BidiEmulationProtocolPart(ProtocolPart):
     name = "bidi_emulation"
 
     @abstractmethod
+    async def set_forced_colors_mode_theme_override(self,
+            theme: Optional[str],
+            contexts: List[str]) -> None:
+        pass
+
+    @abstractmethod
     async def set_geolocation_override(self,
             coordinates: Optional[Union[Mapping[str, Any], "Undefined"]],
             error: Optional[Mapping[str, Any]],

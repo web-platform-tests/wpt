@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Inline size of a stretched operator</title>
+    <link rel="help"
+      href="https://w3c.github.io/mathml-core/#layout-of-operators">
+    <link rel="help" href="https://issues.chromium.org/issues/596817939">
+    <meta name="assert"
+      content="A stretched operator is as wide as the glyph shaped to the target, not as wide as the glyph at maximum stretch.">
+    <script src="/resources/testharness.js"></script>
+    <script src="/resources/testharnessreport.js"></script>
+    <script src="/mathml/support/feature-detection.js"></script>
+    <script src="/mathml/support/fonts.js"></script>
+    <style>
+    math {
+      font-size: 50px;
+      font-family: variant-advance;
+    }
+    @font-face {
+      font-family: variant-advance;
+      src: url("/fonts/math/stretchy-variant-advance.woff");
+    }
+    </style>
+    <script>
+    // The size variants of U+2044 in this font are (n+1)em in both directions, so
+    // the glyph shaped to a 2em target is 2em wide and 2em tall.
+    setup({ explicit_done: true });
+    window.addEventListener("load", () => {
+      loadAllFonts().then(runTests);
+    });
+
+    function box(id) {
+      return document.getElementById(id).getBoundingClientRect();
+    }
+
+    function runTests() {
+      test(function () {
+        assert_true(MathMLFeatureDetection.has_mspace());
+        assert_approx_equals(
+          box("stretchy").width,
+          box("plain").width,
+          1,
+          "width of a stretchy operator with no target",
+        );
+      }, "A stretchy operator with no target keeps the width of its glyph");
+
+      test(function () {
+        assert_true(MathMLFeatureDetection.has_mspace());
+        assert_approx_equals(box("minsize").height, 100, 1, "height");
+        assert_approx_equals(box("minsize").width, 100, 1, "width");
+      }, "A stretched operator is as wide as the glyph shaped to the target");
+      done();
+    }
+    </script>
+  </head>
+  <body>
+    <div id="log"></div>
+    <p>
+      <math>
+        <mo id="stretchy" stretchy="true">&#x2044;</mo>
+      </math>
+      <math>
+        <mo id="plain" stretchy="false">&#x2044;</mo>
+      </math>
+      <math>
+        <mo id="minsize" stretchy="true" minsize="2em">&#x2044;</mo>
+      </math>
+    </p>
+  </body>
+</html>

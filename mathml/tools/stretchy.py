@@ -76,3 +76,24 @@ for i, point in enumerate(codePoints):
          ("v1%d" % i, True, em, width, 2 * em))
 
 mathfont.save(font)
+
+# Size variants of U+2044 whose advances grow with their height, so the width at
+# maximum stretch differs from the width of the glyph shaped to a smaller
+# target. Every other fixture draws its variants 1em wide, which hides the
+# difference.
+font = mathfont.create("stretchy-variant-advance",
+                       "Copyright (c) 2026 Igalia S.L.")
+font.math.AxisHeight = 0
+
+codePoint = mathfont.PUA_startCodePoint
+for size in (0, 1, 2, 3):
+    g = font.createChar(codePoint, "v%d" % size)
+    mathfont.drawRectangleGlyph(g, (size + 1) * mathfont.em,
+                                (size + 1) * mathfont.em, 0)
+    codePoint += 1
+
+g = font.createChar(0x2044)
+mathfont.drawRectangleGlyph(g, mathfont.em, mathfont.em, 0)
+font[0x2044].verticalVariants = "v0 v1 v2 v3"
+
+mathfont.save(font)

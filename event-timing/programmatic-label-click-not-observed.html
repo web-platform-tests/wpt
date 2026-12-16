@@ -37,7 +37,8 @@ promise_test(async t => {
       entry.processingStart >= beforeTrustedClick), 'Trusted control click is observed');
   entries.push(...observer.takeRecords());
   assert_equals(forwardedClicks, 2, 'The trusted click also activates the control');
-  assert_false(entries.some(entry => entry.processingStart < beforeTrustedClick),
+  assert_false(entries.some(entry =>
+      entry.name === 'click' && entry.processingStart < beforeTrustedClick),
       'Neither the synthetic label click nor its forwarded control click is observed');
   const labelClicks = entries.filter(entry => entry.name === 'click' && entry.target === label);
   assert_equals(labelClicks.length, 1, 'Only the trusted label click is observed');

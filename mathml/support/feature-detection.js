@@ -133,8 +133,60 @@ var MathMLFeatureDetection = {
     },
 
     "has_mmultiscripts": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+        if (!this.hasOwnProperty("_has_mmultiscripts")) {
+          document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <mmultiscripts style="font-size: 10px">
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <mmultiscripts style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <mmultiscripts style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <mmultiscripts style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mrow></mrow>
+        </mmultiscripts>
+        <mrow></mrow>
+      </mmultiscripts>
+      <mrow></mrow>
+    </mmultiscripts>
+    <mmultiscripts style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <mrow></mrow>
+      <mmultiscripts style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <mrow></mrow>
+        <mmultiscripts style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mrow></mrow>
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+        </mmultiscripts>
+      </mmultiscripts>
+    </mmultiscripts>
+  </mmultiscripts>
+</math>`);
+          let math = document.body.lastElementChild;
+          let mscripts = math.firstElementChild;
+          let mspaceBaseBox = mscripts.children[0].getBoundingClientRect();
+          let mspacesSub = Array.from(mscripts.children[1].getElementsByTagName("mspace"));
+          let mspacesSup = Array.from(mscripts.children[2].getElementsByTagName("mspace"));
+          let mspaceBoxSub = mspacesSub.at(-1).getBoundingClientRect();
+          let mspaceBoxSup = mspacesSup.at(-1).getBoundingClientRect();
+          // Assuming mspace is supported and no linebreaking happens, the
+          // distance between the base and last superscript should be at least
+          // width=10px times the number of mspaces. Assuming each superscript
+          // is shifted up by at least 1px from its base, the baselines shift
+          // should be at least the sum of these shifts. Idem for subscript,
+          // mutatis mutandis.
+          this._has_mmultiscripts =
+            (mspaceBoxSup.right - mspaceBaseBox.left) >= 10 * mspacesSup.length &&
+            (mspaceBoxSub.right - mspaceBaseBox.left) >= 10 * mspacesSub.length &&
+            (mspaceBaseBox.top - mspaceBoxSup.top) >= mspacesSup.length - 1 &&
+            (mspaceBoxSub.top - mspaceBaseBox.top) >= mspacesSub.length - 1;
+          document.body.removeChild(math);
+        }
+        return this._has_mmultiscripts;
     },
 
     "has_mn": function() {
@@ -148,8 +200,29 @@ var MathMLFeatureDetection = {
     },
 
     "has_mover": function() {
-        // FIXME: Improve feature detection.
-        return this.has_munderover();
+        if (!this.hasOwnProperty("_has_mover")) {
+          document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <mover>
+    <mspace width="20px"></mspace>
+    <mspace width="20px"></mspace>
+  </mover>
+  <mover>
+    <mspace width="40px"></mspace>
+    <mspace width="40px"></mspace>
+  </mover>
+</math>`);
+            let math = document.body.lastElementChild;
+            let mover = math.getElementsByTagName("mover");
+            // width_delta will be 20px per MathML, 2 * 20 = 40px if mover does
+            // not stack its children and 0px if mspace is not supported.
+            let width_delta =
+                mover[1].getBoundingClientRect().width -
+                mover[0].getBoundingClientRect().width;
+            this._has_mover = is_approx_equals(width_delta, 20);
+            document.body.removeChild(math);
+        }
+        return this._has_mover;
     },
 
     "has_mpadded": function() {
@@ -172,8 +245,30 @@ var MathMLFeatureDetection = {
     },
 
     "has_mprescripts": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mprescripts")) {
+        document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <mmultiscripts>
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <mprescripts/>
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+  </mmultiscripts>
+</math>`);
+        let math = document.body.lastElementChild;
+        let mspaces = Array.from(math.getElementsByTagName("mspace"));
+        let baseBox = mspaces[0].getBoundingClientRect();
+        let lastSuperScriptBox = mspaces.at(-1).getBoundingClientRect();
+        // Verify the <mprescripts/> marker will tell the last child is a
+        // presuperscript i.e. positioned as expected with respect to the base.
+        this._has_mprescripts =
+          lastSuperScriptBox.left + 10 <= baseBox.left &&
+          lastSuperScriptBox.bottom < baseBox.bottom;
+        document.body.removeChild(math);
+      }
+      return this._has_mprescripts;
     },
 
     "has_mroot": function() {
@@ -248,18 +343,142 @@ var MathMLFeatureDetection = {
     },
 
     "has_msub": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+        if (!this.hasOwnProperty("_has_msub")) {
+            document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <msub style="font-size: 10px">
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <msub style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <msub style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <msub style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <msub style="font-size: 10px">
+            <mspace width="10px" height="5px" depth="5px"></mspace>
+            <msub style="font-size: 10px">
+              <mspace width="10px" height="5px" depth="5px"></mspace>
+              <mspace width="10px" height="5px" depth="5px"></mspace>
+            </msub>
+          </msub>
+        </msub>
+      </msub>
+    </msub>
+  </msub>
+</math>`);
+          let math = document.body.lastElementChild;
+          let mspaces = Array.from(math.getElementsByTagName("mspace"));
+          let mspaceBaseBox = mspaces[0].getBoundingClientRect();
+          let mspaceSubBox = mspaces.at(-1).getBoundingClientRect();
+          // Assuming mspace is supported and no linebreaking happens, the
+          // distance between the base and last subscript should be at least
+          // width=10px times the number of mspaces. Assuming each subscript is
+          // shifted down by at least 1px from its base, the baselines shift
+          // should be at least the sum of these shifts.
+          this._has_msub =
+            (mspaceSubBox.right - mspaceBaseBox.left) >= 10 * mspaces.length &&
+            (mspaceSubBox.top - mspaceBaseBox.top) >= mspaces.length - 1;
+          document.body.removeChild(math);
+        }
+        return this._has_msub;
     },
 
     "has_msubsup": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+        if (!this.hasOwnProperty("_has_msubsup")) {
+          document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <msubsup style="font-size: 10px">
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <msubsup style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <msubsup style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <msubsup style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mrow></mrow>
+        </msubsup>
+        <mrow></mrow>
+      </msubsup>
+      <mrow></mrow>
+    </msubsup>
+    <msubsup style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <mrow></mrow>
+      <msubsup style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <mrow></mrow>
+        <msubsup style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <mrow></mrow>
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+        </msubsup>
+      </msubsup>
+    </msubsup>
+  </msubsup>
+</math>`);
+          let math = document.body.lastElementChild;
+          let msubsup = math.firstElementChild;
+          let mspaceBaseBox = msubsup.children[0].getBoundingClientRect();
+          let mspacesSub = Array.from(msubsup.children[1].getElementsByTagName("mspace"));
+          let mspacesSup = Array.from(msubsup.children[2].getElementsByTagName("mspace"));
+          let mspaceBoxSub = mspacesSub.at(-1).getBoundingClientRect();
+          let mspaceBoxSup = mspacesSup.at(-1).getBoundingClientRect();
+          // Assuming mspace is supported and no linebreaking happens, the
+          // distance between the base and last superscript should be at least
+          // width=10px times the number of mspaces. Assuming each superscript
+          // is shifted up by at least 1px from its base, the baselines shift
+          // should be at least the sum of these shifts. Idem for subscript,
+          // mutatis mutandis.
+          this._has_msubsup =
+            (mspaceBoxSup.right - mspaceBaseBox.left) >= 10 * mspacesSup.length &&
+            (mspaceBoxSub.right - mspaceBaseBox.left) >= 10 * mspacesSub.length &&
+            (mspaceBaseBox.top - mspaceBoxSup.top) >= mspacesSup.length - 1 &&
+            (mspaceBoxSub.top - mspaceBaseBox.top) >= mspacesSub.length - 1;
+          document.body.removeChild(math);
+        }
+        return this._has_msubsup;
     },
 
     "has_msup": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+        if (!this.hasOwnProperty("_has_msup")) {
+            document.body.insertAdjacentHTML(`beforeend`, `
+<math>
+  <msup style="font-size: 10px">
+    <mspace width="10px" height="5px" depth="5px"></mspace>
+    <msup style="font-size: 10px">
+      <mspace width="10px" height="5px" depth="5px"></mspace>
+      <msup style="font-size: 10px">
+        <mspace width="10px" height="5px" depth="5px"></mspace>
+        <msup style="font-size: 10px">
+          <mspace width="10px" height="5px" depth="5px"></mspace>
+          <msup style="font-size: 10px">
+            <mspace width="10px" height="5px" depth="5px"></mspace>
+            <msup style="font-size: 10px">
+              <mspace width="10px" height="5px" depth="5px"></mspace>
+              <mspace width="10px" height="5px" depth="5px"></mspace>
+            </msup>
+          </msup>
+        </msup>
+      </msup>
+    </msup>
+  </msup>
+</math>`);
+          let math = document.body.lastElementChild;
+          let mspaces = Array.from(math.getElementsByTagName("mspace"));
+          let mspaceBaseBox = mspaces[0].getBoundingClientRect();
+          let mspaceSupBox = mspaces.at(-1).getBoundingClientRect();
+          // Assuming mspace is supported and no linebreaking happens, the
+          // distance between the base and last superscript should be at least
+          // width=10px times the number of mspaces. Assuming each superscript
+          // is shifted up by at least 1px from its base, the baselines shift
+          // should be at least the sum of these shifts.
+          this._has_msup =
+            (mspaceSupBox.right - mspaceBaseBox.left) >= 10 * mspaces.length &&
+            (mspaceBaseBox.top - mspaceSupBox.top) >= mspaces.length - 1;
+          document.body.removeChild(math);
+        }
+        return this._has_msup;
     },
 
     "has_mtable": function() {
@@ -289,8 +508,29 @@ var MathMLFeatureDetection = {
     },
 
     "has_munder": function() {
-        // FIXME: Improve feature detection.
-        return this.has_munderover();
+        if (!this.hasOwnProperty("_has_munder")) {
+          document.body.insertAdjacentHTML("beforeend", `
+<math>
+  <munder>
+    <mspace width="20px"></mspace>
+    <mspace width="20px"></mspace>
+  </munder>
+  <munder>
+    <mspace width="40px"></mspace>
+    <mspace width="40px"></mspace>
+  </munder>
+</math>`);
+            let math = document.body.lastElementChild;
+            let munder = math.getElementsByTagName("munder");
+            // width_delta will be 20px per MathML, 2 * 20 = 40px if munder
+            // does not stack its children and 0px if mspace is not supported.
+            let width_delta =
+                munder[1].getBoundingClientRect().width -
+                munder[0].getBoundingClientRect().width;
+            this._has_munder = is_approx_equals(width_delta, 20);
+            document.body.removeChild(math);
+        }
+        return this._has_munder;
     },
 
     "has_munderover": function() {
@@ -313,15 +553,18 @@ var MathMLFeatureDetection = {
             var width_delta =
                 munderover[1].getBoundingClientRect().width -
                 munderover[0].getBoundingClientRect().width;
-            this._has_munderover = width_delta > 10 && width_delta < 30;
+            this._has_munderover = is_approx_equals(width_delta, 20);
             document.body.removeChild(math);
         }
         return this._has_munderover;
     },
 
     "has_none": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      // In MathML3 <none/> was used as a marker in <mmultiscripts> to indicate
+      // an absent script but in MathML Core it's an unknown element essentially
+      // equivalent to an empty <mrow>. There isn't much we can test for it.
+      // Just return whether mmultiscripts is supported instead.
+      return this.has_mmultiscripts();
     },
 
     "has_semantics": function() {

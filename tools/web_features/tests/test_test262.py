@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from tools.ci import test262_web_features
-from tools.ci.test262_web_features import normalize_manifest, validate_manifest
+from .. import test262
+from ..test262 import normalize_manifest, prune_manifest, validate_manifest
 
 
 def write_test262_tree(repo_root):
@@ -40,12 +40,19 @@ def test_normalize_manifest():
     assert normalize_manifest(manifest) == {"version": 1, "data": {"array": ["test/a.js", "test/b.js"]}}
 
 
-def run_main(tmp_path, monkeypatch, manifest):
+def test_prune_manifest(tmp_path):
+    test262_root = write_test262_tree(tmp_path)
+    manifest = {"version": 1, "data": {
+        "array": ["test/a.js", "./test/c.js"], "javascript": ["test/c.js"]}}
+    assert prune_manifest(manifest, str(test262_root)) == {"version": 1, "data": {"array": ["test/a.js"]}}
+
+
+def run_main(tmp_path, monkeypatch, manifest, *args):
     manifest_path = tmp_path / "manifest.json"
     manifest_path.write_text(json.dumps(manifest))
-    monkeypatch.setattr(test262_web_features, "wpt_root", str(tmp_path))
-    monkeypatch.setattr("sys.argv", ["test262_web_features.py", str(manifest_path)])
-    return test262_web_features.main(), manifest_path.read_text()
+    monkeypatch.setattr(test262, "wpt_root", str(tmp_path))
+    monkeypatch.setattr("sys.argv", ["test262.py", str(manifest_path), *args])
+    return test262.main(), manifest_path.read_text()
 
 
 def test_main(tmp_path, monkeypatch):
@@ -76,3 +83,18 @@ def test_main_invalid(tmp_path, monkeypatch, capsys):
 
     assert run_main(tmp_path, monkeypatch, manifest) == (1, json.dumps(manifest))
     assert capsys.readouterr().err == "array lists a missing test: test/c.js\n"
+
+
+def test_main_prune(tmp_path, monkeypatch):
+    write_test262_tree(tmp_path)
+    manifest = {"version": 1, "data": {"array": ["test/c.js", "test/b.js"]}}
+
+    assert run_main(tmp_path, monkeypatch, manifest, "--prune") == (0, (
+        '{\n'
+        '  "data": {\n'
+        '    "array": [\n'
+        '      "test/b.js"\n'
+        '    ]\n'
+        '  },\n'
+        '  "version": 1\n'
+        '}\n'))

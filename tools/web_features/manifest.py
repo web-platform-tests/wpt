@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ..ci.test262_web_features import TEST262_DIR, validate_manifest
 from ..manifest.item import SupportFile
 from ..manifest.sourcefile import SourceFile
 from ..metadata.yaml.load import load_data_to_dict
+from ..web_features.test262 import TEST262_DIR, TEST262_WEB_FEATURES_MANIFEST, validate_manifest
 from ..web_features.web_feature_map import WebFeatureToTestsDirMapper, WebFeaturesMap
 from .. import localpaths
 from ..metadata.webfeatures.schema import WEB_FEATURES_YML_FILENAME, WebFeaturesFile
@@ -167,13 +167,19 @@ def map_test262_tests_to_web_features(cmd_cfg: CmdConfig, result: WebFeaturesMap
         cmd_cfg (CmdConfig): The configuration for the command-line options.
         result (WebFeaturesMap): The object to store the mapping results.
     """
-    manifest_path = os.path.join(cmd_cfg.repo_root, TEST262_DIR, MANIFEST_FILE_NAME)
+    manifest_path = os.path.join(cmd_cfg.repo_root, TEST262_WEB_FEATURES_MANIFEST)
+    if not os.path.isfile(manifest_path):
+        logger.warning("Test262 web-features manifest not found at %s; skipping", manifest_path)
+        return
+
     with open(manifest_path) as f:
         test262_manifest = json.load(f)
     errors = validate_manifest(test262_manifest, os.path.join(cmd_cfg.repo_root, TEST262_DIR))
     if errors:
         raise ValueError(f"Invalid Test262 web-features manifest at {manifest_path}:\n" + "\n".join(errors))
 
+    # WebFeaturesMap only records a test URL the first time it's added, so all of a
+    # test's features have to be added together.
     path_to_feature_ids: Dict[str, List[str]] = {}
     for feature_id, paths in test262_manifest["data"].items():
         for path in paths:

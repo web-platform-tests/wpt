@@ -23,6 +23,21 @@ function layout_as_mrow(element, optional_tweaks_before_measurement) {
   return has_expected_layout;
 }
 
+function layout_as_mtext(math_container, token_tag_name) {
+  // Most fonts will render capital O and Q similarly, the latter having a tail
+  // extending below the bottom of the former. If normal text layout is used,
+  // the bottom of their bounding boxes would still match. But MathML cares
+  // about "ink" extent, so bottom of Q should be below the bottom of O.
+  math_container.insertAdjacentHTML("beforeend", `<${token_tag_name} style="font-size: 100px" mathvariant="normal">O</${token_tag_name}><${token_tag_name} style="font-size: 100px" mathvariant="normal">Q</${token_tag_name}>`);
+  const token_boxes = Array.from(math_container.getElementsByTagName(token_tag_name)).map(e => e.getBoundingClientRect());
+  const middle_lines = token_boxes.map(box => box.bottom);
+  const ink_extent_considered =
+    !is_approx_equals(middle_lines[0], middle_lines[1]);
+  math_container.children[1].remove();
+  math_container.children[0].remove();
+  return ink_extent_considered;
+}
+
 var MathMLFeatureDetection = {
     "has_a": function() {
       if (!this.hasOwnProperty("_has_a")) {
@@ -128,8 +143,17 @@ var MathMLFeatureDetection = {
     },
 
     "has_mi": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mi")) {
+        // FIXME: Improve feature detection. For now we only check the mtext
+        // layout. Automatic italic is a bit more difficult to test without
+        // knowing the font used and we can't check text-transform: math-auto
+        // because that is not enabled in Safari yet.
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        this._has_mi = layout_as_mtext(math, "mi");
+        document.body.removeChild(math);
+      }
+      return this._has_mi;
     },
 
     "has_mmultiscripts": function() {
@@ -190,13 +214,25 @@ var MathMLFeatureDetection = {
     },
 
     "has_mn": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mn")) {
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        this._has_mn = layout_as_mtext(math, "mn");
+        document.body.removeChild(math);
+      }
+      return this._has_mn;
     },
 
     "has_mo": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mo")) {
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        // mo has many features, we only check the most basic one (operator
+        // spacing) on top of the mtext layout check.
+        this._has_mo = layout_as_mtext(math, "mo") && this.has_operator_spacing();
+        document.body.removeChild(math);
+      }
+      return this._has_mo;
     },
 
     "has_mover": function() {
@@ -288,8 +324,13 @@ var MathMLFeatureDetection = {
     },
 
     "has_ms": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_ms")) {
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        this._has_ms = layout_as_mtext(math, "ms");
+        document.body.removeChild(math);
+      }
+      return this._has_ms;
     },
 
     "has_mspace": function() {
@@ -498,8 +539,13 @@ var MathMLFeatureDetection = {
     },
 
     "has_mtext": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mtext")) {
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        this._has_mtext = layout_as_mtext(math, "mtext");
+        document.body.removeChild(math);
+      }
+      return this._has_mtext;
     },
 
     "has_mtr": function() {

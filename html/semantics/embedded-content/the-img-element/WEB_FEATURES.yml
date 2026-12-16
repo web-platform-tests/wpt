@@ -15,4 +15,5 @@ rules:
 - null-image-source.html: [srcset]
 - usemap-casing.html: [image-maps]
 - attr-img-fetchpriority.html: [fetch-priority]
+- image-source-selection-dpr.html: [img, srcset]
 - "*": [img]

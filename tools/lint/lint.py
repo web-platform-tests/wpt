@@ -20,7 +20,6 @@ from . import fnmatch
 from . import rules
 from .. import localpaths
 from ..ci.tc.github_checks_output import get_gh_checks_outputter, GitHubChecksOutputter
-from ..ci.test262_web_features import TEST262_DIR, validate_manifest
 from ..gitignore.gitignore import PathFilter
 from ..wpt import testfiles
 from ..manifest.mputil import max_parallelism
@@ -32,6 +31,7 @@ from ..metadata.yaml.load import load_data_to_dict
 from ..metadata.meta.schema import META_YML_FILENAME, MetaFile
 from ..metadata.webfeatures.schema import (WEB_FEATURES_YML_FILENAME, WebFeaturesFile,
                                           FeatureFile)
+from ..web_features.test262 import TEST262_DIR, TEST262_WEB_FEATURES_MANIFEST, validate_manifest
 
 # The Ignorelist is a two level dictionary. The top level is indexed by
 # error names (e.g. 'TRAILING WHITESPACE'). Each of those then has a map of
@@ -39,10 +39,6 @@ from ..metadata.webfeatures.schema import (WEB_FEATURES_YML_FILENAME, WebFeature
 # exception. The line numbers are optional; if missing the entire file
 # ignores the error.
 Ignorelist = Dict[str, Dict[str, Set[Optional[int]]]]
-
-# Linted even when lint.ignore skips it (it skips all of third_party/), because the
-# web-features manifest build depends on it. An explicit --ignore-glob still applies.
-TEST262_WEB_FEATURES_MANIFEST = os.path.join(TEST262_DIR, "WEB_FEATURES_MANIFEST.json")
 
 # Define an arbitrary typevar
 T = TypeVar("T")
@@ -1083,6 +1079,9 @@ def lint(repo_root: Text,
     with open(os.path.join(repo_root, "lint.ignore")) as f:
         ignorelist, skipped_files = parse_ignorelist(f)
 
+    # The Test262 web-features manifest is linted even when lint.ignore skips it (it
+    # skips all of third_party/), because the web-features manifest build depends on
+    # it. An explicit --ignore-glob still applies.
     skipped_manifest_files = {file_match for file_match in skipped_files
                               if not fnmatch.fnmatch(TEST262_WEB_FEATURES_MANIFEST, file_match)}
     if ignore_glob:
@@ -1127,9 +1126,11 @@ def lint(repo_root: Text,
             skip.add(path)
             continue
 
-        if any(fnmatch.fnmatch(path, file_match) for file_match in
-               (skipped_manifest_files if os.path.normpath(path) == TEST262_WEB_FEATURES_MANIFEST
-                else skipped_files)):
+        if os.path.normpath(path) == TEST262_WEB_FEATURES_MANIFEST:
+            file_matches = skipped_manifest_files
+        else:
+            file_matches = skipped_files
+        if any(fnmatch.fnmatch(path, file_match) for file_match in file_matches):
             skip.add(path)
             continue
 

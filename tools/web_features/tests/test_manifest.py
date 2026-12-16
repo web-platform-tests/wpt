@@ -248,8 +248,10 @@ def test_map_test262_tests_to_web_features_invalid_manifest(tmp_path, contents, 
 
 
 def test_map_test262_tests_to_web_features_without_manifest(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        map_test262_tests_to_web_features(CmdConfig(str(tmp_path), "/"), WebFeaturesMap())
+    result = WebFeaturesMap()
+    map_test262_tests_to_web_features(CmdConfig(str(tmp_path), "/"), result)
+
+    assert result.to_dict() == {}
 
 
 def test_parser_with_path_provided_abs_path():

@@ -2,7 +2,76 @@
 <meta charset=utf-8>
 <title>Selecting an image source: mindensity and maxdensity attributes</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/#select-an-image-source">
-<script src="/resources/testharness.js"></script>
+<script src="/resources/testharness.js">
+promise_test(async t => {
+  const uSourceLow = imageUrl("source-low");
+  const uSourceExact = imageUrl("source-exact");
+  const uImgFallback = imageUrl("img-fallback");
+  const low = dpr * 0.5;
+
+  const { currentSrc } = await selectImg(
+    t,
+    { src: uImgFallback, maxdensity: `${low}` },
+    [{
+      srcset: `${uSourceLow} ${low}x, ${uSourceExact} ${dpr}x`,
+      maxdensity: "invalid",
+    }]
+  );
+  assert_true(currentSrc.endsWith(uSourceExact), `Invalid <source maxdensity> should suppress <img maxdensity>; expected ${uSourceExact}, got ${currentSrc}`);
+}, "Present-but-invalid <source maxdensity> suppresses fallback to <img maxdensity>");
+
+promise_test(async t => {
+  const uSkipped = imageUrl("skipped");
+  const uLow = imageUrl("low");
+  const uExact = imageUrl("exact");
+  const low = dpr * 0.5;
+
+  const { currentSrc } = await selectImg(
+    t,
+    { srcset: `${uLow} ${low}x, ${uExact} ${dpr}x` },
+    [{
+      media: "not all",
+      srcset: `${uSkipped} ${dpr}x`,
+      maxdensity: `${low}`,
+    }]
+  );
+  assert_true(currentSrc.endsWith(uExact), `Skipped <source maxdensity> must not leak to <img>; expected ${uExact}, got ${currentSrc}`);
+}, "Skipped <source> density limits do not leak to subsequent sources or <img>");
+
+promise_test(async t => {
+  const uLow = imageUrl("source-low");
+  const uExact = imageUrl("source-exact");
+  const uFallback = imageUrl("img-fallback");
+  const low = dpr * 0.5;
+
+  const { img, currentSrc } = await selectImg(
+    t,
+    { src: uFallback },
+    [{ srcset: `${uLow} ${low}x, ${uExact} ${dpr}x` }]
+  );
+  assert_true(currentSrc.endsWith(uExact), `Initial selection should be ${uExact}`);
+
+  const source = img.parentElement.querySelector("source");
+  const loadLow = waitForLoad(img);
+  source.setAttribute("maxdensity", `${low}`);
+  const afterMaxSrc = await loadLow;
+  assert_true(afterMaxSrc.endsWith(uLow), `After setting <source maxdensity>, expected ${uLow}, got ${afterMaxSrc}`);
+}, "Mutating maxdensity on <source> inside <picture> triggers relevant mutation");
+
+promise_test(async t => {
+  const uLow = imageUrl("ns-low");
+  const uExact = imageUrl("ns-exact");
+  const low = dpr * 0.5;
+  const img = document.createElement("img");
+  t.add_cleanup(() => img.remove());
+  img.setAttributeNS("http://example.com/", "x:maxdensity", `${low}`);
+  const loaded = waitForLoad(img);
+  img.setAttribute("srcset", `${uLow} ${low}x, ${uExact} ${dpr}x`);
+  document.body.appendChild(img);
+  const currentSrc = await loaded;
+  assert_true(currentSrc.endsWith(uExact), `Namespaced maxdensity must be ignored; expected ${uExact}, got ${currentSrc}`);
+}, "Non-null namespace maxdensity attribute is ignored");
+</script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
 <script>
@@ -115,6 +184,7 @@ promise_test(async t => {
 }, "maxdensity between two candidates selects the first candidate >= maxdensity");
 
 promise_test(async t => {
+  assert_implements("minDensity" in HTMLImageElement.prototype && "maxDensity" in HTMLImageElement.prototype, "minDensity/maxDensity supported");
   const uLow = imageUrl("low");
   const uExact = imageUrl("exact");
   const uHigh = imageUrl("high");
@@ -143,6 +213,7 @@ promise_test(async t => {
 }, "mindensity raises target density above devicePixelRatio");
 
 promise_test(async t => {
+  assert_implements("minDensity" in HTMLImageElement.prototype && "maxDensity" in HTMLImageElement.prototype, "minDensity/maxDensity supported");
   const uLow = imageUrl("low");
   const uExact = imageUrl("exact");
   const uHigh = imageUrl("high");
@@ -176,12 +247,20 @@ promise_test(async t => {
   const mid = dpr * 0.5;
   const high = dpr * 2;
 
-  const { currentSrc } = await selectImg(t, {
+  const { currentSrc: clampedDown } = await selectImg(t, {
     srcset: `${uLow} ${low}x, ${uMid} ${mid}x, ${uHigh} ${high}x`,
     mindensity: `${low}`,
     maxdensity: `${mid}`,
   });
-  assert_true(currentSrc.endsWith(uMid), `Expected ${uMid}, got ${currentSrc}`);
+  assert_true(clampedDown.endsWith(uMid), `Clamped down: expected ${uMid}, got ${clampedDown}`);
+
+  const uVeryHigh = imageUrl("veryhigh");
+  const { currentSrc: clampedUp } = await selectImg(t, {
+    srcset: `${uLow} ${low}x, ${uMid} ${dpr}x, ${uHigh} ${high}x, ${uVeryHigh} ${dpr * 4}x`,
+    mindensity: `${high}`,
+    maxdensity: `${dpr * 4}`,
+  });
+  assert_true(clampedUp.endsWith(uHigh), `Clamped up: expected ${uHigh}, got ${clampedUp}`);
 }, "mindensity and maxdensity together clamp target density to [mindensity, maxdensity]");
 
 promise_test(async t => {
@@ -223,6 +302,7 @@ promise_test(async t => {
 }, "mindensity and maxdensity work with width descriptors and sizes");
 
 promise_test(async t => {
+  assert_implements("minDensity" in HTMLImageElement.prototype && "maxDensity" in HTMLImageElement.prototype, "minDensity/maxDensity supported");
   const low = dpr * 0.5;
   const high = dpr * 2;
 
@@ -286,13 +366,13 @@ promise_test(async t => {
 
   const { currentSrc } = await selectImg(
     t,
-    { src: uImgFallback, maxdensity: `${mid}` },
+    { src: uImgFallback, maxdensity: `${dpr * 4}` },
     [{
-      srcset: `${uSourceLow} ${low}x, ${uSourceMid} ${mid}x, ${uSourceHigh} ${high}x`,
-      mindensity: `${low}`,
+      srcset: `${uSourceLow} ${low}x, ${uSourceMid} ${dpr}x, ${uSourceHigh} ${high}x`,
+      mindensity: `${high}`,
     }]
   );
-  assert_true(currentSrc.endsWith(uSourceMid), `Expected ${uSourceMid}, got ${currentSrc}`);
+  assert_true(currentSrc.endsWith(uSourceHigh), `Expected ${uSourceHigh}, got ${currentSrc}`);
 }, "<source mindensity> and <img maxdensity> combine independently");
 
 promise_test(async t => {

@@ -35,7 +35,7 @@ FORCED_COLORS_PALETTES = {
         "AccentColor": "rgb(0, 0, 0)",
         "AccentColorText": "rgb(255, 255, 255)",
         "ActiveText": "rgb(255, 255, 0)",
-        "ButtonBorder": "rgb(0, 0, 0)",
+        "ButtonBorder": "rgb(255, 255, 255)",
         "ButtonFace": "rgb(0, 0, 0)",
         "ButtonText": "rgb(255, 255, 255)",
         "Canvas": "rgb(0, 0, 0)",

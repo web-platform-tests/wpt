@@ -11,6 +11,14 @@ promise_test(async t => {
 }, "Setup");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };
@@ -33,6 +41,14 @@ promise_test(async t => {
 }, " precommitHandler with window.stop() before navigation commit");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };
@@ -54,6 +70,14 @@ promise_test(async t => {
 }, " precommitHandler with window.stop() before fragment navigation commit");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };
@@ -75,6 +99,14 @@ promise_test(async t => {
 }, " precommitHandler with window.stop() before history.pushState() commit");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };

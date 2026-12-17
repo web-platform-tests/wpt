@@ -21,11 +21,14 @@
       new DOMParser()
         .parseFromString("<root></root>", "application/xml")
         .createProcessingInstruction(target, data),
+    // The processing instruction is wrapped in a document element so the
+    // document is well-formed; a prolog-only document is a parse error and
+    // the resulting error document's structure is implementation-defined.
     "xml-parser": (target, data) =>
       new DOMParser().parseFromString(
-        `<?${target} ${data}?>`,
+        `<root><?${target} ${data}?></root>`,
         "application/xml",
-      ).firstChild,
+      ).documentElement.firstChild,
   };
 
   test(() => {
@@ -546,7 +549,10 @@
     // CR is left out because the HTML parser normalizes newlines in data.
     test_valid_value_in_data("a\tb", "a\tb");
     test_valid_value_in_data("a\nb", "a\nb");
-    test_valid_value_in_data(">", ">");
+    if (source !== "html-parser") {
+      // '>' terminates a processing instruction in the HTML parser.
+      test_valid_value_in_data(">", ">");
+    }
     test_invalid_value_in_data("<");
 
     test(() => {

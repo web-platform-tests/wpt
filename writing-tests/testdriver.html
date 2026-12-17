@@ -80,6 +80,7 @@
 </li>
 <li><p><a class="reference internal" href="#bluetooth" id="id35">Bluetooth</a></p></li>
 <li><p><a class="reference internal" href="#emulation" id="id36">Emulation</a></p></li>
+<li><p><a class="reference internal" href="#browser" id="id37">Browser</a></p></li>
 </ul>
 </li>
 </ul>
@@ -2559,6 +2560,52 @@ WebDriver BiDi command.</p>
 <p><strong>Examples:</strong></p>
 <div class="highlight-js notranslate"><div class="highlight"><pre><span></span><span class="k">await</span><span class="w"> </span><span class="nx">test_driver</span><span class="p">.</span><span class="nx">bidi</span><span class="p">.</span><span class="nx">emulation</span><span class="p">.</span><span class="nx">set_viewport_meta_override</span><span class="p">({</span>
 <span class="w">    </span><span class="nx">viewportMeta</span><span class="o">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="p">});</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<section id="browser">
+<h3>Browser<a class="headerlink" href="#browser" title="Link to this heading">¶</a></h3>
+<p>Browser-level controls via <a class="reference external" href="https://www.w3.org/TR/webdriver-bidi/#module-browser">WebDriver BiDi Browser</a>.</p>
+<dl class="js staticfunction">
+<dt class="sig sig-object js" id="test_driver.bidi.browser.set_file_dialog_behavior">
+<em class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="n"><span class="pre">test_driver</span></span><span class="p"><span class="pre">.</span></span><span class="n"><span class="pre">bidi</span></span><span class="p"><span class="pre">.</span></span><span class="n"><span class="pre">browser</span></span><span class="p"><span class="pre">.</span></span></span><span class="sig-name descname"><span class="n"><span class="pre">set_file_dialog_behavior</span></span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">params</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#test_driver.bidi.browser.set_file_dialog_behavior" title="Link to this definition">¶</a></dt>
+<dd><p>Pre-configures how file and directory picker dialogs (such as
+<cite>&lt;input type=”file”&gt;</cite>, <cite>window.showOpenFilePicker()</cite>,
+<cite>window.showSaveFilePicker()</cite>, and
+<cite>window.showDirectoryPicker()</cite>) are answered until changed or
+reset. Matches the <a class="reference external" href="https://w3c.github.io/webdriver-bidi/#command-browser-setFileDialogBehavior">browser.setFileDialogBehavior</a>
+WebDriver BiDi command.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Arguments<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>params</strong> (<em>object</em>) – Parameters for the command.</p></li>
+<li><p><strong>params.fileDialogBehavior</strong> (<em>null|object</em>) – The file dialog behavior to set: <cite>{type: “accept”, paths: […]}</cite> to select the given absolute paths, <cite>{type: “dismiss”}</cite> to dismiss dialogs, or <cite>null</cite> to restore the default behavior.</p></li>
+<li><p><strong>params.userContexts</strong> (<em>Array.&lt;string&gt;</em>) – Optional list of user context IDs to scope the behavior to. If omitted, applies globally.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Promise.&lt;void&gt;</strong> – Fulfilled after the file dialog behavior is set, or rejected if the operation fails.</p>
+</dd>
+</dl>
+<p><strong>Examples:</strong></p>
+<div class="highlight-js notranslate"><div class="highlight"><pre><span></span><span class="k">await</span><span class="w"> </span><span class="nx">test_driver</span><span class="p">.</span><span class="nx">bidi</span><span class="p">.</span><span class="nx">browser</span><span class="p">.</span><span class="nx">set_file_dialog_behavior</span><span class="p">({</span>
+<span class="w">    </span><span class="nx">fileDialogBehavior</span><span class="o">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="nx">type</span><span class="o">:</span><span class="w"> </span><span class="s2">"accept"</span><span class="p">,</span>
+<span class="w">        </span><span class="nx">paths</span><span class="o">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/path/to/file.txt"</span><span class="p">],</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="p">});</span>
+</pre></div>
+</div>
+<div class="highlight-js notranslate"><div class="highlight"><pre><span></span><span class="k">await</span><span class="w"> </span><span class="nx">test_driver</span><span class="p">.</span><span class="nx">bidi</span><span class="p">.</span><span class="nx">browser</span><span class="p">.</span><span class="nx">set_file_dialog_behavior</span><span class="p">({</span>
+<span class="w">    </span><span class="nx">fileDialogBehavior</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">type</span><span class="o">:</span><span class="w"> </span><span class="s2">"dismiss"</span><span class="w"> </span><span class="p">},</span>
+<span class="p">});</span>
+</pre></div>
+</div>
+<div class="highlight-js notranslate"><div class="highlight"><pre><span></span><span class="k">await</span><span class="w"> </span><span class="nx">test_driver</span><span class="p">.</span><span class="nx">bidi</span><span class="p">.</span><span class="nx">browser</span><span class="p">.</span><span class="nx">set_file_dialog_behavior</span><span class="p">({</span>
+<span class="w">    </span><span class="nx">fileDialogBehavior</span><span class="o">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
 <span class="p">});</span>
 </pre></div>
 </div>

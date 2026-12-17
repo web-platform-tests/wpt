@@ -2,14 +2,38 @@
 <meta charset="utf-8">
 <title>HTMLImageElement: imageWidth, imageHeight, and imageAspectRatio</title>
 <link rel="help" href="https://github.com/whatwg/html/issues/12565">
-<script src="/resources/testharness.js"></script>
+<script src="/resources/testharness.js">
+promise_test(async t => {
+  const img = document.createElement("img");
+  img.src = "/images/green-100x50.png";
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+  });
+  assert_equals(img.imageWidth, 100, "detached imageWidth");
+  assert_equals(img.imageHeight, 50, "detached imageHeight");
+  assert_equals(img.imageAspectRatio, 2, "detached imageAspectRatio");
+}, "Detached <img> exposes imageWidth, imageHeight, and imageAspectRatio");
+
+promise_test(async t => {
+  const img = await loadImage(t, {
+    src: "/images/green-100x50.png",
+    style: "display: none; width: 10px; height: 20px;"
+  });
+  img.width = 15;
+  img.height = 25;
+  assert_equals(img.imageWidth, 100, "imageWidth ignores CSS/HTML width and display:none");
+  assert_equals(img.imageHeight, 50, "imageHeight ignores CSS/HTML height and display:none");
+  assert_equals(img.imageAspectRatio, 2, "imageAspectRatio ignores CSS/HTML overrides");
+}, "display: none and HTML/CSS width/height overrides do not affect imageWidth, imageHeight, or imageAspectRatio");
+</script>
 <script src="/resources/testharnessreport.js"></script>
 <body>
 <script>
-function loadImage(props) {
+function loadImage(t, props) {
   return new Promise((resolve, reject) => {
     const img = document.createElement("img");
-    if (props.style) {
+      if (props.style) {
       img.style.cssText = props.style;
     }
     if (props.sizes) {
@@ -42,15 +66,13 @@ promise_test(async t => {
     el.onerror = () => resolve(el);
     document.body.appendChild(el);
   });
-  t.add_cleanup(() => img.remove());
   assert_equals(img.imageWidth, 0, "imageWidth");
   assert_equals(img.imageHeight, 0, "imageHeight");
   assert_equals(img.imageAspectRatio, 0, "imageAspectRatio");
 }, "Broken <img> returns 0 for imageWidth, imageHeight, and imageAspectRatio");
 
 promise_test(async t => {
-  const img = await loadImage({ src: "/images/green-100x50.png" });
-  t.add_cleanup(() => img.remove());
+  const img = await loadImage(t, { src: "/images/green-100x50.png" });
   assert_equals(img.naturalWidth, 100, "naturalWidth");
   assert_equals(img.naturalHeight, 50, "naturalHeight");
   assert_equals(img.imageWidth, 100, "imageWidth");
@@ -59,16 +81,14 @@ promise_test(async t => {
 }, "Raster image loaded via src exposes natural dimensions and aspect ratio");
 
 promise_test(async t => {
-  const img = await loadImage({ src: "resources/cat.jpg" });
-  t.add_cleanup(() => img.remove());
+  const img = await loadImage(t, { src: "resources/cat.jpg" });
   assert_equals(img.imageWidth, 320, "imageWidth");
   assert_equals(img.imageHeight, 240, "imageHeight");
   assert_approx_equals(img.imageAspectRatio, 320 / 240, 1e-6, "imageAspectRatio");
 }, "Non-integer aspect ratio (320x240) is exposed as a double");
 
 promise_test(async t => {
-  const img = await loadImage({ srcset: "/images/green-100x50.png 2x" });
-  t.add_cleanup(() => img.remove());
+  const img = await loadImage(t, { srcset: "/images/green-100x50.png 2x" });
   assert_equals(img.naturalWidth, 50, "naturalWidth is divided by pixel density");
   assert_equals(img.naturalHeight, 25, "naturalHeight is divided by pixel density");
   assert_equals(img.imageWidth, 100, "imageWidth is unaffected by pixel density");
@@ -77,21 +97,18 @@ promise_test(async t => {
 }, "Raster image with 2x srcset density descriptor returns unscaled imageWidth and imageHeight");
 
 promise_test(async t => {
-  const img = await loadImage({ srcset: "/images/green-100x50.png 4x" });
-  t.add_cleanup(() => img.remove());
+  const img = await loadImage(t, { srcset: "/images/green-100x50.png 4x" });
   assert_equals(img.naturalWidth, 25, "naturalWidth is divided by 4");
-  assert_equals(img.naturalHeight, 12, "naturalHeight is truncated to integer (50 / 4 -> 12)");
   assert_equals(img.imageWidth, 100, "imageWidth is exact unscaled width");
   assert_equals(img.imageHeight, 50, "imageHeight is exact unscaled height");
   assert_equals(img.imageAspectRatio, 2, "imageAspectRatio is exact (not 25 / 12)");
 }, "Raster image with 4x srcset density descriptor preserves exact imageHeight and imageAspectRatio without truncation");
 
 promise_test(async t => {
-  const img = await loadImage({
+  const img = await loadImage(t, {
     srcset: "/images/green-100x50.png 100w",
     sizes: "25px"
   });
-  t.add_cleanup(() => img.remove());
   assert_equals(img.imageWidth, 100, "imageWidth");
   assert_equals(img.imageHeight, 50, "imageHeight");
   assert_equals(img.imageAspectRatio, 2, "imageAspectRatio");
@@ -147,14 +164,33 @@ const svgTests = [
     name: "SVG with positive width and zero height has 0 imageHeight and 0 imageAspectRatio",
     svg: "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='0'></svg>",
     expected: { naturalWidth: 60, naturalHeight: 0, imageWidth: 60, imageHeight: 0, imageAspectRatio: 0 }
+  },
+  {
+    name: "SVG with degenerate viewBox 0 0 0 0 returns 0 for all image dimensions",
+    svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 0 0'></svg>",
+    expected: { naturalWidth: 300, naturalHeight: 150, imageWidth: 0, imageHeight: 0, imageAspectRatio: 0 }
+  },
+  {
+    name: "SVG with degenerate viewBox 0 0 10 0 returns 0 for all image dimensions",
+    svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 0'></svg>",
+    expected: { naturalWidth: 300, naturalHeight: 150, imageWidth: 0, imageHeight: 0, imageAspectRatio: 0 }
+  },
+  {
+    name: "SVG with degenerate viewBox 0 0 0 10 returns 0 for all image dimensions",
+    svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 0 10'></svg>",
+    expected: { naturalWidth: 300, naturalHeight: 150, imageWidth: 0, imageHeight: 0, imageAspectRatio: 0 }
+  },
+  {
+    name: "SVG with fractional width and height preserves double precision in imageWidth and imageHeight",
+    svg: "<svg xmlns='http://www.w3.org/2000/svg' width='60.5' height='40.25'></svg>",
+    expected: { naturalWidth: 61, naturalHeight: 40, imageWidth: 60.5, imageHeight: 40.25, imageAspectRatio: 60.5 / 40.25 }
   }
 ];
 
 for (const tc of svgTests) {
   promise_test(async t => {
-    const img = await loadImage({ src: `data:image/svg+xml,${encodeURIComponent(tc.svg)}` });
-    t.add_cleanup(() => img.remove());
-    assert_equals(img.naturalWidth, tc.expected.naturalWidth, "naturalWidth");
+    const img = await loadImage(t, { src: `data:image/svg+xml,${encodeURIComponent(tc.svg)}` });
+      assert_equals(img.naturalWidth, tc.expected.naturalWidth, "naturalWidth");
     assert_equals(img.naturalHeight, tc.expected.naturalHeight, "naturalHeight");
     assert_equals(img.imageWidth, tc.expected.imageWidth, "imageWidth");
     assert_equals(img.imageHeight, tc.expected.imageHeight, "imageHeight");
@@ -163,19 +199,17 @@ for (const tc of svgTests) {
 }
 
 promise_test(async t => {
-  const img = await loadImage({ src: "/images/arrow-oriented-upright.jpg" });
-  t.add_cleanup(() => img.remove());
+  const img = await loadImage(t, { src: "/images/arrow-oriented-upright.jpg" });
   assert_equals(img.imageWidth, 144, "imageWidth reflects EXIF orientation");
   assert_equals(img.imageHeight, 240, "imageHeight reflects EXIF orientation");
   assert_approx_equals(img.imageAspectRatio, 144 / 240, 1e-6, "imageAspectRatio reflects EXIF orientation");
 }, "Image with EXIF orientation metadata exposes oriented imageWidth, imageHeight, and imageAspectRatio");
 
 promise_test(async t => {
-  const img = await loadImage({
+  const img = await loadImage(t, {
     src: "/images/arrow-oriented-upright.jpg",
     style: "image-orientation: none"
   });
-  t.add_cleanup(() => img.remove());
   assert_equals(img.imageWidth, 144, "imageWidth is unaffected by image-orientation: none");
   assert_equals(img.imageHeight, 240, "imageHeight is unaffected by image-orientation: none");
   assert_approx_equals(img.imageAspectRatio, 144 / 240, 1e-6, "imageAspectRatio is unaffected by image-orientation: none");

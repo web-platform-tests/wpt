@@ -246,7 +246,11 @@
     return name;
   }
 
-  testSelectorsMatch('#valid :valid', '#valid *', testName(true, ""));
+  for (const el of document.querySelectorAll('#valid *')) {
+    test(() => {
+      assert_true(el.matches(':valid'));
+    }, `:valid matches ${el.outerHTML} that are candidates for constraint validation, and that satisfy their constraints`);
+  }
 
   testSelectorIdsMatch(':valid:invalid', [], ":valid and :invalid don't match at the same time");
 

@@ -38,6 +38,7 @@ for (const [name, abort] of [
       abortSignal = e.signal;
       e.intercept({ handler: () => { handlerCalled = true; } });
       abort(w);
+      assert_false(e.defaultPrevented);
       // Register after abort(w) because document.open() erases existing
       // event listeners on w.
       popstatePromise = new Promise(resolve => w.addEventListener("popstate", resolve, { once: true }));
@@ -71,6 +72,7 @@ for (const [name, abort] of [
       assert_true(e.canIntercept);
       abortSignal = e.signal;
       abort(w);
+      assert_false(e.defaultPrevented);
       assert_throws_dom("InvalidStateError", w.DOMException, () => {
         e.intercept({ handler: () => { handlerCalled = true; } });
       });

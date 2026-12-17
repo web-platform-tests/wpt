@@ -20,6 +20,7 @@ promise_test(async t => {
     navigate_called = true;
     assert_false(e.cancelable);
     w.stop();
+    assert_false(e.defaultPrevented);
   });
   const wDOMException = w.DOMException;
   const pageShow = new Promise(resolve => window.onmessage = resolve);

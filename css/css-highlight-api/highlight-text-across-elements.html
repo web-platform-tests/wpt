@@ -9,10 +9,10 @@
     <meta name="assert" content="Highlights should be able to be specified across elements.">
     <style>
         :root {
-            /* Use Ahem with integer metrics so glyphs do not overhang their
-               advance boxes and element boundaries do not introduce subpixel
-               glyph-rounding differences between test and reference. */
-            font: 10px/1.5 Ahem;
+            /* Use Ahem with integer metrics and zero leading so glyphs do not
+               overhang their advance boxes and wrapped lines do not introduce
+               inter-line highlight background gaps between test and reference. */
+            font: 10px/1 Ahem;
         }
         ::highlight(example-highlight1) {
             background-color: yellow;

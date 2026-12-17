@@ -48,6 +48,7 @@ async def test_iframe(
     create_iframe,
     domain,
     get_forced_colors_state,
+    wait_for_forced_colors_state,
     default_forced_colors_state,
     expected_forced_colors_state,
 ):
@@ -61,8 +62,8 @@ async def test_iframe(
 
     # Verify child iframe inherits the override from the top-level context.
     iframe = await create_iframe(new_tab, url("/", domain=domain))
-    assert await get_forced_colors_state(iframe) == \
-        expected_forced_colors_state(SOME_THEME)
+    await wait_for_forced_colors_state(
+        iframe, expected_forced_colors_state(SOME_THEME))
 
     # Clear parent context override and verify both parent and iframe revert
     # to default.
@@ -70,9 +71,9 @@ async def test_iframe(
         contexts=[new_tab["context"]],
         theme=None,
     )
-    for context in [new_tab, iframe]:
-        assert await get_forced_colors_state(context) == \
-            default_forced_colors_state
+    assert await get_forced_colors_state(new_tab) == \
+        default_forced_colors_state
+    await wait_for_forced_colors_state(iframe, default_forced_colors_state)
 
 
 @pytest.mark.parametrize("domain", ["", "alt"], ids=["same_origin", "cross_origin"])
@@ -83,6 +84,7 @@ async def test_existing_nested_iframes(
     create_iframe,
     domain,
     get_forced_colors_state,
+    wait_for_forced_colors_state,
     default_forced_colors_state,
     expected_forced_colors_state,
 ):
@@ -97,8 +99,9 @@ async def test_existing_nested_iframes(
             contexts=[new_tab["context"]],
             theme=theme,
         )
-        for context in [nested_iframe, iframe, new_tab]:
-            assert await get_forced_colors_state(context) == expected
+        assert await get_forced_colors_state(new_tab) == expected
+        for context in [nested_iframe, iframe]:
+            await wait_for_forced_colors_state(context, expected)
 
 
 async def test_overrides_user_contexts(

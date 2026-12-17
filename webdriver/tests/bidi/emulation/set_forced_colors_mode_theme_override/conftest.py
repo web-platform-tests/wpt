@@ -1,6 +1,7 @@
 import pytest
 import pytest_asyncio
 
+from tests.support.sync import AsyncPoll
 from webdriver.bidi.modules.script import ContextTarget
 
 SOME_THEME = "dark"
@@ -118,6 +119,31 @@ def expected_forced_colors_state():
         }
 
     return _expected_forced_colors_state
+
+
+@pytest_asyncio.fixture
+async def wait_for_forced_colors_state(
+    bidi_session, configuration, get_forced_colors_state
+):
+    """Returns a helper that waits for the forced colors state of a given
+    browsing context to match the expected state.
+
+    The `prefers-color-scheme` of an iframe document is derived from the used
+    color scheme of its embedding element, which is resolved during the
+    rendering update of the parent document. For iframes this may therefore
+    only be reflected asynchronously, e.g. when the parent document lives in
+    a different process."""
+
+    async def _wait_for_forced_colors_state(context, expected, timeout=2):
+        async def check_state(_):
+            assert await get_forced_colors_state(context) == expected
+
+        wait = AsyncPoll(
+            bidi_session, timeout=timeout * configuration["timeout_multiplier"]
+        )
+        await wait.until(check_state)
+
+    return _wait_for_forced_colors_state
 
 
 @pytest_asyncio.fixture

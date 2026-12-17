@@ -280,13 +280,13 @@
 
     const iframeDOMException = iframe.contentWindow.DOMException;
     iframe.contentWindow.events = window.events;
-    const controlDone = fetch("resources/slow.js?pipe=trickle(d0.5)&defer_destroyed_doc_control=1")
+    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&defer_destroyed_doc_control=1")
       .then((r) => r.text())
       .then(() => new Promise((r) => t.step_timeout(r, 0)));
     const target = iframe.contentDocument.getElementById("target");
     const writer = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
     await writer.write(
-      "<script defer src='resources/slow.js?pipe=trickle(d0.2)&defer_destroyed_doc=1'><" + "/script>" +
+      "<script defer src='resources/slow.sub.js?pipe=trickle(d0.2)&defer_destroyed_doc=1'><" + "/script>" +
       "<p id='before-remove'>before</p>"
     );
 

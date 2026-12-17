@@ -155,6 +155,32 @@
 
       test(
         function() {
+          const e = document.getElementById('max_smaller_than_min');
+          // min=2 max=-3
+
+          e.value = 10;
+          assert_equals(e.value, "2");
+          e.value = -10;
+          assert_equals(e.value, "2");
+
+          e.min = "";
+          e.value = 10;
+          assert_equals(e.value, "0");
+
+          e.defaultValue = 0.5;
+          e.value = 10;
+          assert_equals(e.value, "0");
+
+          e.max = "";
+          e.min = 200
+          e.value = 250;
+          assert_equals(e.value, "200");
+        },
+        "the value is set to min when max < min"
+      );
+
+      test(
+        function() {
           assert_equals(document.getElementById('default_step_scale_factor_1').value, "7")
         },
         "The default step scale factor is 1, unless min attribute has non-integer value"

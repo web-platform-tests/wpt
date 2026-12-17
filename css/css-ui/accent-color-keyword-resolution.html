@@ -98,4 +98,25 @@
         context.getImageData(2, 0, 1, 1).data, [45, 67, 89, 255]);
   }, "Canvas color functions resolve AccentColor against accent-color");
 
+  test(t => {
+    const canvas = document.getElementById("canvas");
+    const context = canvas.getContext("2d");
+
+    const reference = document.createElement("div");
+    reference.style.accentColor = "initial";
+    reference.style.backgroundColor = "AccentColor";
+    document.body.appendChild(reference);
+    t.add_cleanup(() => reference.remove());
+
+    context.fillStyle = getComputedStyle(reference).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+
+    canvas.style.accentColor = "initial";
+    context.fillStyle = "AccentColor";
+    context.fillRect(1, 0, 1, 1);
+
+    assert_array_equals(
+        context.getImageData(1, 0, 1, 1).data, context.getImageData(0, 0, 1, 1).data);
+  }, "When <canvas>'s accent-color is initial, fillStyle=accentColor resolves to the default accent color");
+
 </script>

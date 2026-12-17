@@ -11,6 +11,11 @@
     inherits: false;
     initial-value: "empty";
   }
+  @property --some-number {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 5;
+  }
   div {
     --condition-val: 3;
     --str: text;
@@ -119,4 +124,26 @@
                 if(style(--condition-val < attr(data-foo type(*))): url(${url});))`,
               'text',
               'none');
+    test_attr('background-image',
+              `if(style(--some-number: attr(data-foo type(*))): none; else: url(${url}))`,
+              'foo',
+              'none');
+    test_attr('background-image',
+              `if(style(--some-number: foo): none; else: url(${url}))`,
+              'foo',
+              `url("${url}")`);
+
+    for (const imageSet of ['image-set', '-webkit-image-set']) {
+      // A tainted condition must not select an untainted URL via resolution.
+      for (const attrValue of ['3', '1']) {
+        test_attr('background-image',
+                  `${imageSet}(url(${url}) if(style(--condition-val: attr(data-foo type(*))): 1x; else: 3x), url(${url2}) 2x)`,
+                  attrValue,
+                  'none');
+      }
+      test_attr('background-image',
+                `${imageSet}(url(${url}) if(style(--true): 1x; else: attr(data-foo type(<resolution>))), url(${url2}) 2x)`,
+                '3dppx',
+                `image-set(url("${url}") 1dppx, url("${url2}") 2dppx)`);
+    }
 </script>

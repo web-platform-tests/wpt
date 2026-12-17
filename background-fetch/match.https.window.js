@@ -9,12 +9,13 @@
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchexistingrequest';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 1);
 
@@ -30,12 +31,13 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchmissingrequest';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 0);
 
@@ -47,12 +49,13 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchexistingrequesttwice';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 2);
 
@@ -81,6 +84,27 @@ backgroundFetchTest(async (test, backgroundFetch) => {
   assert_equals(completedResponseText, 'Background Fetch');
 
 }, 'Access to active fetches is supported.');
+
+backgroundFetchTest(async (test, backgroundFetch) => {
+  const url = 'resources/feature-name.txt?pipe=trickle(d1)';
+  const registration = await backgroundFetch.fetch(
+      uniqueId(), [url, '/common/slow.py']);
+
+  const [record1, record2] = await Promise.all([
+    registration.match(url),
+    registration.match(url),
+  ]);
+  const [response1, response2] = await Promise.all([
+    record1.responseReady,
+    record2.responseReady,
+  ]);
+
+  for (const response of [response1, response2]) {
+    assert_true(response.url.includes('resources/feature-name.txt'));
+    assert_equals(response.status, 200);
+    assert_equals(await response.text(), 'Background Fetch');
+  }
+}, 'Multiple observers for the same active fetch both resolve.');
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registration = await backgroundFetch.fetch(

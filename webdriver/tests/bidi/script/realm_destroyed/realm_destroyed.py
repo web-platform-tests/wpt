@@ -70,6 +70,28 @@ async def test_navigate(
     assert event == {"realm": result[0]["realm"]}
 
 
+async def test_navigate_cross_origin(
+    bidi_session, subscribe_events, wait_for_event, wait_for_future_safe, inline, new_tab
+):
+    await bidi_session.browsing_context.navigate(
+        context=new_tab["context"], url=inline("<div>foo</div>"), wait="complete"
+    )
+
+    await subscribe_events(events=[REALM_DESTROYED_EVENT], contexts=[new_tab["context"]])
+
+    result = await bidi_session.script.get_realms(context=new_tab["context"])
+
+    on_realm_destroyed = wait_for_event(REALM_DESTROYED_EVENT)
+
+    await bidi_session.browsing_context.navigate(
+        context=new_tab["context"], url=inline("<div>bar</div>", domain="alt"), wait="complete"
+    )
+
+    event = await wait_for_future_safe(on_realm_destroyed)
+
+    assert event == {"realm": result[0]["realm"]}
+
+
 async def test_reload_context(
     bidi_session, subscribe_events, wait_for_event, wait_for_future_safe, top_context
 ):
@@ -164,6 +186,31 @@ async def test_iframe(
     assert event == {"realm": result[0]["realm"]}
 
 
+async def test_iframe_navigate_cross_origin(
+    bidi_session, subscribe_events, wait_for_event, wait_for_future_safe, new_tab, inline, iframe
+):
+    await bidi_session.browsing_context.navigate(
+        context=new_tab["context"], url=inline(iframe("<div>foo</div>")), wait="complete"
+    )
+
+    contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
+    frame_context = contexts[0]["children"][0]["context"]
+
+    await subscribe_events(events=[REALM_DESTROYED_EVENT], contexts=[new_tab["context"]])
+
+    result = await bidi_session.script.get_realms(context=frame_context)
+
+    on_realm_destroyed = wait_for_event(REALM_DESTROYED_EVENT)
+
+    await bidi_session.browsing_context.navigate(
+        context=frame_context, url=inline("<div>bar</div>", domain="alt"), wait="complete"
+    )
+
+    event = await wait_for_future_safe(on_realm_destroyed)
+
+    assert event == {"realm": result[0]["realm"]}
+
+
 async def test_iframe_destroy_parent(
     bidi_session, subscribe_events, test_page_same_origin_frame, wait_for_bidi_events, new_tab
 ):
@@ -237,6 +284,54 @@ async def test_subscribe_to_one_context(
     assert result[0]["realm"] in destroyed_realm_ids
 
     remove_listener()
+
+
+async def test_subscribe_to_child_context(
+    bidi_session,
+    subscribe_events,
+    wait_for_event,
+    wait_for_future_safe,
+    new_tab,
+    inline,
+):
+    await bidi_session.browsing_context.navigate(
+        context=new_tab["context"], url=inline("<div>foo</div><script>0</script>"), wait="complete"
+    )
+
+    # Add two frames, each with a realm, once the page has loaded.
+    frame_url = inline("<script>1</script>")
+    await bidi_session.script.evaluate(
+        expression=f"""Promise.all([0, 1].map(() => new Promise(resolve => {{
+            const frame = document.createElement("iframe");
+            frame.onload = resolve;
+            frame.src = "{frame_url}";
+            document.body.append(frame);
+        }})))""",
+        target=ContextTarget(new_tab["context"]),
+        await_promise=True,
+    )
+
+    contexts = await bidi_session.browsing_context.get_tree(root=new_tab["context"])
+    assert len(contexts[0]["children"]) == 2
+    frame_1 = contexts[0]["children"][0]
+    frame_2 = contexts[0]["children"][1]
+
+    frame_2_realms = await bidi_session.script.get_realms(context=frame_2["context"])
+    assert len(frame_2_realms) == 1
+
+    # A subscription made with a child context applies to its top-level context,
+    # so the realm of a sibling frame is reported when it is destroyed.
+    await subscribe_events(events=[REALM_DESTROYED_EVENT], contexts=[frame_1["context"]])
+
+    on_realm_destroyed = wait_for_event(REALM_DESTROYED_EVENT)
+    url = inline("<div>foo</div>")
+    await bidi_session.script.evaluate(
+        expression=f"document.querySelectorAll('iframe')[1].src = '{url}'",
+        target=ContextTarget(new_tab["context"]),
+        await_promise=False,
+    )
+    event = await wait_for_future_safe(on_realm_destroyed)
+    assert event == {"realm": frame_2_realms[0]["realm"]}
 
 
 async def test_dedicated_worker(

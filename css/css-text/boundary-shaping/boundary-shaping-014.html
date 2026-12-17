@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Text shaping must break at inline box boundaries with 'vertical-align: first baseline'</title>
+<link rel=match href="reference/boundary-shaping-008.ref.html">
+<link rel=help href="https://drafts.csswg.org/css-text-3/#boundary-shaping">
+<link rel=help href="https://drafts.csswg.org/css-inline-3/#propdef-vertical-align">
+<link rel=help href="https://github.com/w3c/csswg-drafts/issues/13277">
+<meta name="assert" content="The 'first' keyword sets baseline-source to a non-initial value, breaking the ffi ligature.">
+<style>
+@font-face {
+  font-family: test;
+  src: url(resources/LinLibertine_Re-4.7.5.woff);
+}
+body {
+  font: 36px test;
+}
+span {
+  vertical-align: first baseline;
+}
+</style>
+of<span>f</span>ice

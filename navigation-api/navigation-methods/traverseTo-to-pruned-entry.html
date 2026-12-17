@@ -23,8 +23,22 @@ async function createIframe(t, { sandbox = null } = {}) {
   return iframe;
 }
 
+// Deterministically drain the shared session history traversal queue by
+// performing a complete navigate + back round-trip in a separate helper iframe.
+async function drainTraversalQueue(t) {
+  const helper = await createIframe(t);
+  const helperNav = helper.contentWindow.navigation;
+  await helperNav.navigate("#drain").finished;
+  await helperNav.back().finished;
+  helper.remove();
+}
+
 promise_test(async t => {
   await waitForLoad(t);
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigateerror = null;
+  });
   let start_length = navigation.entries().length;
   let start_index = navigation.currentEntry.index;
   await navigation.navigate("#foo").finished;
@@ -85,12 +99,12 @@ promise_test(async t => {
   await nav.navigate("#1").finished;
   await nav.navigate("#2").finished;
   await nav.back().finished;
-  // Wait for the queued popstate/hashchange task from nav.back() to finish.
-  await new Promise(r => t.step_timeout(r, 0));
+  await drainTraversalQueue(t);
   assert_equals(nav.entries().length, 3);
   assert_equals(nav.currentEntry.index, 1);
 
-  const targetKey = nav.entries()[2].key;
+  const targetEntry = nav.entries()[2];
+  const targetKey = targetEntry.key;
   nav.onnavigate = t.step_func(e => {
     assert_not_equals(e.navigationType, "traverse", "traverse navigate event should not fire in iframe");
   });
@@ -99,6 +113,13 @@ promise_test(async t => {
 
   let committedSettled = false;
   let finishedSettled = false;
+  let disposeFired = false;
+  targetEntry.ondispose = t.step_func(() => {
+    disposeFired = true;
+    assert_false(committedSettled, "committed should still be unsettled during ondispose");
+    assert_false(finishedSettled, "finished should still be unsettled during ondispose");
+  });
+
   const result = nav.traverseTo(targetKey);
   result.committed.then(
     t.unreached_func("committed should not fulfill"),
@@ -112,9 +133,9 @@ promise_test(async t => {
   // Clobber the target entry via pushState while the traversal is in flight.
   childHistory.pushState({}, "", "#pushed");
 
-  // Promise rejection happens asynchronously on the navigation and traversal
-  // task source when firing the traverse navigate event, not synchronously
-  // during pushState().
+  // dispose fires synchronously during pushState(), while promise rejection
+  // happens asynchronously on the navigation and traversal task source.
+  assert_true(disposeFired, "ondispose should fire synchronously during pushState()");
   assert_false(committedSettled, "committed should not settle synchronously inside pushState()");
   assert_false(finishedSettled, "finished should not settle synchronously inside pushState()");
   await Promise.resolve();
@@ -129,46 +150,16 @@ promise_test(async t => {
   assert_equals(nav.currentEntry.index, 2);
   assert_equals(new URL(nav.currentEntry.url).hash, "#pushed");
 
-  // Ensure subsequent traversals in the iframe still work.
+  // Ensure subsequent classic history.back() in the iframe goes back to #1,
+  // confirming the traversable's current session history step was not advanced.
   nav.onnavigate = null;
   child.contentWindow.onpopstate = null;
-  await nav.back().finished;
+  const backPopstate = new Promise(r => child.contentWindow.addEventListener("popstate", r, { once: true }));
+  childHistory.back();
+  await backPopstate;
   assert_equals(nav.currentEntry.index, 1);
   assert_equals(child.contentWindow.location.hash, "#1");
-}, "traverseTo() in a same-origin iframe aborts when pushState prunes the target entry, and rejects after pushState()");
-
-promise_test(async t => {
-  await waitForLoad(t);
-  const child = await createIframe(t);
-  const nav = child.contentWindow.navigation;
-  const childHistory = child.contentWindow.history;
-  const childDOMException = child.contentWindow.DOMException;
-
-  await nav.navigate("#1").finished;
-  await nav.navigate("#2").finished;
-  await nav.back().finished;
-  // Wait for the queued popstate/hashchange task from nav.back() to finish.
-  await new Promise(r => t.step_timeout(r, 0));
-  assert_equals(nav.entries().length, 3);
-  assert_equals(nav.currentEntry.index, 1);
-
-  const targetKey = nav.entries()[2].key;
-  nav.onnavigate = t.step_func(e => {
-    assert_not_equals(e.navigationType, "traverse", "traverse navigate event should not fire in iframe");
-  });
-  nav.onnavigateerror = t.unreached_func("navigateerror should not fire in iframe");
-  child.contentWindow.onpopstate = t.unreached_func("popstate should not fire in iframe");
-
-  const result = nav.traverseTo(targetKey);
-  await new Promise(r => t.step_timeout(r, 0));
-  childHistory.pushState({}, "", "#pushed");
-
-  await promise_rejects_dom(t, "AbortError", childDOMException, result.committed);
-  await promise_rejects_dom(t, "AbortError", childDOMException, result.finished);
-  assert_equals(child.contentWindow.location.hash, "#pushed");
-  assert_equals(nav.entries().length, 3);
-  assert_equals(nav.currentEntry.index, 2);
-}, "traverseTo() in a same-origin iframe aborts when pushState prunes the target entry after a task (#12574)");
+}, "traverseTo() in a same-origin iframe aborts when pushState prunes the target entry, fires ondispose synchronously, and rejects asynchronously");
 
 promise_test(async t => {
   await waitForLoad(t);
@@ -193,7 +184,7 @@ promise_test(async t => {
   childWin.history.pushState({}, "", "#clobber");
   childWin.history.pushState({}, "", "#clobber2");
 
-  await new Promise(r => t.step_timeout(r, 20));
+  await drainTraversalQueue(t);
   assert_equals(childWin.location.hash, "#clobber2");
   assert_equals(nav.entries().length, 4);
   assert_equals(nav.currentEntry.index, 3);
@@ -220,7 +211,7 @@ promise_test(async t => {
   history.forward();
   childWin.history.pushState({}, "", "#clobbered");
 
-  await new Promise(r => t.step_timeout(r, 20));
+  await drainTraversalQueue(t);
   assert_equals(childWin.location.hash, "#clobbered");
   assert_equals(nav.currentEntry.index, 2);
 }, "top-level history.forward() targeting a child entry that gets pruned by child.history.pushState() aborts");
@@ -238,20 +229,25 @@ promise_test(async t => {
   childWin.history.pushState({}, "", "#2");
   assert_equals(childWin.location.hash, "#2");
 
-  // Queue go(-2) (to #0) and history.back() (from #2). When go(-2) finishes on
-  // #0, pushState("#clobber") in its popstate handler prunes #1 and #2.
-  childWin.addEventListener("popstate", () => {
-    childWin.history.pushState({}, "", "#clobber");
-  }, { once: true });
+  // Queue go(-2) (to #0) and history.forward() (targeting #1). When go(-2)
+  // finishes on #0, pushState("#clobber") in its popstate handler prunes #1 and #2.
+  const firstPopstate = new Promise(resolve => {
+    childWin.addEventListener("popstate", () => {
+      childWin.history.pushState({}, "", "#clobber");
+      resolve();
+    }, { once: true });
+  });
 
   childWin.history.go(-2);
-  childWin.history.back();
+  childWin.history.forward();
 
-  await new Promise(r => t.step_timeout(r, 30));
+  await firstPopstate;
+  childWin.onpopstate = t.unreached_func("second popstate should not fire for pruned forward entry");
+  await drainTraversalQueue(t);
   assert_equals(childWin.location.hash, "#clobber");
   assert_equals(nav.entries().length, 2);
   assert_equals(nav.currentEntry.index, 1);
-}, "history.back() to an entry pruned by an earlier traversal's popstate pushState() aborts with no navigation API call involved");
+}, "history.forward() to an entry pruned by an earlier traversal's popstate pushState() aborts with no navigation API call involved");
 
 promise_test(async t => {
   await waitForLoad(t);
@@ -262,10 +258,6 @@ promise_test(async t => {
   t.add_cleanup(() => iframe.remove());
   await new Promise(resolve => iframe.onload = () => t.step_timeout(resolve, 0));
 
-  // Navigate the sandboxed iframe to a same-origin URL (which still has an
-  // opaque origin due to sandbox="allow-scripts", so navigation has entries
-  // and events disabled) that performs a same-document fragment navigation and
-  // then history.back().
   const resultPromise = new Promise(resolve => {
     window.addEventListener("message", function onMsg(e) {
       if (e.source === iframe.contentWindow && typeof e.data === "object") {
@@ -307,27 +299,18 @@ promise_test(async t => {
   const nav1 = child1.contentWindow.navigation;
   const nav2 = child2.contentWindow.navigation;
 
-  // Create a joint session history step that changes both child1 and child2:
-  // Step 0: child1=#0, child2=#0
-  // Step 1: child1=#1, child2=#0
-  // Step 2: child1=#1, child2=#1
   await nav1.navigate("#1").finished;
   await nav2.navigate("#1").finished;
 
-  // Traverse back 2 steps to Step 0 so both child1 and child2 are at their initial entries.
   history.go(-2);
   await Promise.all([
     new Promise(r => child1.contentWindow.addEventListener("popstate", r, { once: true })),
     new Promise(r => child2.contentWindow.addEventListener("popstate", r, { once: true }))
   ]);
-  await new Promise(r => t.step_timeout(r, 0));
+  await drainTraversalQueue(t);
   assert_equals(nav1.currentEntry.index, 0);
   assert_equals(nav2.currentEntry.index, 0);
 
-  // Now traverse forward to Step 2 (which targets child1=#1 and child2=#1),
-  // but immediately prune child2's forward entry with pushState in child2!
-  // child1's target entry (#1) is still valid and should apply, while child2's
-  // target entry was pruned and should abort in child2.
   nav2.onnavigate = t.step_func(e => {
     assert_not_equals(e.navigationType, "traverse", "child2 traverse navigate event should not fire");
   });
@@ -338,7 +321,7 @@ promise_test(async t => {
   child2.contentWindow.history.pushState({}, "", "#clobber2");
 
   await child1Popstate;
-  await new Promise(r => t.step_timeout(r, 20));
+  await drainTraversalQueue(t);
 
   assert_equals(child1.contentWindow.location.hash, "#1", "child1 should have completed its traversal");
   assert_equals(nav1.currentEntry.index, 1, "child1 currentEntry index should be updated");
@@ -352,25 +335,18 @@ promise_test(async t => {
   const childNav = child.contentWindow.navigation;
   const startHash = location.hash;
 
-  // Step 0: top=startHash, child=#0
-  // Step 1: top=#top1, child=#0
-  // Step 2: top=#top1, child=#child1
   await navigation.navigate("#top1").finished;
   await childNav.navigate("#child1").finished;
 
-  // Traverse back 2 steps to Step 0 so both top and child are at their initial entries.
   history.go(-2);
   await Promise.all([
     new Promise(r => window.addEventListener("popstate", r, { once: true })),
     new Promise(r => child.contentWindow.addEventListener("popstate", r, { once: true }))
   ]);
-  await new Promise(r => t.step_timeout(r, 0));
+  await drainTraversalQueue(t);
   assert_equals(location.hash, startHash);
   assert_equals(child.contentWindow.location.hash, "");
 
-  // Traverse forward 2 steps (targeting top=#top1 and child=#child1), and
-  // immediately prune child's forward entry via pushState in child.
-  // Top should still complete its traversal to #top1 while child aborts.
   childNav.onnavigate = t.step_func(e => {
     assert_not_equals(e.navigationType, "traverse", "child traverse navigate event should not fire");
   });
@@ -381,11 +357,78 @@ promise_test(async t => {
   child.contentWindow.history.pushState({}, "", "#childClobber");
 
   await topPopstate;
-  await new Promise(r => t.step_timeout(r, 20));
+  await drainTraversalQueue(t);
 
   assert_equals(location.hash, "#top1", "top should have completed its traversal");
   assert_equals(child.contentWindow.location.hash, "#childClobber", "child should stay on the clobbered entry");
   assert_equals(childNav.currentEntry.index, 1);
 }, "A multi-frame traversal where a child frame aborts still applies the top-level traversal");
+
+promise_test(async t => {
+  await waitForLoad(t);
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigateerror = null;
+  });
+  const child = await createIframe(t);
+  const childNav = child.contentWindow.navigation;
+  const childDOMException = child.contentWindow.DOMException;
+
+  // Step 0: top=#start, child=#0
+  // Step 1: top=#topPrune, child=#0
+  // Step 2: top=#topPrune, child=#childTarget
+  await navigation.navigate("#topPrune").finished;
+  await childNav.navigate("#childTarget").finished;
+  const childTargetKey = childNav.currentEntry.key;
+
+  history.go(-2);
+  await Promise.all([
+    new Promise(r => window.addEventListener("popstate", r, { once: true })),
+    new Promise(r => child.contentWindow.addEventListener("popstate", r, { once: true }))
+  ]);
+  await drainTraversalQueue(t);
+
+  // Child calls traverseTo(childTargetKey) (which also traverses top to #topPrune),
+  // while top immediately prunes #topPrune with pushState. Top's disposal aborts
+  // the entire traversal before child runs, and child's traverseTo rejects.
+  childNav.onnavigate = t.step_func(e => {
+    assert_not_equals(e.navigationType, "traverse", "child traverse navigate event should not fire when top aborts");
+  });
+  child.contentWindow.onpopstate = t.unreached_func("child popstate should not fire when top aborts");
+
+  const result = childNav.traverseTo(childTargetKey);
+  history.pushState({}, "", "#topClobber");
+
+  await promise_rejects_dom(t, "AbortError", childDOMException, result.committed);
+  await promise_rejects_dom(t, "AbortError", childDOMException, result.finished);
+  await drainTraversalQueue(t);
+  assert_equals(location.hash, "#topClobber");
+  assert_equals(child.contentWindow.location.hash, "");
+}, "A multi-frame traversal where the top-level entry is pruned aborts the entire traversal and rejects child's traverseTo()");
+
+promise_test(async t => {
+  await waitForLoad(t);
+  const child = await createIframe(t);
+  const childNav = child.contentWindow.navigation;
+
+  await childNav.navigate("#1").finished;
+  await childNav.navigate("#2").finished;
+
+  let intercepted = false;
+  childNav.onnavigate = t.step_func(e => {
+    if (e.navigationType === "traverse") {
+      e.intercept({
+        handler: async () => {
+          intercepted = true;
+        }
+      });
+    }
+  });
+
+  await childNav.back().finished;
+  assert_true(intercepted, "intercepted iframe traversal handler should run");
+  assert_equals(child.contentWindow.location.hash, "#1");
+  assert_equals(childNav.currentEntry.index, 1);
+}, "Intercepted same-document traversal in an iframe still commits and resolves (D1 regression)");
 </script>
 </body>

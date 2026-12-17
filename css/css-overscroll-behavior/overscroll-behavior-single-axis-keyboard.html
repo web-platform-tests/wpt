@@ -69,8 +69,8 @@
   // Each test first scrolls #parent back to the start, so that the scroller it clicks is in view however far the
   // previous test scrolled.
   promise_test(async (t) => {
-    await waitForCompositorCommit();
     await waitForScrollReset(t, parent);
+    await waitForCompositorCommit();
     assert_equals(parent.scrollTop, 0);
     const scrolled = waitForScrollendEventNoTimeout(parent);
     await focusAndPress(document.getElementById('scroller-x'), 'ArrowDown');
@@ -79,8 +79,8 @@
   }, "Keyboard: overscroll-behavior-y:contain on an x-only scroller does not block vertical chaining");
 
   promise_test(async (t) => {
-    await waitForCompositorCommit();
     await waitForScrollReset(t, parent);
+    await waitForCompositorCommit();
     assert_equals(parent.scrollLeft, 0);
     const scrolled = waitForScrollendEventNoTimeout(parent);
     await focusAndPress(document.getElementById('scroller-y'), 'ArrowRight');

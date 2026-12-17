@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>focusreset event: interaction with Navigation API</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/nav-history-apis.html#navigate-event-scroll-focus">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="support/focusreset-helpers.js"></script>
+
+<script>
+"use strict";
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+
+  let resolveHandler;
+  navigation.addEventListener("navigate", e => {
+    e.intercept({
+      handler() {
+        button.remove();
+        return new Promise(r => { resolveHandler = r; });
+      },
+    });
+  }, { once: true });
+
+  const { finished } = navigation.navigate("#after-transition");
+  // Wait a frame while the intercepted navigation is still in flight.
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 0,
+                "focusreset is suppressed while intercepted navigation handles focus reset");
+
+  resolveHandler();
+  await finished;
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 0,
+                "focusreset is cleared when potentially reset the focus runs");
+}, "Intercepted navigation with default focusReset suppresses and clears focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+
+  let resolveHandler;
+  navigation.addEventListener("navigate", e => {
+    e.intercept({
+      focusReset: "manual",
+      handler() {
+        button.remove();
+        return new Promise(r => { resolveHandler = r; });
+      },
+    });
+  }, { once: true });
+
+  const { finished } = navigation.navigate("#manual");
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1,
+                "focusreset fires normally when navigation focusReset is manual");
+
+  resolveHandler();
+  await finished;
+}, "Intercepted navigation with focusReset: 'manual' does not suppress focusreset");
+
+promise_test(async t => {
+  await settle(t);
+
+  // Start an unintercepted navigation to a 204 No Content response that does
+  // not replace the document.
+  const iframe = document.createElement("iframe");
+  iframe.srcdoc = "<!DOCTYPE html><button id=b>b</button>";
+  await new Promise(resolve => {
+    iframe.onload = resolve;
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+  });
+
+  const childDoc = iframe.contentDocument;
+  const childWin = iframe.contentWindow;
+  const childEvents = recordFocusResets(t, childDoc);
+  const childButton = childDoc.getElementById("b");
+  childButton.focus();
+
+  childWin.navigation.navigate("/common/blank.html?pipe=status(204)|trickle(d1)");
+  childButton.remove();
+
+  await new Promise(resolve => {
+    childWin.requestAnimationFrame(() => {
+      childWin.requestAnimationFrame(resolve);
+    });
+  });
+  assert_equals(childEvents.length, 1,
+                "unintercepted navigation does not suppress focusreset");
+}, "Unintercepted navigation does not suppress focusreset");
+</script>

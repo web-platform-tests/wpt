@@ -501,6 +501,29 @@ const testReadTensor = (testName) => {
         t, 'InvalidStateError', mlContext.readTensor(mlTensor));
   }, `${testName} / read_after_destroy`);
 
+  promise_test(async () => {
+    const mlTensor = await mlContext.createTensor({
+      dataType: 'int32',
+      shape: [2, 2],
+      readable: true,
+      writable: true,
+    });
+    const dataA = new Int32Array([1, 2, 3, 4]);
+    const dataB = new Int32Array([5, 6, 7, 8]);
+
+    // A read observes the tensor as of the readTensor() call, even if a write
+    // is issued before the read completes.
+    mlContext.writeTensor(mlTensor, dataA);
+    const read1 = mlContext.readTensor(mlTensor);
+    const read2 = mlContext.readTensor(mlTensor);
+    mlContext.writeTensor(mlTensor, dataB);
+    const read3 = mlContext.readTensor(mlTensor);
+
+    assert_array_equals(new Int32Array(await read1), dataA, 'read1 sees A');
+    assert_array_equals(new Int32Array(await read2), dataA, 'read2 sees A');
+    assert_array_equals(new Int32Array(await read3), dataB, 'read3 sees B');
+  }, `${testName} / write_read_read_write_ordering`);
+
   promise_test(async t => {
     let mlTensor = await mlContext.createTensor({
       dataType: 'int32',
@@ -1890,9 +1913,8 @@ const testExportToGPU = (testName, dataType, powerPreference) => {
       return;
     }
 
-    let anotherGPUAdapter = await navigator.gpu.requestAdapter();
-    let anotherGPUDevice = await anotherGPUAdapter.requestDevice(
-        {requiredFeatures: ['shader-f16']});
+    const anotherGPUAdapter = await navigator.gpu.requestAdapter();
+    const anotherGPUDevice = await anotherGPUAdapter.requestDevice();
     let anotherMLContext = await navigator.ml.createContext(contextOptions);
     t.add_cleanup(() => anotherMLContext.destroy());
 
@@ -1916,9 +1938,8 @@ const testExportToGPU = (testName, dataType, powerPreference) => {
       return;
     }
 
-    let anotherGPUAdapter = await navigator.gpu.requestAdapter();
-    let anotherGPUDevice = await anotherGPUAdapter.requestDevice(
-        {requiredFeatures: ['shader-f16']});
+    const anotherGPUAdapter = await navigator.gpu.requestAdapter();
+    const anotherGPUDevice = await anotherGPUAdapter.requestDevice();
     let anotherMLContext = await navigator.ml.createContext(contextOptions);
     t.add_cleanup(() => anotherMLContext.destroy());
 

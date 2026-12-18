@@ -224,18 +224,26 @@
 
   test((t) => {
     t.add_cleanup(() => container.replaceChildren());
-    const log = [];
-    customElements.define("aaa-null-furthest-block", class extends HTMLQuoteElement {
-      constructor() { super(); log.push("constructed"); }
-    }, { extends: "q" });
     const target = document.createElement("div");
     container.append(target);
 
-    target.innerHTML =
-      '<q is="aaa-null-furthest-block"><div customelementregistry><p>text</q></p></div>';
-    const clonedQ = target.querySelector("p q");
-    assert_equals(clonedQ.customElementRegistry, null, "newElement gets furthestBlock's null registry");
-    assert_equals(log.length, 1, "only the outer q is upgraded, not the newElement inside customelementregistry");
+    // furthestBlock is the <div customelementregistry>, so it and everything
+    // created below it have a null registry. The new <b> elements that the
+    // adoption agency algorithm creates inside it are created with
+    // furthestBlock as the intended parent, so they have a null registry too;
+    // had formattingElement been the intended parent, they would have the
+    // document's registry.
+    target.innerHTML = "<b><div customelementregistry><p>text</b></p></div>";
+    assert_equals(target.innerHTML,
+                  '<b></b><div customelementregistry=""><b></b><p><b>text</b></p></div>');
+    const wrapper = target.querySelector("div[customelementregistry]");
+    assert_equals(target.firstChild.customElementRegistry, customElements,
+                  "original b's registry");
+    assert_equals(wrapper.customElementRegistry, null, "furthestBlock's registry");
+    const [newB, p] = wrapper.children;
+    assert_equals(newB.customElementRegistry, null, "first newElement b's registry");
+    assert_equals(p.customElementRegistry, null, "p's registry");
+    assert_equals(p.firstChild.customElementRegistry, null, "second newElement b's registry");
   }, "newElement uses furthestBlock as intendedParent instead of formattingElement");
 
   test((t) => {
@@ -255,21 +263,56 @@
     assert_array_equals(log, ["constructed", "connected"]);
   }, "newElement replaced with children redirects its children into furthestBlock");
 
+  for (const kind of ["element", "shadow root"]) {
+    promise_test(async (t) => {
+      t.add_cleanup(() => container.replaceChildren());
+      const scoped = new CustomElementRegistry();
+      const log = [];
+      const ceName = `aaa-stream-${kind.replace(" ", "-")}`;
+      defineLogging(scoped, ceName, log);
+      let target;
+      if (kind === "element") {
+        target = document.createElement("div", { customElementRegistry: scoped });
+        container.append(target);
+      } else {
+        const host = document.createElement("div");
+        container.append(host);
+        target = host.attachShadow({ mode: "open", customElementRegistry: scoped });
+      }
+
+      // When streaming, the target itself is where the adoption agency
+      // algorithm inserts <p>, so the registry is looked up from the target
+      // rather than from the parser's root element.
+      const writer = target.streamHTMLUnsafe({ sanitizer: { removeElements: ["b"] } }).getWriter();
+      await writer.write(`<b><p></b><${ceName}></${ceName}></p>`);
+      await writer.close();
+      assert_equals(target.innerHTML, `<p><${ceName}></${ceName}></p>`);
+      const p = target.firstChild;
+      assert_equals(p.customElementRegistry, scoped, "p's registry");
+      assert_equals(p.firstChild.customElementRegistry, scoped, "custom element's registry");
+      assert_array_equals(log, ["constructed", "connected"]);
+    }, `streamHTMLUnsafe on ${kind === "element" ? "an element" : "a shadow root"}: furthestBlock reparented out of a removed formatting element gets the target's scoped registry`);
+  }
+
   test((t) => {
     t.add_cleanup(() => container.replaceChildren());
     const scoped = new CustomElementRegistry();
     const log = [];
-    defineLogging(scoped, "aaa-fallback-target-parent", log);
+    defineLogging(scoped, "aaa-orphaned-clone", log);
     const target = document.createElement("div", { customElementRegistry: scoped });
     container.append(target);
 
-    target.setHTMLUnsafe("<b><p></b><aaa-fallback-target-parent></aaa-fallback-target-parent></p>",
-                         { sanitizer: { replaceWithChildrenElements: ["html", "b"] } });
-    assert_equals(target.innerHTML, "<p><aaa-fallback-target-parent></aaa-fallback-target-parent></p>");
-    const p = target.firstChild;
-    assert_equals(p.customElementRegistry, scoped, "p's registry from insertionLocation targetParent");
-    assert_equals(p.firstChild.customElementRegistry, scoped, "custom element's registry");
-    assert_array_equals(log, ["constructed", "connected"]);
-  }, "Non-Element target falls back to insertionLocation's target parent for registry lookup");
+    // <i> is removed, so <u> and <p> are created below it in an inert document.
+    // The inner loop clones <u>, and since <i> is removed, the clone is never
+    // inserted. The custom element that follows </p> is parsed into that
+    // orphaned clone. The clone is created with <u> as the intended parent, so
+    // it has a null registry and the custom element is never constructed; had
+    // the common ancestor been the intended parent, the clone would have the
+    // target's scoped registry.
+    target.setHTMLUnsafe("<b><i><u><p></b></p><aaa-orphaned-clone></aaa-orphaned-clone>",
+                         { sanitizer: { removeElements: ["i"] } });
+    assert_equals(target.innerHTML, "<b></b>");
+    assert_array_equals(log, []);
+  }, "Inner-loop clones below a removed element are created in the removed element's context");
 </script>
 </body>

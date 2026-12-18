@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Performance Paint Timing Test: FCP fires during font-display: swap load</title>
+<link rel="help" href="https://w3c.github.io/paint-timing/#contentful">
+<link rel="help" href="https://github.com/w3c/paint-timing/pull/154">
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="../resources/utils.js"></script>
+<script>
+  setup({"hide_test_state": true});
+
+  async function waitForFirstContentfulPaint(maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+        return true;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return performance.getEntriesByName('first-contentful-paint').length > 0;
+  }
+
+  async function waitForFontFaceLoading(family, maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      const face = [...document.fonts].find(
+          f => f.family.replace(/['"]/g, '') === family);
+      if (face && face.status !== 'unloaded') {
+        return face;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return [...document.fonts].find(
+        f => f.family.replace(/['"]/g, '') === family);
+  }
+
+  promise_test(async t => {
+    assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
+    if (document.readyState !== 'complete') {
+      await new Promise(r => window.addEventListener('load', r, {once: true}));
+    }
+
+    await assertNoFirstContentfulPaint(t);
+
+    const url = `/fonts/Ahem.ttf?id=${token()}&pipe=header(Cache-Control,no-store)|trickle(d2)`;
+    const style = document.createElement('style');
+    style.textContent = `
+      @font-face {
+        font-family: SwapFont;
+        src: url('${url}');
+        font-display: swap;
+      }
+      #main {
+        font-family: SwapFont, sans-serif;
+        font-size: 20px;
+      }
+    `;
+    document.head.appendChild(style);
+
+    const main = document.createElement('div');
+    main.id = 'main';
+    main.textContent = 'Hello';
+    document.body.appendChild(main);
+    main.getBoundingClientRect();
+
+    const face = await waitForFontFaceLoading('SwapFont', 5);
+    assert_not_equals(face, undefined, 'Expected SwapFont in document.fonts.');
+    assert_equals(face.status, 'loading',
+        'Expected SwapFont to be loading before checking FCP.');
+
+    const fired = await waitForFirstContentfulPaint(30);
+    assert_true(fired,
+        'FCP should fire using fallback text while a font-display: swap web font loads.');
+    assert_equals(face.status, 'loading',
+        'Expected SwapFont to still be loading when FCP fired.');
+  }, 'FCP fires with fallback text while a font-display: swap web font is still loading.');
+</script>
+</body>

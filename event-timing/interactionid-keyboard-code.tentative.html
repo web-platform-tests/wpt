@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: keyboard interactionId matches by KeyboardEvent.code rather than keyCode</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="target" tabindex="0" style="width: 200px; height: 100px;">Keyboard target</div>
+<div id="log"></div>
+<script>
+  async function runChordedSameKeyTest(t, { firstKey, secondKey, firstCode, secondCode }) {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const log = document.getElementById('log');
+    const dispatchLog = [];
+    const keydowns = [];
+    const keyups = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown') {
+          keydowns.push(entry.interactionId);
+        } else if (entry.name === 'keyup') {
+          keyups.push(entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    const onKeyDown = e => {
+      dispatchLog.push(`keydown:${e.code}`);
+      mainThreadBusy(30);
+      log.textContent = `down-${e.code}`;
+    };
+    const onKeyUp = e => {
+      dispatchLog.push(`keyup:${e.code}`);
+      mainThreadBusy(30);
+      log.textContent = `up-${e.code}`;
+    };
+    target.addEventListener('keydown', onKeyDown);
+    target.addEventListener('keyup', onKeyUp);
+    t.add_cleanup(() => {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+    });
+
+    target.focus();
+    // Use two separate WebDriver keyboard sources so keys that normalize to the
+    // same WebDriver key name (e.g. "Shift", "Control", "Enter") each track
+    // their own pressed state and both dispatch keyup cleanly.
+    await new test_driver.Actions()
+      .addKeyboard('firstKey')
+      .addKeyboard('secondKey')
+      .keyDown(firstKey, { sourceName: 'firstKey' })
+      .addTick(50)
+      .addTick()
+      .keyDown(secondKey, { sourceName: 'secondKey' })
+      .addTick(50)
+      .addTick()
+      .keyUp(firstKey, { sourceName: 'firstKey' })
+      .addTick(50)
+      .addTick()
+      .keyUp(secondKey, { sourceName: 'secondKey' })
+      .send();
+
+    assert_array_equals(
+      dispatchLog,
+      [`keydown:${firstCode}`, `keydown:${secondCode}`, `keyup:${firstCode}`, `keyup:${secondCode}`],
+      'Chorded physical keys should dispatch with distinct KeyboardEvent.code values'
+    );
+
+    await t.step_wait(
+      () => keydowns.length >= 2 && keyups.length >= 2,
+      `Both ${firstCode}/${secondCode} keydowns and keyups should be reported`
+    );
+
+    assert_greater_than(keydowns[0], 0, `${firstCode} keydown should have a non-0 interactionId`);
+    assert_greater_than(keydowns[1], 0, `${secondCode} keydown should have a non-0 interactionId`);
+    assert_not_equals(keydowns[1], keydowns[0], `${firstCode} and ${secondCode} should have distinct interactionIds`);
+    assert_equals(keyups[0], keydowns[0], `${firstCode} keyup should match ${firstCode} keydown (not collide with ${secondCode})`);
+    assert_equals(keyups[1], keydowns[1], `${secondCode} keyup should match ${secondCode} keydown`);
+  }
+
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE006',
+    secondKey: '\uE007',
+    firstCode: 'Enter',
+    secondCode: 'NumpadEnter',
+  }), 'Chorded Enter and NumpadEnter match by KeyboardEvent.code instead of colliding on keyCode 13');
+
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE008',
+    secondKey: '\uE050',
+    firstCode: 'ShiftLeft',
+    secondCode: 'ShiftRight',
+  }), 'Chorded ShiftLeft and ShiftRight match by KeyboardEvent.code instead of colliding on keyCode 16');
+
+  promise_test(t => runChordedSameKeyTest(t, {
+    firstKey: '\uE009',
+    secondKey: '\uE051',
+    firstCode: 'ControlLeft',
+    secondCode: 'ControlRight',
+  }), 'Chorded ControlLeft and ControlRight match by KeyboardEvent.code instead of colliding on keyCode 17');
+</script>

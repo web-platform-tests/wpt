@@ -816,8 +816,9 @@
     await wAborted.abort("manual");
 
     const tpl = iframe.contentDocument.getElementById("tpl");
-    const wTpl = tpl.content.streamHTML().getWriter();
+    const wTpl = tpl.streamHTML().getWriter();
     await wTpl.write("<p>in template</p>");
+    assert_not_equals(tpl.content.querySelector("p"), null);
 
     iframe.remove();
     await failOnTimeout(wClosed.closed);

@@ -1,18 +1,32 @@
 name: epochs
+# Normally dispatched by epochs-trigger.yml, once the manifest workflow has
+# tagged the pushes before each 3-hour boundary. That trigger only dispatches
+# 10 minutes past the boundary or later.
+#
+# The cron covers a boundary when no manifest build finishes after that grace
+# period, for example in quiet periods. Its minute is at least 10, so it runs
+# after the same grace period.
 on:
+  workflow_dispatch:
   schedule:
-    # Trigger 10 minutes past every 3rd hour. 10 minutes is a safety margin
-    # for any manifest workflow to finish, see tools/wpt/revlist.py.
-    - cron: 10 */3 * * *
+    - cron: 40 */3 * * *
+# Runs are serialised so that each one's checkout sees the previous run's tags,
+# and so that two runs can't race to push the same epoch branches.
+concurrency:
+  group: epochs
+  cancel-in-progress: false
+permissions:
+  contents: write
 jobs:
   update:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     if: github.repository == 'web-platform-tests/wpt'
     steps:
     - name: Checkout
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
+        filter: tree:0
     - name: Run epochs_update.sh
       run: ./tools/ci/epochs_update.sh
       env:

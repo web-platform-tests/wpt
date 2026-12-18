@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: non-pointer keyboard-activated clicks and nested label click after key press</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="space-btn">Space button</button>
+<button id="enter-btn">Enter button</button>
+<input id="text-input" type="text">
+<label id="label" for="checkbox">Label</label>
+<input id="checkbox" type="checkbox">
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const button = document.getElementById('space-btn');
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'keydown' || entry.name === 'keyup' || entry.name === 'click') &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    for (const type of ['keydown', 'keyup', 'click']) {
+      button.addEventListener(type, () => {
+        mainThreadBusy(30);
+        button.textContent = `space-${type}`;
+      }, { once: true });
+    }
+
+    button.focus();
+    await new test_driver.Actions()
+      .keyDown('\uE00D')
+      .keyUp('\uE00D')
+      .send();
+
+    await t.step_wait(
+      () => entries.has('keydown') && entries.has('keyup') && entries.has('click'),
+      'keydown, keyup, and click entries should all be reported'
+    );
+
+    assert_greater_than(entries.get('keydown'), 0, 'Space keydown should have non-0 interactionId');
+    assert_equals(entries.get('keyup'), entries.get('keydown'), 'Space keyup should match keydown');
+    assert_equals(entries.get('click'), entries.get('keydown'), 'Space-activated click should match keyboard interactionId');
+  }, 'Space-activated button click shares a non-0 interactionId with keydown and keyup');
+
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const button = document.getElementById('enter-btn');
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'keydown' || entry.name === 'keyup' || entry.name === 'click') &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    for (const type of ['keydown', 'keyup', 'click']) {
+      button.addEventListener(type, () => {
+        mainThreadBusy(30);
+        button.textContent = `enter-${type}`;
+      }, { once: true });
+    }
+
+    button.focus();
+    await new test_driver.Actions()
+      .keyDown('\uE007')
+      .keyUp('\uE007')
+      .send();
+
+    await t.step_wait(
+      () => entries.has('keydown') && entries.has('keyup') && entries.has('click'),
+      'keydown, keyup, and click entries should all be reported'
+    );
+
+    assert_greater_than(entries.get('keydown'), 0, 'Enter keydown should have non-0 interactionId');
+    assert_equals(entries.get('keyup'), entries.get('keydown'), 'Enter keyup should match keydown');
+    assert_equals(entries.get('click'), entries.get('keydown'), 'Enter-activated click should match keyboard interactionId');
+  }, 'Enter-activated button click shares a non-0 interactionId with keydown and keyup');
+
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const input = document.getElementById('text-input');
+    const label = document.getElementById('label');
+    const checkbox = document.getElementById('checkbox');
+
+    let keyId = 0;
+    const clicks = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown' && !keyId) {
+          keyId = entry.interactionId;
+        } else if (entry.name === 'click') {
+          clicks.push(entry);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    input.addEventListener('keydown', () => { mainThreadBusy(30); }, { once: true });
+    input.addEventListener('keyup', () => { mainThreadBusy(30); }, { once: true });
+    label.addEventListener('click', () => { mainThreadBusy(30); }, { once: true });
+    checkbox.addEventListener('click', () => { mainThreadBusy(30); }, { once: true });
+
+    // First perform a keyboard interaction so last keydown/keyup interactionId is populated.
+    input.focus();
+    await new test_driver.Actions()
+      .keyDown('a')
+      .keyUp('a')
+      .send();
+
+    await t.step_wait(() => keyId > 0, 'Prior keydown should be reported with non-0 interactionId');
+
+    // Then click the label, which forwards a nested synthetic click to the checkbox.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: label })
+      .pointerDown()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(() => clicks.length >= 2, 'Both label click and forwarded checkbox click should be reported');
+
+    const labelClick = clicks.find(e => e.target === label);
+    const checkboxClick = clicks.find(e => e.target === checkbox);
+
+    assert_true(!!labelClick, 'Should observe click entry targeting label');
+    assert_true(!!checkboxClick, 'Should observe click entry targeting checkbox');
+    assert_greater_than(labelClick.interactionId, 0, 'Outer label click should have a non-0 interactionId');
+    assert_not_equals(labelClick.interactionId, keyId, 'Pointer label click must not inherit prior keyboard interactionId');
+    assert_equals(checkboxClick.interactionId, 0, 'Forwarded nested checkbox click must have interactionId 0');
+  }, 'Pointer click on label clears stale keyboard state and forwarded nested click gets interactionId 0');
+</script>

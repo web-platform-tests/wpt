@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: pointercancel from HTML5 drag receives interactionId 0 and cancels pending pointerdown</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="drag" draggable="true" style="width: 100px; height: 100px;">Drag me</div>
+<div id="drop" style="width: 100px; height: 100px;">Drop zone</div>
+<div id="log"></div>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const drag = document.getElementById('drag');
+    const drop = document.getElementById('drop');
+    const log = document.getElementById('log');
+
+    t.add_cleanup(() => {
+      const Escape = '\uE00C';
+      return new test_driver.Actions()
+        .keyDown(Escape)
+        .keyUp(Escape)
+        .send()
+        .catch(() => {});
+    });
+
+    let pointerCancelDispatched = false;
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'pointerdown' || entry.name === 'pointercancel') &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    drag.addEventListener('pointerdown', () => {
+      mainThreadBusy(30);
+      log.textContent = 'pointerdown';
+    }, { once: true });
+
+    drag.addEventListener('pointercancel', () => {
+      pointerCancelDispatched = true;
+      mainThreadBusy(30);
+      log.textContent = 'pointercancel';
+    }, { once: true });
+
+    await new test_driver.Actions()
+      .addPointer('mouse-drag', 'mouse')
+      .pointerMove(0, 0, { origin: drag })
+      .pointerDown()
+      .pointerMove(10, 10, { origin: drag })
+      .pointerMove(0, 0, { origin: drop })
+      .addTick(100)
+      .addTick()
+      .pointerUp()
+      .send();
+
+    assert_true(pointerCancelDispatched, 'pointercancel should have dispatched during drag');
+
+    await t.step_wait(
+      () => entries.has('pointerdown') && entries.has('pointercancel'),
+      'Both pointerdown and pointercancel entries should be reported'
+    );
+
+    assert_equals(entries.get('pointercancel').interactionId, 0, 'pointercancel should have interactionId 0');
+    assert_equals(entries.get('pointerdown').interactionId, 0, 'canceled pointerdown should have interactionId 0');
+  }, 'pointercancel triggered by HTML5 drag has interactionId 0 and cancels pending pointerdown');
+</script>

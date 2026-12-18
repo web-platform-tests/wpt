@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: input event interactionId for InputEvent vs non-InputEvent</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<textarea id="text"></textarea>
+<input id="cb" type="checkbox">
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const textarea = document.getElementById('text');
+    let inputWasInputEvent = false;
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'keydown' ||
+             entry.name === 'keypress' ||
+             entry.name === 'input' ||
+             entry.name === 'keyup') &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    textarea.addEventListener('keydown', () => { mainThreadBusy(30); }, { once: true });
+    textarea.addEventListener('keypress', () => { mainThreadBusy(30); }, { once: true });
+    textarea.addEventListener('input', e => {
+      inputWasInputEvent = e instanceof InputEvent;
+      mainThreadBusy(30);
+    }, { once: true });
+    textarea.addEventListener('keyup', () => { mainThreadBusy(30); }, { once: true });
+
+    textarea.focus();
+    await new test_driver.Actions()
+      .keyDown('t')
+      .keyUp('t')
+      .send();
+
+    await t.step_wait(
+      () => entries.has('keydown') &&
+            entries.has('keypress') &&
+            entries.has('input') &&
+            entries.has('keyup'),
+      'keydown, keypress, input, and keyup entries should all be reported'
+    );
+
+    assert_true(inputWasInputEvent, 'textarea input event should be an InputEvent instance');
+    assert_equals(textarea.value, 't', 'textarea should contain typed character');
+    assert_greater_than(entries.get('keydown'), 0, 'keydown should have a non-0 interactionId');
+    assert_equals(entries.get('keypress'), entries.get('keydown'), 'keypress should share keydown interactionId');
+    assert_equals(entries.get('input'), entries.get('keydown'), 'InputEvent input should share keydown interactionId');
+    assert_equals(entries.get('keyup'), entries.get('keydown'), 'keyup should share keydown interactionId');
+  }, 'Typing into a textarea gives InputEvent input the same non-0 interactionId as keydown, keypress, and keyup');
+
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const cb = document.getElementById('cb');
+    let inputDispatched = false;
+    let inputWasInputEvent = null;
+    const entries = new Map();
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if ((entry.name === 'click' || entry.name === 'input') &&
+            entry.target === cb &&
+            !entries.has(entry.name)) {
+          entries.set(entry.name, entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    cb.addEventListener('click', () => { mainThreadBusy(30); }, { once: true });
+    cb.addEventListener('input', e => {
+      inputDispatched = true;
+      inputWasInputEvent = e instanceof InputEvent;
+      mainThreadBusy(30);
+    }, { once: true });
+
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: cb })
+      .pointerDown()
+      .pointerUp()
+      .send();
+
+    await t.step_wait(
+      () => entries.has('click'),
+      'click entry for checkbox should be reported'
+    );
+    // Allow an additional paint for any accompanying input entry to flush.
+    await afterNextPaint();
+
+    assert_true(inputDispatched, 'checkbox click should dispatch an input event');
+    assert_false(inputWasInputEvent, 'checkbox input event should not be an InputEvent instance');
+    assert_greater_than(entries.get('click'), 0, 'checkbox click should have a non-0 interactionId');
+    // Note: Chromium and Gecko exclude non-InputEvent input events from Event
+    // Timing altogether, while WebKit reports them with interactionId 0. In
+    // either case, a non-InputEvent input must never receive a non-0 interactionId.
+    if (entries.has('input')) {
+      assert_equals(entries.get('input'), 0, 'non-InputEvent input should receive interactionId 0');
+    }
+  }, 'Non-InputEvent input event from clicking a checkbox never receives a non-0 interactionId');
+</script>

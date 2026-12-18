@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: overlapping chorded keys and repeated keydowns</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<button id="chord-target">Chord keys</button>
+<button id="repeat-target">Repeat key</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('chord-target');
+    const dispatchOrder = [];
+    const keydowns = [];
+    const keyups = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown') {
+          keydowns.push(entry.interactionId);
+        } else if (entry.name === 'keyup') {
+          keyups.push(entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    target.addEventListener('keydown', e => {
+      dispatchOrder.push(`keydown:${e.key}`);
+      mainThreadBusy(30);
+      target.textContent = `down-${e.key}`;
+    });
+
+    target.addEventListener('keyup', e => {
+      dispatchOrder.push(`keyup:${e.key}`);
+      mainThreadBusy(30);
+      target.textContent = `up-${e.key}`;
+    });
+
+    target.focus();
+    await new test_driver.Actions()
+      .keyDown('a')
+      .addTick(50)
+      .addTick()
+      .keyDown('b')
+      .addTick(50)
+      .addTick()
+      .keyUp('a')
+      .addTick(50)
+      .addTick()
+      .keyUp('b')
+      .send();
+
+    await t.step_wait(
+      () => keydowns.length >= 2 && keyups.length >= 2,
+      'Two keydown and two keyup entries should be reported'
+    );
+
+    assert_array_equals(
+      dispatchOrder,
+      ['keydown:a', 'keydown:b', 'keyup:a', 'keyup:b'],
+      'Overlapping keys should dispatch in chorded order'
+    );
+    assert_greater_than(keydowns[0], 0, 'First keydown ("a") should have non-0 interactionId');
+    assert_greater_than(keydowns[1], 0, 'Second keydown ("b") should have non-0 interactionId');
+    assert_not_equals(keydowns[1], keydowns[0], 'Distinct physical keys should have distinct interactionIds');
+    assert_equals(keyups[0], keydowns[0], 'keyup("a") should match keydown("a") interactionId');
+    assert_equals(keyups[1], keydowns[1], 'keyup("b") should match keydown("b") interactionId');
+  }, 'Overlapping chorded keys match each keyup to its corresponding keydown interactionId');
+
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('repeat-target');
+    const dispatchOrder = [];
+    const keydowns = [];
+    const keyups = [];
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'keydown') {
+          keydowns.push(entry.interactionId);
+        } else if (entry.name === 'keyup') {
+          keyups.push(entry.interactionId);
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    target.addEventListener('keydown', e => {
+      dispatchOrder.push(`keydown:${e.key}`);
+      mainThreadBusy(30);
+      target.textContent = `repeat-down-${dispatchOrder.length}`;
+    });
+
+    target.addEventListener('keyup', e => {
+      dispatchOrder.push(`keyup:${e.key}`);
+      mainThreadBusy(30);
+      target.textContent = `repeat-up`;
+    });
+
+    target.focus();
+    await new test_driver.Actions()
+      .keyDown('x')
+      .addTick(50)
+      .addTick()
+      .keyDown('x')
+      .addTick(50)
+      .addTick()
+      .keyUp('x')
+      .send();
+
+    assert_array_equals(
+      dispatchOrder,
+      ['keydown:x', 'keydown:x', 'keyup:x'],
+      'Repeated keydown should dispatch twice before keyup'
+    );
+
+    await t.step_wait(
+      () => keydowns.length >= 2 && keyups.length >= 1,
+      'Both repeated keydowns and final keyup should be reported'
+    );
+
+    assert_greater_than(keydowns[0], 0, 'First keydown should have non-0 interactionId');
+    assert_greater_than(keydowns[1], 0, 'Repeated keydown should have non-0 interactionId');
+    assert_not_equals(keydowns[1], keydowns[0], 'Each repeated keydown should get a distinct interactionId');
+    assert_equals(keyups[0], keydowns[1], 'keyup should match the most recent repeated keydown interactionId');
+  }, 'Repeated keydowns get distinct interactionIds and keyup matches the latest keydown');
+</script>

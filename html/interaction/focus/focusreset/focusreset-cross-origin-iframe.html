@@ -35,7 +35,7 @@ async function createCrossOriginIframe(t) {
   iframe.src = get_host_info().HTTP_REMOTE_ORIGIN + CHILD_PATH;
   const ready = nextMessage(t, iframe, "ready");
   document.body.append(iframe);
-  t.add_cleanup(() => iframe.remove());
+  removeIframeOnCleanup(t, iframe);
   await ready;
   return iframe;
 }

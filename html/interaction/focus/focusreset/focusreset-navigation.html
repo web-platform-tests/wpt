@@ -75,7 +75,7 @@ promise_test(async t => {
   await new Promise(resolve => {
     iframe.onload = resolve;
     document.body.append(iframe);
-    t.add_cleanup(() => iframe.remove());
+    removeIframeOnCleanup(t, iframe);
   });
 
   const childDoc = iframe.contentDocument;

@@ -23,7 +23,7 @@ function createIframe(t) {
     iframe.srcdoc = "<!DOCTYPE html><button id=b>b</button>";
     iframe.onload = () => resolve(iframe);
     document.body.append(iframe);
-    t.add_cleanup(() => iframe.remove());
+    removeIframeOnCleanup(t, iframe);
   });
 }
 

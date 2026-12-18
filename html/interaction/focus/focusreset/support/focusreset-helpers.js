@@ -71,3 +71,18 @@ function createFocusable(t, tagName = 'button', parent = document.body) {
   t.add_cleanup(() => el.remove());
   return el;
 }
+
+// Removes |iframe| when the test |t| finishes, without leaving the window
+// unfocused for the next test: some browsers stop treating the window as
+// focused when a focused iframe is removed.
+function removeIframeOnCleanup(t, iframe) {
+  t.add_cleanup(() => {
+    if (document.activeElement === iframe) {
+      iframe.blur();
+    }
+    iframe.remove();
+    if (!document.hasFocus()) {
+      window.focus();
+    }
+  });
+}

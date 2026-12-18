@@ -16,7 +16,7 @@ function createIframe(t, parent = document.body) {
     iframe.srcdoc = "<!DOCTYPE html><button id=b>b</button><button id=c>c</button>";
     iframe.onload = () => resolve(iframe);
     parent.append(iframe);
-    t.add_cleanup(() => iframe.remove());
+    removeIframeOnCleanup(t, iframe);
   });
 }
 

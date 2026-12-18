@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: performance.eventCounts increments synchronously at processingStart</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<button id="target">Click or type</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.EventCounts, "EventCounts is not supported");
+
+    const target = document.getElementById('target');
+    const beforePointerDown = performance.eventCounts.get('pointerdown');
+    const beforeClick = performance.eventCounts.get('click');
+
+    let duringPointerDown = null;
+    let duringClick = null;
+
+    target.addEventListener('pointerdown', () => {
+      duringPointerDown = performance.eventCounts.get('pointerdown');
+    }, { once: true });
+
+    target.addEventListener('click', () => {
+      duringClick = performance.eventCounts.get('click');
+    }, { once: true });
+
+    await test_driver.click(target);
+
+    assert_equals(
+      duringPointerDown,
+      beforePointerDown + 1,
+      'pointerdown eventCount should be incremented by processingStart (before handler runs)'
+    );
+    assert_equals(
+      duringClick,
+      beforeClick + 1,
+      'click eventCount should be incremented by processingStart (before handler runs)'
+    );
+  }, 'pointerdown and click increment performance.eventCounts synchronously at processingStart');
+
+  promise_test(async t => {
+    assert_implements(window.EventCounts, "EventCounts is not supported");
+
+    const beforeKeyDown = performance.eventCounts.get('keydown');
+    let duringKeyDown = null;
+
+    window.addEventListener('keydown', () => {
+      duringKeyDown = performance.eventCounts.get('keydown');
+    }, { once: true });
+
+    await new test_driver.Actions()
+      .keyDown('a')
+      .keyUp('a')
+      .send();
+
+    assert_equals(
+      duringKeyDown,
+      beforeKeyDown + 1,
+      'keydown eventCount should be incremented by processingStart (before handler runs)'
+    );
+  }, 'keydown increments performance.eventCounts synchronously at processingStart');
+</script>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Largest Contentful Paint: stops reporting at pointerdown processingStart before pointerup</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/largest-contentful-paint-helpers.js></script>
+<div id="initial" style="font-size: 24px;">Initial LCP text content</div>
+<button id="target" style="font-size: 10px;">Go</button>
+<script>
+  promise_test(async t => {
+    assert_implements(window.LargestContentfulPaint, 'LargestContentfulPaint is not implemented');
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported');
+
+    // Wait for the initial LCP entry to be reported and settle.
+    const initialEntries = await withTimeout(
+      t,
+      observeLCP({ id: 'initial' }, { settleMs: 100 }),
+      'Initial LCP entry was not observed'
+    );
+    assert_equals(initialEntries[initialEntries.length - 1].id, 'initial');
+
+    const postInputLcpEntries = [];
+    const lcpObserver = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.id === 'huge') {
+          postInputLcpEntries.push(entry);
+        }
+      }
+    });
+    lcpObserver.observe({ type: 'largest-contentful-paint' });
+
+    const target = document.getElementById('target');
+    const pointerDownHandled = new Promise(resolve => {
+      target.addEventListener('pointerdown', () => {
+        // Synchronously add a much larger LCP candidate while pointerdown is
+        // still held down (after processingStart, before pointerup / flush).
+        const huge = document.createElement('div');
+        huge.id = 'huge';
+        huge.style.fontSize = '64px';
+        huge.textContent = 'Much larger text candidate added during pointerdown';
+        document.body.appendChild(huge);
+        resolve();
+      }, { once: true });
+    });
+
+    const raf = () => new Promise(resolve => requestAnimationFrame(resolve));
+    let pointerIsDown = false;
+    try {
+      await new test_driver.Actions()
+        .pointerMove(0, 0, { origin: target })
+        .pointerDown()
+        .send();
+      pointerIsDown = true;
+      await pointerDownHandled;
+
+      // Allow multiple paints while pointerdown is still pending (before pointerup
+      // resolves interactionId or flushes first-input).
+      await raf();
+      await raf();
+      await new Promise(resolve => t.step_timeout(resolve, 200));
+      await raf();
+
+      assert_equals(
+        postInputLcpEntries.length,
+        0,
+        'LCP should stop observing at pointerdown processingStart, before pointerup / first-input flush'
+      );
+    } finally {
+      lcpObserver.disconnect();
+      if (pointerIsDown) {
+        await new test_driver.Actions().pointerUp().send();
+      }
+    }
+  }, 'LCP stops reporting new candidates at pointerdown processingStart even while pointerdown is held before pointerup');
+</script>

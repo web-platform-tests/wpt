@@ -14,11 +14,11 @@
   async function waitForFirstContentfulPaint(maxFrames) {
     for (let i = 0; i < maxFrames; ++i) {
       if (performance.getEntriesByName('first-contentful-paint').length > 0) {
-        return true;
+        return performance.getEntriesByName('first-contentful-paint')[0];
       }
       await waitForAnimationFrames(1);
     }
-    return performance.getEntriesByName('first-contentful-paint').length > 0;
+    return performance.getEntriesByName('first-contentful-paint')[0] || null;
   }
 
   async function waitForFontFaceLoading(family, maxFrames) {
@@ -34,6 +34,14 @@
         f => f.family.replace(/['"]/g, '') === family);
   }
 
+  function describeFontResource(id) {
+    const entry = performance.getEntriesByType('resource').find(e => e.name.includes(id));
+    if (!entry) {
+      return 'resource=none';
+    }
+    return `status=${entry.responseStatus}, bytes=${entry.encodedBodySize}, dur=${Math.round(entry.duration)}ms`;
+  }
+
   promise_test(async t => {
     assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
     if (document.readyState !== 'complete') {
@@ -42,7 +50,8 @@
 
     await assertNoFirstContentfulPaint(t);
 
-    const url = `/fonts/Ahem.ttf?id=${token()}&pipe=header(Cache-Control,no-store)|trickle(d1.5)`;
+    const id = token();
+    const url = `/fonts/Ahem.ttf?pipe=trickle(d1.5)&id=${id}`;
     const style = document.createElement('style');
     style.textContent = `
       @font-face {
@@ -55,6 +64,7 @@
         font-size: 20px;
       }
     `;
+    const injectTime = performance.now();
     document.head.appendChild(style);
 
     const main = document.createElement('div');
@@ -65,18 +75,40 @@
 
     const face = await waitForFontFaceLoading('BlockedFont', 5);
     assert_not_equals(face, undefined, 'Expected BlockedFont in document.fonts.');
+
+    let loadError = null;
+    const settled = face.loaded.catch(err => {
+      loadError = `${err.name}: ${err.message}`;
+    });
+    t.add_cleanup(() => settled);
+
+    if (face.status === 'error') {
+      await settled;
+    }
     assert_equals(face.status, 'loading',
-        'Expected BlockedFont to be loading before checking FCP.');
+        `Expected BlockedFont to be loading before checking FCP (${loadError || describeFontResource(id)}).`);
 
     await waitForAnimationFrames(3);
-    assert_equals(face.status, 'loading',
-        'Expected BlockedFont to still be in its font block period.');
-    assert_equals(performance.getEntriesByName('first-contentful-paint').length, 0,
-        'FCP should not fire while text is hidden during the font block period.');
+    const statusDuringBlock = face.status;
+    const earlyEntry = performance.getEntriesByName('first-contentful-paint')[0] || null;
 
-    await face.loaded;
-    assert_equals(face.status, 'loaded', 'Expected BlockedFont to finish loading.');
-    assert_true(await waitForFirstContentfulPaint(30),
+    // Wait for the delayed font request to finish before asserting so we capture
+    // whether it actually loaded and avoid leaving a dangling fetch between tests.
+    await settled;
+    const loadDoneTime = performance.now();
+
+    assert_equals(statusDuringBlock, 'loading',
+        `Expected BlockedFont to still be in its font block period (${loadError || describeFontResource(id)}).`);
+    assert_equals(face.status, 'loaded',
+        `Expected BlockedFont to finish loading (${loadError || describeFontResource(id)}).`);
+    assert_equals(earlyEntry, null,
+        `FCP should not fire while text is hidden during the font block period ` +
+        `(earlyStart=${earlyEntry ? Math.round(earlyEntry.startTime) : 'none'}ms, ` +
+        `inject=${Math.round(injectTime)}ms, loaded=${Math.round(loadDoneTime)}ms, ` +
+        `${describeFontResource(id)}).`);
+
+    const entry = await waitForFirstContentfulPaint(30);
+    assert_not_equals(entry, null,
         'FCP should fire once the blocked web font finishes loading.');
   }, 'FCP does not fire while text is in its font block period, and fires once the font loads.');
 </script>

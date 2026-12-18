@@ -57,9 +57,11 @@ promise_test(async t => {
       });
     });
   });
+  // button.remove() queued the mutation observer microtask before
+  // queueMicrotask() did.
   assert_array_equals(order, [
-    "microtask",
     "mutationobserver",
+    "microtask",
     "raf1",
     "focusreset",
     "raf2",

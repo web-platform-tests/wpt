@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Text shaping must continue across inline box boundaries with 'vertical-align: 0'</title>
+<link rel=match href="reference/boundary-shaping-001.ref.html">
+<link rel=help href="https://drafts.csswg.org/css-text-3/#boundary-shaping">
+<link rel=help href="https://drafts.csswg.org/css-inline-3/#propdef-vertical-align">
+<link rel=help href="https://github.com/w3c/csswg-drafts/issues/13277">
+<meta name="assert" content="Zero is the initial baseline-shift, so 'vertical-align: 0' preserves the ffi ligature.">
+<style>
+@font-face {
+  font-family: test;
+  src: url(resources/LinLibertine_Re-4.7.5.woff);
+}
+body {
+  font: 36px test;
+}
+span {
+  vertical-align: 0;
+}
+</style>
+of<span>f</span>ice

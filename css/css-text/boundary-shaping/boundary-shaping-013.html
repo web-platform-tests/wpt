@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Text shaping must break at inline box boundaries with 'baseline-source: last'</title>
+<link rel=match href="reference/boundary-shaping-008.ref.html">
+<link rel=help href="https://drafts.csswg.org/css-text-3/#boundary-shaping">
+<link rel=help href="https://drafts.csswg.org/css-inline-3/#propdef-baseline-source">
+<link rel=help href="https://github.com/w3c/csswg-drafts/issues/13277">
+<meta name="assert" content="A non-initial baseline-source breaks the ffi ligature even though it does not affect the inline box's alignment.">
+<style>
+@font-face {
+  font-family: test;
+  src: url(resources/LinLibertine_Re-4.7.5.woff);
+}
+body {
+  font: 36px test;
+}
+span {
+  baseline-source: last;
+}
+</style>
+of<span>f</span>ice

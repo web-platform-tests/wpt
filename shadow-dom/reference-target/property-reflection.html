@@ -4,10 +4,6 @@
   <script src="/html/resources/common.js"></script>
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
-  <script src="/resources/testdriver.js"></script>
-  <script src="/resources/testdriver-vendor.js"></script>
-  <script src="/resources/testdriver-actions.js"></script>
-  <script src="/wai-aria/scripts/aria-utils.js"></script>
   <script src="resources/property-reflection-helper.js"></script>
 </head>
 <body>
@@ -45,9 +41,9 @@
     }
     for(let referencing_element_type of element_types) {
       for(let referenced_element_type of element_types) {
-        test_property_reflection(append_test_declaratively_with_invalid_id, referencing_element_type, referenced_element_type, "form", "form", Behavior.IsNull);
-        test_property_reflection(append_test_declaratively_with_invalid_id, referencing_element_type, referenced_element_type, "list", "list", Behavior.IsNull);
-        test_property_reflection(append_test_declaratively_with_invalid_id, referencing_element_type, referenced_element_type, "for", "control", Behavior.IsNull);
+        test_property_reflection(append_test_declaratively_with_invalid_id, " that has an invalid ID", referencing_element_type, referenced_element_type, "form", "form", Behavior.IsNull);
+        test_property_reflection(append_test_declaratively_with_invalid_id, " that has an invalid ID", referencing_element_type, referenced_element_type, "list", "list", Behavior.IsNull);
+        test_property_reflection(append_test_declaratively_with_invalid_id, " that has an invalid ID", referencing_element_type, referenced_element_type, "for", "control", Behavior.IsNull);
       }
     }
 

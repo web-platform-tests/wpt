@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>.labels keeps working across garbage collection when the labels cross shadow roots with reference targets</title>
-<link rel="help" href="https://github.com/WICG/webcomponents/blob/gh-pages/proposals/reference-target-explainer.md">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-lfe-labels">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/common/gc.js"></script>
@@ -54,7 +54,7 @@ promise_test(async t => {
   assert_equals(labels.length, 1, "length after GC");
   const label = labels[0];
   assert_true(label instanceof HTMLLabelElement, "item after GC");
-  label.remove();
+  label.htmlFor = "missing";
   assert_equals(labels.length, 0, "labels is still live after GC");
 }, ".labels across shadow roots keeps working across GC");
 
@@ -84,7 +84,9 @@ promise_test(async t => {
 
   await collect(t);
 
-  assert_equals(labels.length, 0, "length after GC");
-  assert_equals(labels[0], undefined, "item after GC");
+  // Labeled controls don't depend on being connected, so the label still labels
+  // the input in the disconnected tree, as without reference targets.
+  assert_equals(labels.length, 1, "length after GC");
+  assert_true(labels[0] instanceof HTMLLabelElement, "item after GC");
 }, ".labels keeps working after its whole tree is removed from the document and only the list is referenced");
 </script>

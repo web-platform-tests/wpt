@@ -4,10 +4,6 @@
 <head>
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
-  <script src="/resources/testdriver.js"></script>
-  <script src="/resources/testdriver-vendor.js"></script>
-  <script src="/resources/testdriver-actions.js"></script>
-  <script src="/wai-aria/scripts/aria-utils.js"></script>
 </head>
 
 <body>
@@ -35,9 +31,14 @@
 
   <script>
     function testCommandFor(popoverId, buttonId, name) {
-      test(function () {
+      test(function (t) {
         const xPopover = document.getElementById(popoverId);
         const popover = xPopover.shadowRoot.getElementById("popover");
+        t.add_cleanup(() => {
+          if (xPopover.matches(":popover-open")) xPopover.hidePopover();
+          if (popover.matches(":popover-open")) popover.hidePopover();
+          xPopover.shadowRoot.referenceTarget = "popover";
+        });
 
         let xPopoverShowCount = 0;
         xPopover.addEventListener('beforetoggle', (e) => {
@@ -46,12 +47,12 @@
           // xPopover itself.
           if (e.composedPath()[0] === xPopover && e.newState === "open")
             ++xPopoverShowCount;
-        });
+        }, {signal: t.get_signal()});
         let popoverShowCount = 0;
         popover.addEventListener('beforetoggle', (e) => {
           if (e.composedPath()[0] === popover && e.newState === "open")
             ++popoverShowCount;
-        });
+        }, {signal: t.get_signal()});
 
         const toggleButton = document.getElementById(buttonId);
         toggleButton.click();
@@ -65,7 +66,7 @@
         toggleButton.click();
         assert_equals(xPopoverShowCount, 1, "host should be toggled if reference target is null");
         assert_equals(popoverShowCount, 1, "inner element should not be toggled if reference target is null");
-        popover.hidePopover();
+        xPopover.hidePopover();
 
         // Setting referenceTarget to empty string means the idref is treated as invalid.
         xPopover.shadowRoot.referenceTarget = "";

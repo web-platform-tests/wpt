@@ -24,3 +24,18 @@ promise_test(async t => {
   target.append(document.createElement("span"));
   assert_array_equals(observer.takeRecords(), [], "records after mutation observers are notified");
 }, "A subtree moved out of an observed subtree by moveBefore() is observed until mutation observers are notified");
+
+test(() => {
+  const root = document.createElement("div");
+  const oldParent = root.appendChild(document.createElement("div"));
+  const newParent = root.appendChild(document.createElement("div"));
+  const target = oldParent.appendChild(document.createElement("div"));
+  const observer = new MutationObserver(() => {});
+  observer.observe(oldParent, { childList: true, subtree: true });
+
+  newParent.moveBefore(target, null);
+  observer.disconnect();
+  target.append(document.createElement("span"));
+
+  assert_array_equals(observer.takeRecords(), []);
+}, "disconnect() stops observing a subtree moved out of an observed subtree by moveBefore()");

@@ -54,7 +54,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.tools_unittest']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   - task: UsePythonVersion@0
     inputs:
@@ -70,7 +70,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.tools_unittest']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   - task: UsePythonVersion@0
     inputs:
@@ -86,7 +86,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.wptrunner_unittest']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   - task: UsePythonVersion@0
     inputs:
@@ -102,7 +102,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.wptrunner_unittest']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   - task: UsePythonVersion@0
     inputs:
@@ -118,7 +118,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.wpt_integration']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   # full checkout required
   - task: UsePythonVersion@0
@@ -136,7 +136,7 @@ jobs:
   dependsOn: decision
   condition: dependencies.decision.outputs['test_jobs.wpt_integration']
   pool:
-    vmImage: 'macOS-14'
+    vmImage: 'macOS-15'
   steps:
   # full checkout required
   - task: UsePythonVersion@0

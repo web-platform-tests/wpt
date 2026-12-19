@@ -529,3 +529,23 @@ def test_firefox_android_download_unsupported_arch(mocked_get_artifact, tmp_path
             firefox_android.download(dest=str(tmp_path))
 
     mocked_get_artifact.assert_not_called()
+
+
+@mock.patch('subprocess.check_output')
+def test_tab_version(mocked_check_output):
+    tab = browser.Tab(logger)
+
+    mocked_check_output.return_value = b'kingmaker 0.1.3202 (commit 436f420822e8)\n'
+    assert tab.version(binary='kingmaker') == '0.1.3202'
+
+
+@mock.patch('subprocess.check_output')
+def test_tab_version_errors(mocked_check_output):
+    tab = browser.Tab(logger)
+
+    # No binary
+    assert tab.version() is None
+
+    # `kingmaker --version` returns gibberish
+    mocked_check_output.return_value = b'gibberish'
+    assert tab.version(binary='kingmaker') is None

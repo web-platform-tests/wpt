@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Performance Paint Timing Test: FCP fires during font-display: swap load</title>
+<link rel="help" href="https://w3c.github.io/paint-timing/#contentful">
+<link rel="help" href="https://github.com/w3c/paint-timing/pull/154">
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="../resources/utils.js"></script>
+<script>
+  setup({"hide_test_state": true});
+
+  async function waitForFirstContentfulPaint(maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+        return performance.getEntriesByName('first-contentful-paint')[0];
+      }
+      await waitForAnimationFrames(1);
+    }
+    return performance.getEntriesByName('first-contentful-paint')[0] || null;
+  }
+
+  async function waitForFontFaceLoading(family, maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      const face = [...document.fonts].find(
+          f => f.family.replace(/['"]/g, '') === family);
+      if (face && face.status !== 'unloaded') {
+        return face;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return [...document.fonts].find(
+        f => f.family.replace(/['"]/g, '') === family);
+  }
+
+  function describeFontResource(id) {
+    const entry = performance.getEntriesByType('resource').find(e => e.name.includes(id));
+    if (!entry) {
+      return 'resource=none';
+    }
+    return `status=${entry.responseStatus}, bytes=${entry.encodedBodySize}, dur=${Math.round(entry.duration)}ms`;
+  }
+
+  promise_test(async t => {
+    assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
+    if (document.readyState !== 'complete') {
+      await new Promise(r => window.addEventListener('load', r, {once: true}));
+    }
+
+    await assertNoFirstContentfulPaint(t);
+
+    const id = token();
+    const url = `/fonts/Ahem.ttf?pipe=trickle(d1.5)&id=${id}`;
+    const style = document.createElement('style');
+    style.textContent = `
+      @font-face {
+        font-family: SwapFont;
+        src: url('${url}');
+        font-display: swap;
+      }
+      #main {
+        font-family: SwapFont, sans-serif;
+        font-size: 20px;
+      }
+    `;
+    const injectTime = performance.now();
+    document.head.appendChild(style);
+
+    const main = document.createElement('div');
+    main.id = 'main';
+    main.textContent = 'Hello';
+    document.body.appendChild(main);
+    main.getBoundingClientRect();
+
+    const face = await waitForFontFaceLoading('SwapFont', 5);
+    assert_not_equals(face, undefined, 'Expected SwapFont in document.fonts.');
+
+    let loadError = null;
+    const settled = face.loaded.catch(err => {
+      loadError = `${err.name}: ${err.message}`;
+    });
+    t.add_cleanup(() => settled);
+
+    if (face.status === 'error') {
+      await settled;
+    }
+    assert_equals(face.status, 'loading',
+        `Expected SwapFont to be loading before checking FCP (${loadError || describeFontResource(id)}).`);
+
+    const entry = await waitForFirstContentfulPaint(30);
+    const statusAtFcp = face.status;
+
+    assert_not_equals(entry, null,
+        'FCP should fire using fallback text while a font-display: swap web font loads.');
+    assert_equals(statusAtFcp, 'loading',
+        `Expected SwapFont to still be loading when FCP fired ` +
+        `(fcp=${Math.round(entry.startTime)}ms, inject=${Math.round(injectTime)}ms, ` +
+        `${loadError || describeFontResource(id)}).`);
+  }, 'FCP fires with fallback text while a font-display: swap web font is still loading.');
+</script>
+</body>

@@ -4,9 +4,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from webdriver import error
 
 from ..executors import base
-from ..executors.executorchrome import ChromeDriverTestharnessExecutor
+from ..executors.executorchrome import (
+    ChromeDriverLeakProtocolPart,
+    ChromeDriverTestharnessExecutor,
+)
 from ..executors.executoredge import EdgeDriverTestharnessExecutor
 from ..executors.executorwebdriver import WebDriverTestharnessExecutor
 
@@ -66,3 +70,18 @@ def test_reused_chrome_test_window_focus(webdriver_browser):
         mock.call.cdp.execute_cdp_command("Page.resetNavigationHistory"),
         mock.call.cdp.execute_cdp_command("Page.bringToFront"),
     ]
+
+
+@pytest.mark.parametrize("message, raises", [
+    ("unhandled inspector error: Failed to run leak detection", False),
+    ("unhandled inspector error: something else", True),
+])
+def test_chrome_leak_check_failed_detection(message, raises):
+    leak = ChromeDriverLeakProtocolPart(mock.Mock())
+    leak.parent.cdp.execute_cdp_command.side_effect = (
+        error.UnknownErrorException(message=message))
+    if raises:
+        with pytest.raises(error.UnknownErrorException):
+            leak.check()
+    else:
+        assert leak.check() is None

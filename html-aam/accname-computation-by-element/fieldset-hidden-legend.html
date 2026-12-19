@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>HTML-AAM Accessible Name Tests: fieldset with hidden legend</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#fieldset-element-accessible-name-computation">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<h1>Accname tests for hidden elements that would otherwise provide names to an associated element</h1>
+<p>These tests are a complement to <a href="https://github.com/w3c/html-aam/pull/533">w3c/html-aam#533</a>.</p>
+
+<h2>Fieldset with hidden legend</h2>
+<fieldset
+  class="ex-label"
+  data-testname="Fieldset with hidden legend"
+  data-expectedlabel=""
+>
+  <legend hidden>Hidden legend</legend>
+</fieldset>
+
+<h2>Fieldset with two legends, the first hidden</h2>
+<fieldset
+  class="ex-label"
+  data-testname="Fieldset with two legends, the first hidden"
+  data-expectedlabel="Visible legend"
+>
+  <legend hidden>Hidden legend</legend>
+  <legend>Visible legend</legend>
+</fieldset>
+
+<script>
+AriaUtils.verifyLabelsBySelector(".ex-label");
+</script>
+
+</body>
+</html>

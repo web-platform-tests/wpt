@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang=en>
+<head>
+  <title>Tentative: HTML-AAM Minimum Role Verification Tests: section</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#minimum-role">
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-section">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests minimum computedrole mappings defined in <a href="https://w3c.github.io/html-aam/#minimum-role">HTML-AAM</a> (<a href="https://github.com/w3c/html-aam/pull/454">HTML-AAM PR #454</a>), where the returned computed role for generic elements is expected to change based on the generic elements having attributes that would require the element no longer be generic, and potentially ignored by browsers.</p>
+
+<!-- el-section - an unnamed section element is a generic, not a region. so when unnamed it would have a minimum role applied -->
+<section data-testname="el-section-draggable-attr" data-expectedrole="group" draggable class="ex">unnamed section with draggable attribute.</section>
+
+
+<!--
+  The following tests do not meet the conditions for a minimum role change
+-->
+<!-- implicit non-generic or none/presentational role, so minimum role does not apply -->
+<section data-testname="el-section-named-draggable-attr" data-expectedrole="region" aria-label="test" draggable class="ex">named section with draggable attribute.</section>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

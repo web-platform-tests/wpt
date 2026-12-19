@@ -17,8 +17,11 @@ from pywebsocket3.handshake.base import AbortedByUserException
 if importlib.util.find_spec('aioquic'):
     has_aioquic = True
     from aioquic.h3.connection import H3Connection
+    from aioquic.quic.configuration import QuicConfiguration
+    from aioquic.quic.connection import QuicConnection
     from aioquic.quic.events import ConnectionTerminated
     from aioquic.quic.events import StreamReset
+    from aioquic.quic.stream import QuicStream
 
     from .. import h3_wptserve_adapter
     from .. import websocket_h3_server
@@ -73,6 +76,9 @@ def _make_websocket_connect_event(stream_id=7):
 def _make_websocket_h3_protocol():
     protocol = object.__new__(websocket_h3_server.WebSocketH3Protocol)
     protocol._extra_handler_paths = []
+    protocol._paused_receive_credit = set()
+    protocol._stream_limit_writer_installed = False
+    protocol._write_waiters = {}
     return protocol
 
 
@@ -166,7 +172,13 @@ class WebSocketH3ServerTest(unittest.TestCase):
 
     @pytest.mark.skipif(not has_aioquic, reason='not having aioquic')
     def test_websocket_connect_sends_handshake_response(self):
-        """A WebSocket CONNECT request sends the handshake response and starts."""
+        self._assert_websocket_connect_sends_handshake_response(use_h3_flow_control_overrides=False)
+
+    @pytest.mark.skipif(not has_aioquic, reason='not having aioquic')
+    def test_websocket_connect_applies_flow_control_before_sending_response(self):
+        self._assert_websocket_connect_sends_handshake_response(use_h3_flow_control_overrides=True)
+
+    def _assert_websocket_connect_sends_handshake_response(self, *, use_h3_flow_control_overrides):
         dispatcher = SimpleNamespace(get_handler_suite=lambda path: object())
 
         class FakeHandshaker:
@@ -178,13 +190,28 @@ class WebSocketH3ServerTest(unittest.TestCase):
                 self.request.headers_out['sec-websocket-protocol'] = 'chat'
                 self.request.extra_headers.append(('x-extra', 'value'))
                 self.request.connection.write(b'early-data')
+                if use_h3_flow_control_overrides:
+                    self.request.configure_h3_flow_control(
+                        pause_credit_until_first_read=True,
+                        wait_for_write_packetization=True,
+                    )
 
         async def run():
             protocol = _make_protocol_for_websocket_connect()
+
+            def pause_credit(stream_id):
+                self.assertEqual(stream_id, 7)
+                self.assertFalse(protocol._http.headers)
+
+            protocol.pause_receive_credit = mock.Mock(side_effect=pause_credit)
             websocket_h3_server.WebSocketH3Protocol._handle_websocket_connect(
                 protocol, _make_websocket_connect_event())
             await asyncio.gather(*(task for task in asyncio.all_tasks()
                                    if task is not asyncio.current_task()))
+            if use_h3_flow_control_overrides:
+                protocol.pause_receive_credit.assert_called_once_with(7)
+            else:
+                protocol.pause_receive_credit.assert_not_called()
             return protocol
 
         with mock.patch.object(websocket_h3_server.dispatch, 'Dispatcher',
@@ -206,6 +233,10 @@ class WebSocketH3ServerTest(unittest.TestCase):
             False,
         )])
         self.assertIn(7, protocol._sessions)
+        self.assertEqual(
+            protocol._sessions[7].request.connection.wait_for_write_packetization,
+            use_h3_flow_control_overrides,
+        )
         self.assertEqual(protocol._http.data, [(7, b'early-data', False)])
         start.assert_called_once_with()
         protocol._sessions[7].abort()
@@ -831,6 +862,102 @@ class WebSocketH3ServerTest(unittest.TestCase):
                 self.assertEqual(protocol._http.data, [(7, b'hello', False)])
             finally:
                 session.abort()
+
+        asyncio.run(run())
+
+    @pytest.mark.skipif(not has_aioquic, reason='not having aioquic')
+    def test_receive_credit_resumes_when_handler_starts_reading(self):
+        async def run():
+            quic = QuicConnection(configuration=QuicConfiguration())
+            protocol = websocket_h3_server.WebSocketH3Protocol(quic)
+            session = websocket_h3_session._WebSocketH3Session(
+                protocol, 0, websocket_h3_server.H3Headers([]),
+                SimpleNamespace(), asyncio.get_running_loop())
+            session.request.configure_h3_flow_control(
+                pause_credit_until_first_read=True)
+            session.apply_flow_control()
+
+            def exhausted_stream(stream_id):
+                stream = QuicStream(stream_id, max_stream_data_local=16)
+                stream.receiver.highest_offset = 16
+                return stream
+
+            opted_in = exhausted_stream(0)
+            ordinary = exhausted_stream(4)
+            builder = mock.Mock()
+            quic._write_stream_limits(builder, None, opted_in)
+            self.assertEqual(opted_in.max_stream_data_local, 16)
+            builder.start_frame.assert_not_called()
+            quic._write_stream_limits(builder, None, ordinary)
+            self.assertEqual(ordinary.max_stream_data_local, 32)
+
+            def transmit():
+                quic._write_stream_limits(builder, None, opted_in)
+                session.feed_data(b'x' * 24)
+
+            try:
+                with mock.patch.object(protocol, 'transmit', side_effect=transmit) as send:
+                    data = await asyncio.wait_for(
+                        asyncio.to_thread(session.request.connection.read, 24), 2)
+                    self.assertEqual(data, b'x' * 24)
+                    self.assertEqual(opted_in.max_stream_data_local, 32)
+                    session.close()
+                    self.assertEqual(session.request.connection.read(1), b'')
+                    send.assert_called_once()
+            finally:
+                session.abort()
+
+        asyncio.run(run())
+
+    @pytest.mark.skipif(not has_aioquic, reason='not having aioquic')
+    def test_only_opted_in_writes_wait_for_packetization(self):
+        async def run():
+            quic = QuicConnection(configuration=QuicConfiguration())
+            protocol = websocket_h3_server.WebSocketH3Protocol(quic)
+            for stream_id in (0, 4):
+                quic._streams[stream_id] = QuicStream(stream_id)
+                protocol._sessions[stream_id] = websocket_h3_session._WebSocketH3Session(
+                    protocol, stream_id, websocket_h3_server.H3Headers([]),
+                    SimpleNamespace(), asyncio.get_running_loop())
+            protocol._http = mock.Mock()
+            protocol._http.handle_event.return_value = []
+            protocol._http.send_data.side_effect = (
+                lambda stream_id, data, end_stream: quic._streams[stream_id].sender.write(data))
+            session = protocol._sessions[0]
+            session.request.configure_h3_flow_control(wait_for_write_packetization=True)
+            session.apply_flow_control()
+            connection = session.request.connection
+            connection.finish_handshake()
+            other = protocol._sessions[4].request.connection
+            other.finish_handshake()
+            sender = quic._streams[0].sender
+
+            with mock.patch.object(websocket_h3_server.QuicConnectionProtocol, 'transmit'):
+                write = asyncio.create_task(connection._async_write(b'hello'))
+                await asyncio.sleep(0)
+                sender.get_frame(5, max_offset=2)
+                protocol.transmit()
+                self.assertFalse(write.done())
+                await asyncio.wait_for(other._async_write(b'other stream'), 2)
+                self.assertFalse(write.done())
+
+                sender.get_frame(5, max_offset=5)
+                protocol.transmit()
+                await asyncio.wait_for(write, 2)
+
+                cancelled = asyncio.create_task(connection._async_write(b'cancelled'))
+                await asyncio.sleep(0)
+                cancelled.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await cancelled
+                self.assertFalse(protocol._write_waiters)
+
+                blocked = asyncio.create_task(connection._async_write(b'blocked'))
+                await asyncio.sleep(0)
+                protocol.quic_event_received(StreamReset(error_code=0, stream_id=0))
+                with self.assertRaises(OSError):
+                    await asyncio.wait_for(blocked, 2)
+                self.assertFalse(protocol._write_waiters)
 
         asyncio.run(run())
 

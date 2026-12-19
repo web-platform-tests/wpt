@@ -72,16 +72,20 @@ def test_reused_chrome_test_window_focus(webdriver_browser):
     ]
 
 
-@pytest.mark.parametrize("message, raises", [
-    ("unhandled inspector error: Failed to run leak detection", False),
-    ("unhandled inspector error: something else", True),
-])
-def test_chrome_leak_check_failed_detection(message, raises):
+def make_failing_leak_part(message):
     leak = ChromeDriverLeakProtocolPart(mock.Mock())
     leak.parent.cdp.execute_cdp_command.side_effect = (
         error.UnknownErrorException(message=message))
-    if raises:
-        with pytest.raises(error.UnknownErrorException):
-            leak.check()
-    else:
-        assert leak.check() is None
+    return leak
+
+
+def test_chrome_leak_check_failed_detection_is_inconclusive():
+    leak = make_failing_leak_part(
+        "unhandled inspector error: Failed to run leak detection")
+    assert leak.check() is None
+
+
+def test_chrome_leak_check_other_error_raises():
+    leak = make_failing_leak_part("unhandled inspector error: something else")
+    with pytest.raises(error.UnknownErrorException):
+        leak.check()

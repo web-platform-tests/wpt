@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a refused WebAssembly derived artifact reuse still yields a correct module</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<body>
+<script type="module">
+// https://wicg.github.io/cross-origin-storage/#derived-artifacts
+//
+// Reusing a derived artifact with page-chosen inputs under another top-level
+// site is charged to that site's cross-site lookup budget. When the charge is
+// refused, "determine derived artifact reuse" returns false, and the user
+// agent computes the artifact anew, as if none existed. Non-default compile
+// options are page-chosen. This test compiles one module with such options
+// under this document's top-level site, then compiles it the same way under
+// another one whose budget covers its read and nothing more, so any reuse
+// there is refused, and checks that the module it gets is still the one its
+// options describe.
+//
+// The test sets the budget through the "Set Cross-Origin Storage limits"
+// WebDriver command (https://wicg.github.io/cross-origin-storage/#automation).
+// The list-scoped write relies on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origin.
+import {jsStringBuiltinsModule, runWasm, store} from '../resources/derived-artifacts.mjs';
+
+const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+const OPTIONS = {builtins: ['js-string']};
+const WITH_OPTIONS = {imports: [], value: 4};
+const WITHOUT_OPTIONS = {imports: ['wasm:js-string length'], value: -1};
+
+function assertModule(actual, expected, description) {
+  assert_array_equals(actual.imports, expected.imports, `${description}: imports`);
+  assert_equals(actual.value, expected.value, `${description}: result`);
+}
+
+promise_test(async t => {
+  // One read on the other site, and no lookup left for a reuse.
+  await cosAutomationSetup(t, {maxLookups: 1});
+  const value = await store(jsStringBuiltinsModule(), [HTTPS_NOTSAMESITE_ORIGIN]);
+
+  const [here] = await runWasm(value, [OPTIONS]);
+  assert_implements_optional(here.imports.length === 0, 'JS String Builtins');
+  assertModule(here, WITH_OPTIONS, 'this site, with the options');
+
+  const result = await cosRunTopLevel(
+    t, HTTPS_NOTSAMESITE_ORIGIN, MODULE, 'runWasm', [value, [OPTIONS, {}]]);
+  assert_true(result.ok,
+    `the read on the other site is disclosed (got ${result.name}: ${result.message})`);
+  assertModule(result.value[0], WITH_OPTIONS,
+    'other site, with the options, after its reuse was refused');
+  assertModule(result.value[1], WITHOUT_OPTIONS, 'other site, with default options');
+}, 'a refused reuse of a module compiled with non-default options still yields the module its options describe');
+</script>
+</body>

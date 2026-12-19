@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: eligibility probe</title>
+<!--
+  Calls getFileHandle() for a read, a create request, and an invalid hash, and
+  posts the outcomes to its parent. Embedded by resources/cos-opaque-top-level.html.
+-->
+<script>
+async function probe(hash, options) {
+  try {
+    await navigator.crossOriginStorage.getFileHandle(hash, options);
+    return {ok: true};
+  } catch (e) {
+    return {ok: false, name: e.name, message: e.message};
+  }
+}
+
+(async () => {
+  const valid = {algorithm: 'SHA-256', value: 'a'.repeat(64)};
+  const invalid = {algorithm: 'SHA-256', value: 'not hex'};
+  parent.postMessage({
+    exposed: 'crossOriginStorage' in navigator,
+    read: await probe(valid),
+    create: await probe(valid, {create: true}),
+    invalid: await probe(invalid),
+  }, '*');
+})();
+</script>

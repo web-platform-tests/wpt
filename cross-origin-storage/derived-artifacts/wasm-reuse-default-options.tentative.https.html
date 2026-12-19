@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: reusing a WebAssembly derived artifact without page-chosen inputs is free</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<body>
+<script type="module">
+// https://wicg.github.io/cross-origin-storage/#derived-artifacts
+//
+// "determine derived artifact reuse" lets a site reuse an artifact computed
+// under another top-level site without a charge when the artifact has no
+// page-chosen inputs, once the site has read every source itself. A module
+// compiled with default options has none. This test compiles one module with
+// default options under this document's top-level site, then compiles it the
+// same way several times under another one, and checks that the other site
+// can still read the module afterwards.
+//
+// The other site makes two charged lookups, both reads. The test sets the
+// budget to exactly that through the "Set Cross-Origin Storage limits"
+// WebDriver command (https://wicg.github.io/cross-origin-storage/#automation),
+// so a user agent that charged any of the reuses would use it up before the
+// final read, which would be refused as a miss. A user agent that reuses
+// nothing charges nothing, so the test holds for it as well.
+//
+// The list-scoped write relies on the companion .sub.headers file, whose
+// Cross-Origin-Storage-Allow-Origin ceiling names the alt-site origin.
+import {jsStringBuiltinsModule, runWasm, store} from '../resources/derived-artifacts.mjs';
+
+const MODULE = '/cross-origin-storage/resources/derived-artifacts.mjs';
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+// Without `builtins`, the import is left to the import object.
+const EXPECTED = {imports: ['wasm:js-string length'], value: -1};
+// Two reads.
+const MAX_LOOKUPS = 2;
+// Enough compiles that charging any reuse would exceed MAX_LOOKUPS.
+const COMPILES = 4;
+
+function runIn(ctx, value, optionsList) {
+  return ctx.execute_script(async (path, value, optionsList) => {
+    try {
+      const module = await import(path);
+      return {ok: true, value: await module.runWasm(value, optionsList)};
+    } catch (e) {
+      return {ok: false, name: e.name, message: e.message};
+    }
+  }, [MODULE, value, optionsList]);
+}
+
+function assertModule(actual, description) {
+  assert_array_equals(actual.imports, EXPECTED.imports, `${description}: imports`);
+  assert_equals(actual.value, EXPECTED.value, `${description}: result`);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: MAX_LOOKUPS});
+  const value = await store(jsStringBuiltinsModule(), [HTTPS_NOTSAMESITE_ORIGIN]);
+
+  // This site computes the artifact, so compiles on the other site are
+  // cross-site reuses.
+  const [here] = await runWasm(value, [{}]);
+  assertModule(here, 'this site');
+
+  const there = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const first = await runIn(there, value, Array(COMPILES).fill({}));
+  assert_true(first.ok,
+    `the first read on the other site is disclosed (got ${first.name}: ${first.message})`);
+  assert_equals(first.value.length, COMPILES, 'number of modules');
+  first.value.forEach((actual, i) => assertModule(actual, `other site, compile ${i}`));
+
+  const second = await runIn(there, value, [{}]);
+  assert_true(second.ok,
+    `after ${COMPILES} compiles with default options, the other site can still read the ` +
+    `module, so no reuse was charged (got ${second.name}: ${second.message})`);
+  assertModule(second.value[0], 'other site, last compile');
+}, 'reusing a module compiled with default options does not spend the lookup budget');
+</script>
+</body>

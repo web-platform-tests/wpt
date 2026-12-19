@@ -1,0 +1,129 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: contexts with an opaque origin are not COS-eligible</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#cos-eligible-context
+//
+// getFileHandle() rejects with SecurityError unless both the calling origin
+// and the top-level origin are http: or https: tuple origins that are
+// potentially trustworthy. A sandboxed srcdoc frame and a data: worker both
+// run in a secure context, so the API is exposed to them, but their origin is
+// opaque. An https: frame inside a top-level page whose origin is opaque has a
+// tuple origin of its own, and its top-level origin fails the check. The check runs before hash validation and before the Permissions
+// Policy check, so neither an invalid hash nor a disabled policy changes the
+// error name.
+//
+// file: and extension schemes such as chrome-extension: are not COS-eligible
+// either, but a test served by wptserve cannot reach them.
+
+const PROBE_SOURCE = `
+  async function probe(hash, options) {
+    try {
+      await navigator.crossOriginStorage.getFileHandle(hash, options);
+      return {ok: true};
+    } catch (e) {
+      return {ok: false, name: e.name, message: e.message};
+    }
+  }
+  async function probeAll() {
+    const valid = {algorithm: 'SHA-256', value: 'a'.repeat(64)};
+    const invalid = {algorithm: 'SHA-256', value: 'not hex'};
+    return {
+      exposed: 'crossOriginStorage' in navigator,
+      read: await probe(valid),
+      create: await probe(valid, {create: true}),
+      invalid: await probe(invalid),
+    };
+  }
+`;
+
+function sandboxedFrame(t, allow) {
+  return new Promise(resolve => {
+    const iframe = document.createElement('iframe');
+    iframe.sandbox = 'allow-scripts';
+    iframe.allow = allow;
+    iframe.srcdoc = `<script>${PROBE_SOURCE}
+      probeAll().then(result => parent.postMessage(result, '*'));
+    <\/script>`;
+    const onMessage = ({source, data}) => {
+      if (source !== iframe.contentWindow) return;
+      window.removeEventListener('message', onMessage);
+      resolve(data);
+    };
+    window.addEventListener('message', onMessage);
+    t.add_cleanup(() => {
+      window.removeEventListener('message', onMessage);
+      iframe.remove();
+    });
+    document.body.append(iframe);
+  });
+}
+
+function dataWorker(t) {
+  const source = `${PROBE_SOURCE}
+    probeAll().then(result => self.postMessage(result));`;
+  const worker = new Worker(`data:text/javascript,${encodeURIComponent(source)}`);
+  t.add_cleanup(() => worker.terminate());
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({data}) => resolve(data);
+    worker.onerror = () => reject(new Error('the data: worker failed to load'));
+  });
+}
+
+function assertSecurityErrors(result) {
+  assert_true(result.exposed, 'the API is exposed in a secure context');
+  for (const call of ['read', 'create', 'invalid']) {
+    assert_false(result[call].ok, `the ${call} call rejects`);
+    assert_equals(result[call].name, 'SecurityError',
+      `the ${call} call rejects with SecurityError`);
+  }
+}
+
+promise_test(async t => {
+  assertSecurityErrors(await sandboxedFrame(t, 'cross-origin-storage *'));
+}, 'a sandboxed frame with an opaque origin gets SecurityError, also for an invalid hash');
+
+promise_test(async t => {
+  assertSecurityErrors(await sandboxedFrame(t, "cross-origin-storage 'none'"));
+}, 'a sandboxed frame gets SecurityError before the Permissions Policy check');
+
+promise_test(async t => {
+  assertSecurityErrors(await dataWorker(t));
+}, 'a data: worker with an opaque origin gets SecurityError, also for an invalid hash');
+
+promise_test(async t => {
+  // The top-level page is served with `Content-Security-Policy: sandbox
+  // allow-scripts`, which gives it an opaque origin. The frame it embeds is
+  // on this document's origin.
+  const frame = new URL('resources/cos-eligibility-probe.html', location.href).href;
+  const win = window.open(
+    `resources/cos-opaque-top-level.html?frame=${encodeURIComponent(frame)}`, '_blank');
+  t.add_cleanup(() => win.close());
+  const result = await new Promise(resolve => {
+    const onMessage = ({source, data}) => {
+      if (source !== win) return;
+      window.removeEventListener('message', onMessage);
+      resolve(data);
+    };
+    window.addEventListener('message', onMessage);
+    t.add_cleanup(() => window.removeEventListener('message', onMessage));
+  });
+  assertSecurityErrors(result);
+}, 'an https: frame under a top-level page with an opaque origin gets SecurityError');
+
+promise_test(async t => {
+  // The same probe, run by this page, passes the eligibility check: the read
+  // misses and the invalid hash fails validation.
+  const result = await (new Function(`${PROBE_SOURCE} return probeAll();`))();
+  assert_equals(result.read.name, 'NotFoundError');
+  assert_true(result.create.ok);
+  assert_equals(result.invalid.name, 'TypeError');
+}, 'an https: page is COS-eligible');
+</script>
+</body>

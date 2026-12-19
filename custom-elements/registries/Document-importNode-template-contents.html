@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>importNode() does not pass its registry into template contents</title>
+<link rel="author" title="Keith Cirkel" href="mailto:wpt@keithcirkel.co.uk" />
+<link
+  rel="help"
+  href="https://html.spec.whatwg.org/multipage/scripting.html#the-template-element"
+/>
+<link rel="help" href="https://dom.spec.whatwg.org/#dom-document-importnode" />
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+  const registry = new CustomElementRegistry();
+  class ScopedElement extends HTMLElement {}
+  registry.define("scoped-element", ScopedElement);
+
+  test(() => {
+    const template = document.implementation
+      .createHTMLDocument()
+      .createElement("template");
+    template.innerHTML = "<scoped-element></scoped-element>";
+    const clone = document.importNode(template, {
+      customElementRegistry: registry,
+    });
+    assert_equals(clone.customElementRegistry, registry, "template element");
+    const element = clone.content.firstChild;
+    assert_equals(
+      element.customElementRegistry,
+      null,
+      "element in template contents",
+    );
+    assert_false(
+      element instanceof ScopedElement,
+      "element in template contents",
+    );
+  }, "importNode() gives a cloned template element the specified registry but not the elements in its contents");
+</script>

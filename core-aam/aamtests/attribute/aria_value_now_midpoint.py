@@ -1,3 +1,4 @@
+# META: timeout=long
 # Testing: https://w3c.github.io/aria/#document-handling_author-errors_states-properties
 
 import pytest
@@ -29,6 +30,9 @@ def test_atspi(atspi, session, page_url):
 
 def test_axapi(axapi, session, page_url):
     session.url = page_url
+    # Each of the six cases can poll for both the tab and the node.
+    # Limit each poll so a missing element cannot time out the whole file.
+    axapi.timeout = min(axapi.timeout, 10)
     node = axapi.find_node("test", session.url)
     error, value = axapi.AXUIElementCopyAttributeValue(node, "AXValue", None)
     assert error == 0

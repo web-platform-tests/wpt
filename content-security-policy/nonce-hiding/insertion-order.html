@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Nonce hiding order during insertion</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+test(t => {
+  const existing = document.createElement("details");
+  existing.name = "nonce-order";
+  existing.open = true;
+  document.body.append(existing);
+  t.add_cleanup(() => existing.remove());
+
+  const inserted = document.createElement("details");
+  inserted.name = "nonce-order";
+  inserted.open = true;
+  inserted.setAttribute("nonce", "secret");
+  const observer = new MutationObserver(() => {});
+  observer.observe(inserted, { attributes: true });
+  t.add_cleanup(() => observer.disconnect());
+  t.add_cleanup(() => inserted.remove());
+
+  document.body.append(inserted);
+
+  const records = observer.takeRecords();
+  assert_equals(records.length, 2);
+  assert_equals(records[0].attributeName, "nonce");
+  assert_equals(records[1].attributeName, "open");
+  assert_equals(inserted.getAttribute("nonce"), "");
+  assert_equals(inserted.nonce, "secret");
+  assert_false(inserted.open);
+  assert_true(existing.open);
+}, "Nonce hiding precedes details name-group exclusivity during insertion");
+
+test(t => {
+  const reactions = [];
+  let associatedForm;
+  customElements.define("nonce-order-control", class extends HTMLElement {
+    static formAssociated = true;
+    static observedAttributes = ["nonce"];
+
+    constructor() {
+      super();
+      this.attachInternals();
+    }
+
+    connectedCallback() {
+      reactions.push("connected");
+    }
+
+    attributeChangedCallback() {
+      reactions.push("nonce changed");
+    }
+
+    formAssociatedCallback(form) {
+      reactions.push("form associated");
+      associatedForm = form;
+    }
+  });
+
+  const form = document.createElement("form");
+  document.body.append(form);
+  t.add_cleanup(() => form.remove());
+  const control = document.createElement("nonce-order-control");
+  control.setAttribute("nonce", "secret");
+  reactions.length = 0;
+
+  form.append(control);
+
+  assert_array_equals(reactions, ["connected", "nonce changed", "form associated"]);
+  assert_equals(associatedForm, form);
+  assert_equals(control.getAttribute("nonce"), "");
+  assert_equals(control.nonce, "secret");
+}, "Nonce hiding precedes form association during insertion");
+</script>

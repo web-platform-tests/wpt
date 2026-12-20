@@ -204,6 +204,7 @@ sync_access_handle_test((t, handle) => {
 
 sync_access_handle_test((t, handle) => {
   assert_equals(handle.write(new Uint8Array([1, 2, 3, 4])), 4);
+  assert_equals(handle.write(new Uint8Array([1, 2]), {at: 0}), 2);
   const bytes = new Uint8Array(8).fill(99);
   const view = new Uint16Array(bytes.buffer, 2, 2);
 

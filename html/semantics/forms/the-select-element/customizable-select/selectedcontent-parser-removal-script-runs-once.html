@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>Parser-initiated option removal doesn't clone a not-yet-run script into selectedcontent</title>
 <link rel=help href="https://html.spec.whatwg.org/#the-option-element:stack-of-open-elements">
-<link rel=help href="https://html.spec.whatwg.org/#clone-an-option-into-a-selectedcontent">
+<link rel=help href="https://html.spec.whatwg.org/#clone-multiple-options-into-a-selectedcontent">
 <link rel=help href="https://html.spec.whatwg.org/#adoption-agency-algorithm">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -10,6 +10,8 @@
   window.runs = 0;
   window.reconnectedInlineRuns = 0;
   window.reconnectedExternalRuns = 0;
+  // Finishing a select replaces the children of its selectedcontent elements.
+  window.parentBeforeSelectEnd = null;
 </script>
 <select>
   <button><selectedcontent></selectedcontent></button>
@@ -25,6 +27,7 @@
       </b></div></option>
     </selectedcontent>
   </button>
+  <script>parentBeforeSelectEnd = document.getElementById("moved").parentNode;</script>
 </select>
 <script>
   const loadPromise = new Promise(resolve => window.addEventListener("load", resolve));
@@ -40,12 +43,12 @@
 
   promise_test(async () => {
     await loadPromise;
-    assert_equals(document.getElementById("moved").parentNode,
+    assert_equals(parentBeforeSelectEnd,
                   document.getElementById("target"),
-                  "The adoption agency algorithm should have reconnected the script container");
+                  "The adoption agency algorithm should have moved the script container");
     assert_equals(reconnectedInlineRuns, 1,
                   "The reconnected inline script should run exactly once");
     assert_equals(reconnectedExternalRuns, 1,
                   "The reconnected external script should run exactly once");
-  }, "Parser-inserted scripts disconnected by selectedcontent and reconnected by the adoption agency algorithm execute without CSP");
+  }, "Parser-inserted scripts moved into selectedcontent by the adoption agency algorithm execute once without CSP");
 </script>

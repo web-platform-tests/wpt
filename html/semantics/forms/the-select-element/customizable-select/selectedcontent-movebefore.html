@@ -23,12 +23,13 @@ promise_test(async () => {
   const s2 = document.getElementById('s2');
   const b1 = document.getElementById('b1');
   const b2 = document.getElementById('b2');
-  const o1 = document.getElementById('o1');
+  const o1 = s1.options[0];
   const o2 = document.getElementById('o2');
   const o3 = document.getElementById('o3');
   const selectedcontent = document.querySelector('selectedcontent');
+  const checkedClone = () => selectedcontent.querySelector(':scope > option:checked');
 
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone().innerHTML, 'one',
     'selectedcontent.innerHTML should match selected option at the start of the test.');
   assert_true(o1.selected,
     'o1 should be selected at the start of the test.');
@@ -44,17 +45,17 @@ promise_test(async () => {
     'select.value should update when moving selected option in.');
   assert_equals(s2.value, 'three',
     'select.value should update when moving selected option out.');
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone().innerHTML, 'one',
     'selectedcontent should not update when moving selected option in before microtask.');
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, 'two',
+  assert_equals(checkedClone().innerHTML, 'two',
     'selectedcontent should update when moving selected option in after microtask.');
 
   b2.moveBefore(selectedcontent, null);
-  assert_equals(selectedcontent.innerHTML, 'two',
+  assert_equals(checkedClone().innerHTML, 'two',
     'selectedcontent should not update when moving into different select before microtask.');
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, 'three',
+  assert_equals(checkedClone().innerHTML, 'three',
     'selectedcontent should update when moving into different select after microtask.');
 }, 'Selectedcontent behavior with moving steps.');
 </script>

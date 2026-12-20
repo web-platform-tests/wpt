@@ -48,9 +48,9 @@ promise_test(async () => {
 
   assert_equals(iframe1.contentDocument.querySelector('select').value, 'two',
     'The selects value should be restored after navigating back.');
-  assert_equals(iframe1.contentDocument.querySelector('selectedcontent').innerHTML,
-    iframe1.contentDocument.querySelector('option[value=two]').innerHTML,
-    'selectedcontent.innerHTML should match the selected <option>');
+  assert_equals(iframe1.contentDocument.querySelector('selectedcontent > option:checked')?.innerHTML,
+    iframe1.contentDocument.querySelector('select').options[1].innerHTML,
+    'selectedcontent should show the selected <option>');
 }, '<selectedcontent> should be up to date after form restoration.');
 
 promise_test(async () => {
@@ -76,10 +76,7 @@ promise_test(async () => {
 
   assert_equals(iframe2.contentDocument.querySelector('select').value, 'two',
     'The selects value should be restored after navigating back.');
-  assert_equals(iframe2.contentDocument.querySelector('selectedcontent').innerHTML,
-    iframe2.contentDocument.getElementById('two').innerHTML,
-    'selectedcontent.innerHTML should match the selected <option>');
-  assert_equals(iframe2.contentWindow.input.value, '',
-    'The text inputs value should not be restored because it was removed before restoring.');
+  assert_equals(iframe2.contentWindow.input.parentNode, iframe2.contentDocument.querySelector('selectedcontent'),
+    'Restoring the select should not replace the children of selectedcontent.');
 }, '<input> inside <selectedcontent> should be restored after form submission.');
 </script>

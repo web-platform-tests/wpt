@@ -241,7 +241,7 @@ const testIdToExpectations = {
     html:
 `<select>
     <button>
-      <selectedcontent><span>span</span> three</selectedcontent>
+      <selectedcontent><option><span>span</span> one</option><option><span>span</span> two</option><option selected=""><span>span</span> three</option></selectedcontent>
     </button>
     <option><span>span</span> one</option>
     <option><span>span</span> two</option>
@@ -260,7 +260,6 @@ const testIdToExpectations = {
       "Type: childList | Target: option | Added: [span]",
       "Type: childList | Target: span | Added: [#text: \"span\"]",
       "Type: childList | Target: option | Added: [#text: \"one\"] | After: span",
-      "Type: childList | Target: selectedcontent | Added: [span, #text: \"one\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [span]",
@@ -268,19 +267,18 @@ const testIdToExpectations = {
       "Type: childList | Target: option | Added: [#text: \"two\"] | After: span",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Removed: [span, #text: \"one\"]",
       "Type: childList | Target: option | Added: [span]",
       "Type: childList | Target: span | Added: [#text: \"span\"]",
       "Type: childList | Target: option | Added: [#text: \"three\"] | After: span",
-      "Type: childList | Target: selectedcontent | Added: [span, #text: \"three\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
+      "Type: childList | Target: selectedcontent | Added: [option, option, option]",
       "Type: childList | Target: div#test1 | Added: [#text: \"\"] | After: select"
     ]
   },
   test2: {
     html:
 `<select>
-    <selectedcontent>option</selectedcontent>
+    <selectedcontent><option>option</option></selectedcontent>
     <option>option</option>
   </select>`,
     mutations: [
@@ -291,8 +289,8 @@ const testIdToExpectations = {
       "Type: childList | Target: select | Added: [#text: \"\"] | After: selectedcontent",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"option\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"option\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
+      "Type: childList | Target: selectedcontent | Added: [option]",
       "Type: childList | Target: div#test2 | Added: [#text: \"\"] | After: select"
     ]
   },
@@ -300,8 +298,8 @@ const testIdToExpectations = {
     html:
 `<select>
     <button>
-      <selectedcontent>option</selectedcontent>
-      <selectedcontent>option</selectedcontent>
+      <selectedcontent><option>option</option></selectedcontent>
+      <selectedcontent><option>option</option></selectedcontent>
     </button>
     <option>option</option>
   </select>`,
@@ -318,7 +316,6 @@ const testIdToExpectations = {
       "Type: childList | Target: selectedcontent | Added: [#text: \"\"] | After: selectedcontent",
       "Type: childList | Target: button | Added: [#text: \"\"] | After: selectedcontent",
       "Type: childList | Target: button | Added: [selectedcontent] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Removed: [#text: \"outer1\", selectedcontent, #text: \"\"]",
       "Type: childList | Target: selectedcontent | Added: [#text: \"outer2\"]",
       "Type: childList | Target: selectedcontent | Added: [selectedcontent] | After: #text: \"outer2\"",
       "Type: childList | Target: selectedcontent | Added: [#text: \"inner2\"]",
@@ -326,11 +323,10 @@ const testIdToExpectations = {
       "Type: childList | Target: button | Added: [#text: \"\"] | After: selectedcontent",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: button",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Removed: [#text: \"outer2\", selectedcontent, #text: \"\"]",
       "Type: childList | Target: option | Added: [#text: \"option\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"option\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"option\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
+      "Type: childList | Target: selectedcontent | Added: [option] | Removed: [#text: \"outer1\", selectedcontent, #text: \"\"]",
+      "Type: childList | Target: selectedcontent | Added: [option] | Removed: [#text: \"outer2\", selectedcontent, #text: \"\"]",
       "Type: childList | Target: div#test3 | Added: [#text: \"\"] | After: select"
     ]
   },
@@ -338,7 +334,7 @@ const testIdToExpectations = {
     html:
 `<select>
     <button>
-      <selectedcontent>two</selectedcontent>
+      <selectedcontent><option>one</option><option selected="">two</option></selectedcontent>
     </button>
     <div>
       <option>one</option>
@@ -360,17 +356,15 @@ const testIdToExpectations = {
       "Type: childList | Target: div | Added: [#text: \"\"]",
       "Type: childList | Target: div | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"one\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"one\"]",
       "Type: childList | Target: div | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: div",
       "Type: childList | Target: select | Added: [div] | After: #text: \"\"",
       "Type: childList | Target: div | Added: [#text: \"\"]",
       "Type: childList | Target: div | Added: [option] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Removed: [#text: \"one\"]",
       "Type: childList | Target: option | Added: [#text: \"two\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"two\"]",
       "Type: childList | Target: div | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: div",
+      "Type: childList | Target: selectedcontent | Added: [option, option]",
       "Type: childList | Target: div#test4 | Added: [#text: \"\"] | After: select"
     ]
   },
@@ -379,7 +373,7 @@ const testIdToExpectations = {
 `<select>
     <option>option</option>
     <button>
-      <selectedcontent>option</selectedcontent>
+      <selectedcontent><option>option</option></selectedcontent>
     </button>
   </select>`,
     mutations: [
@@ -392,9 +386,9 @@ const testIdToExpectations = {
       "Type: childList | Target: select | Added: [button] | After: #text: \"\"",
       "Type: childList | Target: button | Added: [#text: \"\"]",
       "Type: childList | Target: button | Added: [selectedcontent] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"option\"]",
       "Type: childList | Target: button | Added: [#text: \"\"] | After: selectedcontent",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: button",
+      "Type: childList | Target: selectedcontent | Added: [option]",
       "Type: childList | Target: div#test5 | Added: [#text: \"\"] | After: select"
     ]
   },
@@ -402,8 +396,8 @@ const testIdToExpectations = {
     html:
 `<select multiple="" size="1">
     <button>
-      <selectedcontent></selectedcontent>
-      <selectedcontent></selectedcontent>
+      <selectedcontent><option>option</option></selectedcontent>
+      <selectedcontent><option>option</option></selectedcontent>
     </button>
     <option>option</option>
   </select>`,
@@ -427,8 +421,8 @@ const testIdToExpectations = {
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"option\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
-      "Type: childList | Target: selectedcontent | Removed: [#text: \"\", selectedcontent, #text: \"\"]",
-      "Type: childList | Target: selectedcontent | Removed: [#text: \"\", selectedcontent, #text: \"\"]",
+      "Type: childList | Target: selectedcontent | Added: [option] | Removed: [#text: \"\", selectedcontent, #text: \"\"]",
+      "Type: childList | Target: selectedcontent | Added: [option] | Removed: [#text: \"\", selectedcontent, #text: \"\"]",
       "Type: childList | Target: div#test6 | Added: [#text: \"\"] | After: select"
     ]
   },
@@ -436,7 +430,7 @@ const testIdToExpectations = {
     html:
 `<select>
     <button>
-      <selectedcontent>one</selectedcontent>
+      <selectedcontent><option>one</option><option selected="">two</option><option selected="">three</option></selectedcontent>
     </button>
     <option>one</option>
     <div></div>
@@ -452,23 +446,21 @@ const testIdToExpectations = {
       "Type: childList | Target: select | Added: [#text: \"\"] | After: button",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"one\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"one\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [div] | After: #text: \"\"",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: div",
+      "Type: childList | Target: selectedcontent | Added: [option]",
       "Type: childList | Target: div#test7 | Added: [#text: \"\"] | After: select",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"two\"] | Removed: [#text: \"one\"]",
       "Type: childList | Target: select | Added: [option] | After: option",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"three\"] | Removed: [#text: \"two\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"one\"] | Removed: [#text: \"three\"]"
+      "Type: childList | Target: selectedcontent | Added: [option, option, option] | Removed: [option]"
     ]
   },
   test8: {
     html:
     `<div class="container"><select>
     <button>
-      <selectedcontent>one</selectedcontent>
+      <selectedcontent><option>one</option><option>two</option></selectedcontent>
     </button>
     <option>one</option>
     <option>two</option>
@@ -486,15 +478,15 @@ const testIdToExpectations = {
       "Type: childList | Target: select | Added: [#text: \"\"] | After: button",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"one\"]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"one\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
       "Type: childList | Target: select | Added: [option] | After: #text: \"\"",
       "Type: childList | Target: option | Added: [#text: \"two\"]",
       "Type: childList | Target: select | Added: [#text: \"\"] | After: option",
+      "Type: childList | Target: selectedcontent | Added: [option, option]",
       "Type: childList | Target: div#test8 | Added: [#text: \"\"] | After: select",
       "Type: childList | Target: div#test8 | Removed: [select] | After: #text: \"\" | Before: #text: \"\"",
       "Type: childList | Target: div.container | Added: [select]",
-      "Type: childList | Target: selectedcontent | Added: [#text: \"one\"] | Removed: [#text: \"one\"]"
+      "Type: childList | Target: selectedcontent | Added: [option, option] | Removed: [option, option]"
     ]
   }
 };

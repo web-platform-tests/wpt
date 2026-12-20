@@ -5,6 +5,12 @@
 <script src="/resources/testharnessreport.js"></script>
 <div id=log></div>
 
+<script>
+function checkedClone(selectedcontent) {
+  return selectedcontent.querySelector(':scope > option:checked');
+}
+</script>
+
 <div id=wrapper1>
   <select id=select1>
     <button>
@@ -19,19 +25,18 @@
 promise_test(async () => {
   const wrapper = document.getElementById('wrapper1');
   const select = document.getElementById('select1');
-  const optionA = document.getElementById('option1a');
-  const optionB = document.getElementById('option1b');
+  const [optionA, optionB] = select.options;
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should match the selected option at the start of the test.');
 
   wrapper.remove();
 
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should be unchanged after removing an ancestor of the select.');
   await new Promise(queueMicrotask);
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should not be updated by a microtask when no selectedness changed.');
 
   // "ask for a reset" updates descendant selectedcontent elements
@@ -41,7 +46,7 @@ promise_test(async () => {
 
   assert_false(optionA.selected,
     'The first option should be deselected.');
-  assert_equals(selectedcontent.innerHTML, 'two',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
     'selectedcontent should be updated synchronously when selecting another option.');
 }, 'selectedcontent stays up to date after an ancestor of the select is removed.');
 </script>
@@ -64,11 +69,10 @@ promise_test(async t => {
   const wrapper = document.getElementById('wrapper2');
   const newParent = document.getElementById('newParent');
   const select = document.getElementById('select2');
-  const optionA = document.getElementById('option2a');
-  const optionB = document.getElementById('option2b');
+  const [optionA, optionB] = select.options;
   const selectedcontent = select.querySelector('selectedcontent');
 
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should match the selected option at the start of the test.');
   const originalChild = selectedcontent.firstChild;
 
@@ -85,7 +89,7 @@ promise_test(async t => {
     'The first option should stay selected after moving an ancestor of the select.');
   assert_equals(select.value, 'one',
     'select.value should be unchanged after moving an ancestor of the select.');
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'one',
     'selectedcontent should be unchanged after moving an ancestor of the select.');
   await new Promise(queueMicrotask);
   assert_equals(selectedcontent.firstChild, originalChild,
@@ -97,7 +101,7 @@ promise_test(async t => {
 
   assert_false(optionA.selected,
     'The first option should be deselected.');
-  assert_equals(selectedcontent.innerHTML, 'two',
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
     'selectedcontent should be updated synchronously when selecting another option.');
 }, 'selectedcontent stays up to date after an ancestor of the select is moved.');
 </script>
@@ -114,20 +118,25 @@ promise_test(async t => {
 </select>
 
 <script>
-// The microtask queued by the selectedcontent moving steps finds the
-// selectedcontent's select when it runs, rather than when it was queued.
+// Adding the multiple attribute only updates the selectedness of the cloned
+// options, so the microtask queued by the selectedcontent moving steps still
+// clones the options of the selectedcontent's new select.
 promise_test(async () => {
   const selectB = document.getElementById('select3b');
   const selectedcontent = document.getElementById('selectedcontent3');
 
-  assert_equals(selectedcontent.innerHTML, 'one',
+  assert_equals(selectedcontent.innerHTML, '<option>one</option>',
     'selectedcontent should match the selected option at the start of the test.');
 
   selectB.querySelector('button').moveBefore(selectedcontent, null);
   selectB.multiple = true;
+  assert_equals(selectedcontent.innerHTML, '<option>one</option>',
+    'selectedcontent should not be updated synchronously once its select has the multiple attribute.');
   await new Promise(queueMicrotask);
 
-  assert_equals(selectedcontent.innerHTML, 'one',
-    'selectedcontent should not be updated once its select has the multiple attribute.');
-}, 'selectedcontent moved into a select that becomes multiple before the microtask runs is not updated.');
+  assert_equals(selectedcontent.innerHTML, '<option>two</option>',
+    'selectedcontent should contain the options of its new select.');
+  assert_equals(checkedClone(selectedcontent).innerHTML, 'two',
+    'selectedcontent should match the selected option of its new select.');
+}, 'selectedcontent moved into a select that becomes multiple before the microtask runs is updated.');
 </script>

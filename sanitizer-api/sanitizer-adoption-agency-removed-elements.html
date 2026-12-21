@@ -267,6 +267,20 @@
     assert_array_equals(log, ["constructed", "connected"]);
   }, "With a formatting element replaced with its children, furthestBlock and the custom element after it get the target's scoped registry");
 
+  test((t) => {
+    t.add_cleanup(() => container.replaceChildren());
+    const target = document.createElement("div");
+    container.append(target);
+
+    // The outer loop stops after 8 iterations with the last newElement still
+    // open, so the text after </b> is inserted into it. Since <b> is replaced
+    // with its children, that insertion is redirected into furthestBlock, the
+    // innermost <div>.
+    target.setHTMLUnsafe("<b>" + "<div>".repeat(8) + "</b>x",
+                         { sanitizer: { replaceWithChildrenElements: ["b"] } });
+    assert_equals(target.innerHTML, "<div>".repeat(8) + "x" + "</div>".repeat(8));
+  }, "Content parsed into a newElement replaced with its children is redirected into furthestBlock");
+
   for (const kind of ["element", "shadow root"]) {
     promise_test(async (t) => {
       t.add_cleanup(() => container.replaceChildren());

@@ -14,18 +14,9 @@ TEST_HTML = """
 def test_atspi(atspi, session, inline):
     session.url = inline(TEST_HTML)
 
-    # Spec:
-    # Relation: RELATION_DETAILS: points to accessible nodes matching IDREFs, if the referenced objects are in the accessibility tree
-    # Reverse Relation: RELATION_DETAILS_FOR: points to element
-
     node = atspi.find_node("test", session.url)
-    relations = atspi.get_relations_dictionary_helper(node)
-    assert 'RELATION_DETAILS' in relations
-    assert relations['RELATION_DETAILS'] == ['actual_details']
-    reverse_node = atspi.find_node('actual_details', session.url)
-    reverse_relations = atspi.get_relations_dictionary_helper(reverse_node)
-    assert 'RELATION_DETAILS_FOR' in reverse_relations
-    assert reverse_relations['RELATION_DETAILS_FOR'] == ['test']
+    details_node = atspi.find_node("actual_details", session.url)
+    atspi.assert_aria_details_relations([node], details_node)
 
 # Intentionally no AX API test. AX API does not surface this node or attribute.
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="variant" content="?file=getFileHandle-validation">
+<meta name="variant" content="?file=getFileHandle-create-and-read">
+<meta name="variant" content="?file=filesystemwritablefilestream-verify">
+<meta name="variant" content="?file=keep-existing-data">
+<meta name="variant" content="?file=handle-surface">
+<title>Cross-Origin Storage: tests run in a dedicated worker</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<div id="log"></div>
+<script>
+'use strict';
+
+// Runs the .any.js file named by the `file` query parameter in a dedicated
+// worker. These files write, and a worker cannot drive WebDriver, so in place
+// of the generated .any.worker.html wrapper this window runs the Cross-Origin
+// Storage automation commands that the worker's tests send through
+// `cosServeAutomation()`.
+const file = new URLSearchParams(location.search).get('file');
+fetch_tests_from_worker(cosServeAutomation(new Worker(`${file}.tentative.https.any.worker.js`)));
+</script>

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: fetch in a shared worker</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<div id="log"></div>
+<script>
+'use strict';
+
+// Runs fetch.tentative.https.any.js in a shared worker. Under Permissions Policy for workers
+// (https://github.com/explainers-by-googlers/workers-permissions-policy), a
+// shared worker gets only the policy-controlled features its creator delegates
+// through the `allow` option, so this variant is created by hand: the
+// generated .any.sharedworker.html wrapper constructs its worker without one.
+// This page also runs the worker's Cross-Origin Storage automation commands,
+// which the worker cannot send to WebDriver itself (see `cosServeAutomation()`).
+// https://wicg.github.io/cross-origin-storage/#permissions-policy-integration
+fetch_tests_from_worker(cosServeAutomation(
+    new SharedWorker('fetch.tentative.https.any.worker.js', {allow: 'cross-origin-storage'})));
+</script>

@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: a "*" write from a document with no Cross-Origin-Storage-Allow-Origin header is disclosed for a Public Hash List resource</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#allow-origin-header
+// https://wicg.github.io/cross-origin-storage/#availability-gating
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// The Cross-Origin-Storage-Allow-Origin header applies only to the list form
+// of `origins`. The "*" form is gated at the read path by the Public Hash
+// List, so a "*" write from a document that sends no header at all still
+// makes the entry globally disclosable. Observing the disclosure needs a hash
+// on the list, so the test adds bytes unique to the run to it through the
+// "Add to the Public Hash List" WebDriver command, and turns GREASE'ing off, so
+// a single read decides.
+
+const {HTTPS_ORIGIN} = get_host_info();
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const content = cosUniqueContent('wildcard-no-header');
+  const hash = cosHash(await cosSha256Hex(content));
+  await test_driver.add_to_cross_origin_storage_public_hash_list([hash]);
+
+  // The writer is a same-origin frame whose response carries no
+  // Cross-Origin-Storage-Allow-Origin header.
+  const {ctx: writer} = await cosOpenRemoteContext(HTTPS_ORIGIN, {t});
+  const stored = await cosRemoteStore(writer, hash, content, {origins: '*'});
+  assert_true(stored.ok, `a "*" write needs no ceiling header, got ${stored.name}: ${stored.message}`);
+  // A "*" write waits for user activation on a page of its top-level site
+  // before other sites can read it through the global scope.
+  // https://wicg.github.io/cross-origin-storage/#user-activation-gate
+  await cosActivate();
+
+  const {ctx: reader} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
+  cosAssertDisclosed(await cosRemoteRead(reader, hash), content,
+    'a "*"-scoped entry whose hash is on the PHL is disclosed to a cross-site origin, ' +
+    'whether or not its writer sent a ceiling header');
+}, 'ceiling: a "*" write from a document with no Cross-Origin-Storage-Allow-Origin header is disclosed to a cross-site origin for a PHL resource');
+</script>
+</body>

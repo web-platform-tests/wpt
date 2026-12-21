@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: a declared contentType on a fetch() miss</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://github.com/WICG/cross-origin-storage#fetch-integration
+// https://github.com/whatwg/fetch/issues/1954
+// https://wicg.github.io/cross-origin-storage/#integration-with-other-specifications
+//
+// Optional: the specification defines the Content-Type of a response served
+// from COS on a hit, the MIME type the caller declares. The explainer also
+// applies a declared `contentType` to a miss, so that a caller sees the same
+// Content-Type however the fetch was answered. The specification leaves the
+// miss to the Fetch Standard, which does not define the integration yet.
+// fetch-response.tentative.https.any.js covers the hit.
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const content = cosUniqueContent('fetch-miss-content-type');
+  const integrity = await cosSha256Integrity(content);
+
+  // The resource is served as text/plain, so a miss that reported the
+  // network's type would differ.
+  const miss = await fetch(cosResourceUrl(content),
+                           {integrity, crossOriginStorage: {contentType: 'text/x-cos-test'}});
+  assert_equals(await miss.text(), content, 'the miss is served from the network');
+  assert_equals(miss.headers.get('content-type'), 'text/x-cos-test',
+    'a miss reports the declared contentType');
+}, 'fetch, dictionary form: a miss reports the declared contentType');
+</script>
+</body>

@@ -1,0 +1,185 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: the write limit belongs to the top-level site</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storage-limits
+//
+// Every top-level site has a COS write limit on the number of files and bytes
+// its pages store, whichever origin or frame makes the write. A write over
+// the limit rejects with QuotaExceededError. Its size is implementation-defined,
+// so the test sets it through the "Set Cross-Origin Storage limits" WebDriver
+// command (https://wicg.github.io/cross-origin-storage/#automation), and starts
+// from and leaves behind a cleared state through "Reset Cross-Origin Storage".
+// Most tests write as top-level pages on the alt site.
+
+const {HTTPS_NOTSAMESITE_ORIGIN, HTTPS_OTHER_NOTSAMESITE_ORIGIN} = get_host_info();
+
+const MAX_WRITES = 3;
+
+// Stores `count` tiny distinct files, stopping at the first refusal. Returns
+// {stored, error, firstHash, firstContent}.
+function fillWrites(ctx, label, count) {
+  return ctx.execute_script(async (label, count) => {
+    async function store(content) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
+      const value = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+      const hash = {algorithm: 'SHA-256', value};
+      const handle = await navigator.crossOriginStorage.getFileHandle(hash, {create: true});
+      const writable = await handle.createWritable();
+      await writable.write(new Blob([content]));
+      await writable.close();
+      return hash;
+    }
+    let firstHash = null, firstContent = null;
+    for (let i = 0; i < count; ++i) {
+      const content = `cos-write-limit-${label}-${i}-${Date.now()}-${Math.random()}`;
+      try {
+        const hash = await store(content);
+        if (!firstHash) {
+          firstHash = hash;
+          firstContent = content;
+        }
+      } catch (e) {
+        return {stored: i, error: e.name, firstHash, firstContent};
+      }
+    }
+    return {stored: count, error: null, firstHash, firstContent};
+  }, [label, count]);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxWrites: MAX_WRITES});
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'fill', MAX_WRITES + 1);
+  assert_equals(filled.stored, MAX_WRITES, 'every write within the limit is stored');
+  assert_equals(filled.error, 'QuotaExceededError',
+    'the write over the limit rejects with QuotaExceededError');
+
+  // Rewriting a file this origin already stored here adds nothing and stays free,
+  // however small the limit.
+  const rewrite = await cosRemoteStore(writer, filled.firstHash, filled.firstContent);
+  assert_true(rewrite.ok,
+    `rewriting an already-stored file is not charged, got ${rewrite.name}: ${rewrite.message}`);
+
+  // Another origin of the same site draws from the same limit.
+  const sibling = await cosOpenTopLevel(t, HTTPS_OTHER_NOTSAMESITE_ORIGIN);
+  const fromSibling = await fillWrites(sibling, 'sibling', 1);
+  assert_equals(fromSibling.error, 'QuotaExceededError',
+    'a same-site origin cannot sidestep the limit, which belongs to the top-level site');
+}, 'distinct writes run into a write limit that belongs to the top-level site, and rewrites stay free');
+
+promise_test(async t => {
+  // The write limit is persisted and reset on the same terms as the
+  // cross-site lookup budget: a reload does not reset it, and neither does a
+  // Clear-Site-Data header, which a site sends itself.
+  await cosAutomationSetup(t, {maxWrites: 1});
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'persists', 2);
+  assert_equals(filled.stored, 1, 'the one write the limit allows is stored');
+  assert_equals(filled.error, 'QuotaExceededError', 'the limit is spent');
+
+  await cosReloadRemote(writer);
+  assert_equals((await fillWrites(writer, 'after-reload', 1)).error, 'QuotaExceededError',
+    'a reload does not reset the write limit');
+
+  await cosClearSiteDataRemote(writer);
+  assert_equals((await fillWrites(writer, 'after-clear', 1)).error, 'QuotaExceededError',
+    'a Clear-Site-Data header does not reset the write limit');
+}, 'the write limit survives a reload and a Clear-Site-Data response header');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxWrites: 1});
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'window', 2);
+  assert_equals(filled.stored, 1, 'the one write the limit allows is stored');
+  assert_equals(filled.error, 'QuotaExceededError', 'the limit is spent');
+
+  await test_driver.end_cross_origin_storage_windows();
+  const next = await fillWrites(writer, 'next-window', 2);
+  assert_equals(next.stored, 1, 'once the window has passed, the limit allows a write again');
+  assert_equals(next.error, 'QuotaExceededError', 'the new window has the same limit');
+}, 'a spent write limit comes back once its window has passed');
+
+promise_test(async t => {
+  // The write limit has a byte allowance next to its count, so a few large
+  // writes run out of bytes while the count still has room.
+  await cosAutomationSetup(t, {maxWrites: 100, maxWriteBytes: 1000});
+  const sized = (label, length) => {
+    const prefix = cosUniqueContent(label);
+    return prefix + 'x'.repeat(length - prefix.length);
+  };
+  const first = sized('write-bytes-first', 600);
+  await cosStore(first);
+  await promise_rejects_quotaexceedederror(t, cosStore(sized('write-bytes-second', 600)),
+    null, null, '1200 bytes exceed the 1000 the window allows, with 98 writes left');
+  await cosStore(sized('write-bytes-third', 300));
+  // Rewriting bytes this origin already stored here is free, bytes included.
+  await cosStore(first);
+}, 'distinct writes run into the byte allowance of the write limit, while smaller ones still fit');
+
+promise_test(async t => {
+  // A frame's write is charged to the write limit of the top-level site it
+  // runs under, whatever the frame's own site.
+  await cosAutomationSetup(t, {maxWrites: 1});
+  const content = cosUniqueContent('frame-write-charges-top-level');
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  const stored = await cosRemoteStore(frame, cosHash(await cosSha256Hex(content)), content);
+  assert_true(stored.ok, `the alt-site frame's write succeeds, got ${stored.name}: ${stored.message}`);
+
+  await promise_rejects_quotaexceedederror(t,
+    cosStore(cosUniqueContent('frame-write-charges-top-level-second')), null, null,
+    'the frame spent the one write this document\'s site allows');
+
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const filled = await fillWrites(writer, 'frame-site-untouched', 1);
+  assert_equals(filled.error, null,
+    'the frame\'s write was not charged to its own site, which still has its one write');
+}, 'a cross-site frame\'s write is charged to the write limit of the top-level site it runs under');
+
+promise_test(async t => {
+  // Rewriting bytes an origin already stored is exempt from the write limit
+  // only under the top-level site it stored them under. The per-origin
+  // storage limit counts what the origin holds, whatever the top-level site,
+  // so the same rewrite adds nothing to it.
+  // Padded well past the size of the sibling's write below, which the
+  // storage limit must leave room for.
+  const content = cosUniqueContent('rewrite-exemption-keyed') + 'x'.repeat(1000);
+  const hash = cosHash(await cosSha256Hex(content));
+  const size = new TextEncoder().encode(content).length;
+  await cosAutomationSetup(t, {maxWrites: 1, maxWriteBytes: 1e6, storageLimit: size});
+
+  // The frame's write fills the alt-site origin's storage limit exactly.
+  const {ctx: frame} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  const stored = await cosRemoteStore(frame, hash, content);
+  assert_true(stored.ok, `the alt-site frame's write succeeds, got ${stored.name}: ${stored.message}`);
+
+  const writer = await cosOpenTopLevel(t, HTTPS_NOTSAMESITE_ORIGIN);
+  const rewrite = await cosRemoteStore(writer, hash, content);
+  assert_true(rewrite.ok,
+    'the same origin, top-level on its own site, rewrites the bytes: they add nothing to ' +
+    `what it holds, so its full storage limit does not refuse them, got ${rewrite.name}: ${rewrite.message}`);
+
+  // Another origin of the alt site holds nothing, so only the write limit can
+  // refuse its write.
+  const sibling = await cosOpenTopLevel(t, HTTPS_OTHER_NOTSAMESITE_ORIGIN);
+  const fromSibling = await fillWrites(sibling, 'rewrite-exemption-sibling', 1);
+  assert_equals(fromSibling.error, 'QuotaExceededError',
+    'the rewrite under another top-level site took the alt site\'s one write');
+}, 'a rewrite under another top-level site is charged to the write limit and not to the storage limit');
+</script>
+</body>

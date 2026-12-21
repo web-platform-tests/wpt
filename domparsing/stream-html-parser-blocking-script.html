@@ -661,7 +661,7 @@
     await writer.write(
       "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&f12_moved_navigate=1'><" + "/script>" +
       "<p id='after'>after</p>" +
-      "<script>parent.events.push('inline-after-navigate');<" + "/script>"
+      "<script>window.events.push('inline-after-navigate');<" + "/script>"
     );
     assert_equals(target.querySelector("#after"), null, "Parsing is initially blocked on the external script");
 
@@ -699,7 +699,7 @@
     await writer.write(
       "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&f12_adopted_remove=1'><" + "/script>" +
       "<p id='after'>after</p>" +
-      "<script>parent.events.push('inline-in-parent');<" + "/script>"
+      "<script>window.events.push('inline-in-parent');<" + "/script>"
     );
     assert_equals(target.querySelector("#after"), null, "Parsing is initially blocked on the external script");
 
@@ -791,7 +791,7 @@
     const writePromise = writer.write(
       "<script>frameElement.remove();<" + "/script>" +
       "<p id='after'>after</p>" +
-      "<script>parent.events.push('should-not-run');<" + "/script>"
+      "<script>window.events.push('should-not-run');<" + "/script>"
     );
     await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writePromise));
     await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writer.closed));

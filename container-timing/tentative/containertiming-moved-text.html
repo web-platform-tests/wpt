@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Container Timing and text moved within its original container</title>
+<link rel="help" href="https://w3c.github.io/container-timing/#handle-element-painted">
+<link rel="help" href="https://github.com/w3c/container-timing/issues/72">
+<link rel="help" href="https://github.com/w3c/container-timing/pull/122">
+<style>
+  body { margin: 0; }
+  section { position: relative; width: 200px; height: 180px; }
+  section div { position: absolute; left: 8px; top: 8px; font: 24px/32px monospace; }
+</style>
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/container-timing/resources/container-timing-helpers.js"></script>
+<script>
+'use strict';
+
+// Exercise the rule in w3c/container-timing#122 (WebPerf WG, December 17, 2026):
+// every paint of contentful content counts, so text that moves into an area
+// not painted before grows the painted region, as a fresh copy there does.
+for (const replace of [false, true]) {
+  promise_test(async t => {
+    assert_implements(window.PerformanceContainerTiming, 'Container Timing');
+    const collector = observeContainerEntries(t);
+    const root = addElement(document.body, 'section', {containertiming: 'article'});
+    t.add_cleanup(() => root.remove());
+    const text = addElement(root, 'div');
+    text.textContent = 'XXXXXX';
+    const first = await collector.take();
+    assert_equals(first.length, 1, 'initial paint');
+    assert_equals(first[0].rootElement, root);
+    assert_greater_than(first[0].size, 0);
+    const before = text.getBoundingClientRect();
+
+    const target = replace ? text.cloneNode(true) : text;
+    target.style.top = '72px';
+    if (replace) {
+      text.replaceWith(target);
+    }
+    assert_greater_than(target.getBoundingClientRect().top, before.bottom);
+    const second = await collector.take();
+
+    // A subsequent positive entry also exposes any growth without notification.
+    const marker = target.cloneNode(true);
+    marker.style.top = '136px';
+    root.append(marker);
+    const last = await collector.take();
+    assert_equals(last.length, 1, 'another row still reports');
+    assert_equals(last[0].rootElement, root);
+    assert_equals(second.length, 1, 'entries at the second position');
+    assert_equals(second[0].rootElement, root);
+    // Each cumulative size is rounded to whole square CSS pixels.
+    assert_approx_equals(second[0].size, 2 * first[0].size, 2, 'two rows');
+    assert_approx_equals(last[0].size, 3 * first[0].size, 3,
+                         'total painted area after the last row');
+  }, replace ? 'New text at a disjoint position grows the painted region' :
+               'Moving already painted text with CSS top grows the painted region');
+}
+</script>

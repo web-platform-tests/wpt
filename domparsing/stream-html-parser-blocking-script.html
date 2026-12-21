@@ -614,6 +614,8 @@
     assert_equals(target.querySelector("#after"), null, "Markup after the pending script is not parsed after the stream is aborted");
   }, "Removing iframe while stream is blocked on external script errors the stream with InvalidStateError and does not execute scripts");
 
+  // Destroying the document that the stream's context element was in when the stream started
+  // errors the stream with InvalidStateError.
   promise_test(async (t) => {
     const iframe = document.createElement("iframe");
     t.add_cleanup(() => iframe.remove());
@@ -631,8 +633,7 @@
 
     iframe.remove();
 
-    // Invoke writer.write() synchronously immediately after iframe.remove() (before
-    // awaiting writer.closed) to verify destruction aborted the stream synchronously.
+    // Write in the same task as the removal, so the stream must already be errored.
     const writePromise = writer.write("<p id='after'>after</p>");
     await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writePromise));
     await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writer.closed));
@@ -653,13 +654,13 @@
 
     const iframeDOMException = iframe.contentWindow.DOMException;
     iframe.contentWindow.events = window.events;
-    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&f12_moved_navigate_control=1")
+    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&destroyed_navigate_control=1")
       .then(r => r.text())
       .then(() => new Promise(r => t.step_timeout(r, 0)));
     const target = iframe.contentDocument.getElementById("target");
     const writer = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
     await writer.write(
-      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&f12_moved_navigate=1'><" + "/script>" +
+      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&destroyed_navigate=1'><" + "/script>" +
       "<p id='after'>after</p>" +
       "<script>window.events.push('inline-after-navigate');<" + "/script>"
     );
@@ -690,14 +691,14 @@
 
     const iframeDOMException = iframe.contentWindow.DOMException;
     iframe.contentWindow.events = window.events;
-    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&f12_adopted_remove_control=1")
+    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&destroyed_adopt_control=1")
       .then(r => r.text())
       .then(() => new Promise(r => t.step_timeout(r, 0)));
     const target = iframe.contentDocument.getElementById("target");
     t.add_cleanup(() => target.remove());
     const writer = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
     await writer.write(
-      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&f12_adopted_remove=1'><" + "/script>" +
+      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&destroyed_adopt=1'><" + "/script>" +
       "<p id='after'>after</p>" +
       "<script>window.events.push('inline-in-parent');<" + "/script>"
     );
@@ -764,14 +765,14 @@
       document.body.appendChild(iframe);
     });
     const iframeDOMException = iframe.contentWindow.DOMException;
-    const w1 = iframe.contentDocument.getElementById("t1").streamHTML().getWriter();
-    const w2 = iframe.contentDocument.getElementById("t2").streamHTML().getWriter();
-    await w1.write("<p>1</p>");
-    await w2.write("<p>2</p>");
+    const writer1 = iframe.contentDocument.getElementById("t1").streamHTML().getWriter();
+    const writer2 = iframe.contentDocument.getElementById("t2").streamHTML().getWriter();
+    await writer1.write("<p>1</p>");
+    await writer2.write("<p>2</p>");
 
     iframe.remove();
-    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(w1.closed));
-    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(w2.closed));
+    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writer1.closed));
+    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(writer2.closed));
   }, "Removing iframe errors multiple concurrent active streaming HTML parsers on the same document");
 
   promise_test(async (t) => {
@@ -808,22 +809,22 @@
       document.body.appendChild(iframe);
     });
     const iframeDOMException = iframe.contentWindow.DOMException;
-    const wClosed = iframe.contentDocument.getElementById("t1").streamHTML().getWriter();
-    await wClosed.write("<p>done</p>");
-    await wClosed.close();
+    const closedWriter = iframe.contentDocument.getElementById("t1").streamHTML().getWriter();
+    await closedWriter.write("<p>done</p>");
+    await closedWriter.close();
 
-    const wAborted = iframe.contentDocument.getElementById("t2").streamHTML().getWriter();
-    await wAborted.abort("manual");
+    const abortedWriter = iframe.contentDocument.getElementById("t2").streamHTML().getWriter();
+    await abortedWriter.abort("manual");
 
     const tpl = iframe.contentDocument.getElementById("tpl");
-    const wTpl = tpl.streamHTML().getWriter();
-    await wTpl.write("<p>in template</p>");
+    const templateWriter = tpl.streamHTML().getWriter();
+    await templateWriter.write("<p>in template</p>");
     assert_not_equals(tpl.content.querySelector("p"), null);
 
     iframe.remove();
-    await failOnTimeout(wClosed.closed);
-    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(wTpl.closed));
-  }, "Closed/aborted streams are deregistered before removal, and <template> streams abort when host document is destroyed");
+    await failOnTimeout(closedWriter.closed);
+    await promise_rejects_dom(t, "InvalidStateError", iframeDOMException, failOnTimeout(templateWriter.closed));
+  }, "Removing iframe does not affect closed or aborted streams, and errors a stream into template contents with InvalidStateError");
 
   promise_test(async (t) => {
     const iframe = document.createElement("iframe");
@@ -862,13 +863,13 @@
 
     const iframeDOMException = iframe.contentWindow.DOMException;
     iframe.contentWindow.events = window.events;
-    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&f12_inflight_close_control=1")
+    const controlDone = fetch("resources/slow.sub.js?pipe=trickle(d0.5)&destroyed_inflight_close_control=1")
       .then(r => r.text())
       .then(() => new Promise(r => t.step_timeout(r, 0)));
     const target = iframe.contentDocument.getElementById("target");
     const writer = target.streamHTMLUnsafe({ runScripts: true }).getWriter();
     await writer.write(
-      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&f12_inflight_close=1'><" + "/script>" +
+      "<script src='resources/slow.sub.js?pipe=trickle(d0.2)&destroyed_inflight_close=1'><" + "/script>" +
       "<p id='after'>after</p>"
     );
 

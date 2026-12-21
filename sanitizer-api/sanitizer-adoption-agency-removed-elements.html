@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>The adoption agency algorithm with removed formatting elements and template common ancestors</title>
+<title>The adoption agency algorithm with removed formatting elements, template contents, and custom element registries</title>
 <link rel="help" href="https://html.spec.whatwg.org/#adoption-agency-algorithm">
 <link rel="help" href="https://html.spec.whatwg.org/#look-up-a-custom-element-registry">
 <link rel="help" href="https://html.spec.whatwg.org/#dom-element-sethtmlunsafe">
@@ -213,6 +213,9 @@
     const target = document.createElement("div");
     container.append(target);
 
+    // furthestBlock is the <div customelementregistry>, so it and everything
+    // created below it have a null registry, which reparenting it out of <b>
+    // must not change.
     target.innerHTML =
       "<b><div customelementregistry><aaa-keep-null-registry></aaa-keep-null-registry></b></div>";
     const wrapper = target.querySelector("div[customelementregistry]");
@@ -254,6 +257,7 @@
     const target = document.createElement("div", { customElementRegistry: scoped });
     container.append(target);
 
+    // Same markup as the removeElements case, but <b> is replaced with its children.
     target.setHTMLUnsafe("<b><p></b><aaa-rwc-child></aaa-rwc-child></p>",
                          { sanitizer: { replaceWithChildrenElements: ["b"] } });
     assert_equals(target.innerHTML, "<p><aaa-rwc-child></aaa-rwc-child></p>");
@@ -261,7 +265,7 @@
     assert_equals(p.customElementRegistry, scoped, "p's registry");
     assert_equals(p.firstChild.customElementRegistry, scoped, "custom element's registry");
     assert_array_equals(log, ["constructed", "connected"]);
-  }, "newElement replaced with children redirects its children into furthestBlock");
+  }, "With a formatting element replaced with its children, furthestBlock and the custom element after it get the target's scoped registry");
 
   for (const kind of ["element", "shadow root"]) {
     promise_test(async (t) => {
@@ -313,6 +317,6 @@
                          { sanitizer: { removeElements: ["i"] } });
     assert_equals(target.innerHTML, "<b></b>");
     assert_array_equals(log, []);
-  }, "Inner-loop clones below a removed element are created in the removed element's context");
+  }, "Inner-loop clones below a removed element use the original element as intended parent");
 </script>
 </body>

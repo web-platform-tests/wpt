@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<title>CSS Animations: setting declarations with the important priority on CSSKeyframeRule.style</title>
+<link rel="author" title="Tim Nguyen" href="https://github.com/nt1m">
+<link rel="help" href="https://drafts.csswg.org/css-animations/#keyframes">
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/1824">
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/9241">
+<meta name="assert" content="Like in the style sheet, the declarations of a keyframe set with the important priority are invalid and ignored.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+  // "None of the properties interact with the cascade (so using !important on them is invalid and will cause the
+  // property to be ignored)."
+  function keyframeStyle() {
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule('@keyframes k { from { color: green; } }');
+    return sheet.cssRules[0].cssRules[0].style;
+  }
+
+  for (const [property, value] of [['margin-left', '1px'], ['margin', '1px'], ['--x', '1px']]) {
+    test(() => {
+      const style = keyframeStyle();
+      style.setProperty(property, value, 'important');
+      assert_equals(style.getPropertyValue(property), '');
+      assert_equals(style.cssText, 'color: green;');
+    }, `setProperty() ignores ${property} with the important priority`);
+
+    test(() => {
+      const style = keyframeStyle();
+      style.setProperty(property, value);
+      style.setProperty(property, '2px', 'important');
+      assert_equals(style.getPropertyValue(property), value);
+      assert_equals(style.getPropertyPriority(property), '');
+    }, `setProperty() with the important priority doesn't change ${property}`);
+  }
+</script>

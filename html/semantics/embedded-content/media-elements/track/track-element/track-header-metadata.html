@@ -1,0 +1,131 @@
+<!doctype html>
+<title>track element: kind, label, and language from WebVTT header metadata</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/media.html#sourcing-out-of-band-text-tracks">
+<link rel="help" href="https://w3c.github.io/webvtt/#webvtt-header-metadata">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id=log></div>
+<script>
+const CUE = '00:00:01.000 --> 00:00:02.000\ntest\n';
+
+function vtt(header) {
+  return 'data:text/vtt,' + encodeURIComponent('WEBVTT\n' + header + '\n' + CUE);
+}
+
+// Appends a <track> with the given attributes and src to a new <video>, sets its mode to
+// "hidden" so that it loads, and resolves with the track element once it has loaded.
+function loadTrack(t, attributes, src) {
+  const video = document.createElement('video');
+  document.body.appendChild(video);
+  t.add_cleanup(() => video.remove());
+  const track = document.createElement('track');
+  for (const [name, value] of Object.entries(attributes)) {
+    track.setAttribute(name, value);
+  }
+  track.src = src;
+  track.track.mode = 'hidden';
+  video.appendChild(track);
+  return new Promise((resolve, reject) => {
+    track.onload = () => resolve(track);
+    track.onerror = () => reject(new Error('error event'));
+  });
+}
+
+function assert_track(track, kind, label, language) {
+  assert_equals(track.track.kind, kind, 'kind');
+  assert_equals(track.track.label, label, 'label');
+  assert_equals(track.track.language, language, 'language');
+}
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('kind: captions\nlabel: Français (SDH)\nlang: fr-CA\n'));
+  assert_track(track, 'captions', 'Français (SDH)', 'fr-CA');
+  assert_equals(track.kind, 'subtitles', 'HTMLTrackElement kind reflects the content attribute');
+  assert_equals(track.track.cues.length, 1, 'cues');
+}, 'Header metadata is used when the attributes are absent, by the time load fires');
+
+promise_test(async t => {
+  const video = document.createElement('video');
+  document.body.appendChild(video);
+  t.add_cleanup(() => video.remove());
+  const track = document.createElement('track');
+  track.src = vtt('kind: captions\nlabel: L\nlang: fr\n');
+  video.appendChild(track);
+  assert_track(track, 'subtitles', '', '');
+}, 'Header metadata is not used before the resource is loaded');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {kind: 'subtitles', label: 'Attr', srclang: 'en'},
+                                vtt('kind: captions\nlabel: Header\nlang: fr\n'));
+  assert_track(track, 'subtitles', 'Attr', 'en');
+}, 'Attributes take precedence over header metadata');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {label: '', srclang: ''},
+                                vtt('label: Header\nlang: fr\n'));
+  assert_track(track, 'subtitles', 'Header', 'fr');
+}, 'Empty label and srclang attributes fall back to header metadata');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {kind: ''}, vtt('kind: captions\n'));
+  assert_equals(track.track.kind, 'metadata');
+}, 'An empty kind attribute (invalid value) takes precedence over header metadata');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {kind: 'subtitles', label: 'Attr', srclang: 'en'},
+                                vtt('kind: captions\nlabel: Header\nlang: fr\n'));
+  track.removeAttribute('kind');
+  track.removeAttribute('label');
+  track.removeAttribute('srclang');
+  assert_track(track, 'captions', 'Header', 'fr');
+  track.setAttribute('kind', 'descriptions');
+  track.setAttribute('label', 'Attr 2');
+  track.setAttribute('srclang', 'de');
+  assert_track(track, 'descriptions', 'Attr 2', 'de');
+}, 'Removing and adding attributes after load switches between attributes and header metadata');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('kind: metadata\nlabel: L\nlang: fr\n'));
+  assert_track(track, 'metadata', 'L', 'fr');
+  track.src = vtt('');
+  assert_track(track, 'subtitles', '', '');
+}, 'Changing src resets header metadata');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('kind=chapters\nlabel=L\nlang=fr\n'));
+  assert_track(track, 'chapters', 'L', 'fr');
+}, 'Header metadata with "=" separators');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('kind : captions\nlabel:\tL  \nlang:fr\n'));
+  assert_track(track, 'captions', 'L', 'fr');
+}, 'Whitespace around separators and trailing whitespace in values');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('Kind: captions\nLabel: L\nLang: fr\nLanguage: fr\n'));
+  assert_track(track, 'subtitles', '', '');
+}, 'Header keys are case-sensitive');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('kind: foo\nkind: captions\n'));
+  assert_equals(track.track.kind, 'captions');
+}, 'An unknown kind value in header metadata is ignored');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, vtt('label: First\nlabel: Second\nlang: fr\nlang: de\n'));
+  assert_track(track, 'subtitles', 'First', 'fr');
+}, 'The first occurrence of a header key wins');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, 'data:text/vtt,' +
+      encodeURIComponent('WEBVTT\nkind: captions\nlabel: L\n' + CUE));
+  assert_track(track, 'captions', 'L', '');
+  assert_equals(track.track.cues.length, 1, 'cues');
+}, 'Header metadata directly followed by a cue');
+
+promise_test(async t => {
+  const track = await loadTrack(t, {}, 'data:text/vtt,' +
+      encodeURIComponent('WEBVTT\n\nkind: captions\n\n' + CUE));
+  assert_equals(track.track.kind, 'subtitles');
+}, 'Lines after the first blank line are not header metadata');
+</script>

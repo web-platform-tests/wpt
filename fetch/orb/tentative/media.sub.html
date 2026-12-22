@@ -19,6 +19,12 @@ const allowed = [
   ...["avc1", "isom", "M4A ", "M4V ", "mmp4", "qt  "].map(brand =>
     [testAudioInitiator, { src: "mp4", brand }, `unlabeled MP4 with brand "${brand}"`]),
   [testAudioInitiator, { src: "mp3-320kbps" }, "unlabeled MP3 with 1440-byte frames"],
+  // Sniffing AAC in ADTS needs the first frame and the next frame's 2-byte
+  // sync word. The frame length field is 13 bits, so at most 8193 bytes.
+  ...[[11, 13], [1443, 1445], [1444, 1446], [4277, 4279], [8094, 8096], [8095, 8097],
+      [8191, 8193]].map(([length, needed]) =>
+    [testAudioInitiator, { src: "adts-frame-length", length },
+     `unlabeled AAC in ADTS with a ${length}-byte first frame (sniffing needs ${needed} bytes)`]),
   [testAudioInitiator, { src: "mp3", offset: 1001, type: "audio/mpeg" },
    "MP3 that starts mid-frame labeled audio/mpeg"],
   [testAudioInitiator, { src: "adts", offset: 100, type: "audio/aac" },

@@ -14,4 +14,3 @@ rules:
 - border-style*: [borders]
 - border-top-*: [borders]
 - border-width-*: [borders]
-- border-shape-absolute-coords-shape.tentative.html: [border-shape]

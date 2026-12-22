@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>MonetizationEvent and MonetizationCurrencyAmount in an insecure context</title>
+<link rel="help" href="https://webmonetization.org/specification/#dom-monetizationevent">
+<link rel="help" href="https://webmonetization.org/specification/#dom-monetizationcurrencyamount">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+test(() => {
+  assert_false(isSecureContext);
+  assert_false('MonetizationEvent' in window, 'MonetizationEvent');
+  assert_false('MonetizationCurrencyAmount' in window,
+               'MonetizationCurrencyAmount');
+}, 'Neither interface is exposed in an insecure context');
+</script>

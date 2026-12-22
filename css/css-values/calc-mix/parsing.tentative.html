@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS calc-mix() parsing and specified values</title>
+<link rel="help" href="https://drafts.csswg.org/css-values-5/#calc-mix">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/css/support/parsing-testcommon.js"></script>
+<script>
+for (const [property, value] of [
+  ['width', 'calc-mix(10px)'],
+  ['width', 'calc-mix(10px, 30px)'],
+  ['width', 'calc-mix(10px 25%, 30px 75%)'],
+  ['width', 'calc-mix(10px 80%, 30px 80%, 50px)'],
+  ['width', 'calc-mix(10px 0%, 30px 0%)'],
+  ['width', 'calc-mix(10px 20%, 30px 20%)'],
+  ['width', 'calc-mix(10px + 20px 25%, 40px)'],
+  ['width', 'calc-mix(10px calc(-10%), 30px calc(110%))'],
+  ['width', 'calc-mix(10px min(20%, 40%), 30px)'],
+  ['width', 'calc-mix(10px, 50%)'],
+  ['width', 'calc-mix(10%, 50%)'],
+  ['width', 'calc(2 * calc-mix(10px, 50%))'],
+  ['width', 'min(calc-mix(10px, 50%), 60px)'],
+  ['width', 'calc-mix(calc-mix(10px, 30%), 50px)'],
+  ['opacity', 'calc-mix(0 25%, 1)'],
+  ['rotate', 'calc-mix(0deg 25%, 1turn)'],
+  ['transition-duration', 'calc-mix(100ms 25%, 1s)'],
+  ['width', 'calc-mix(10px calc(1em / 1px * 1%), 30px)'],
+]) {
+  test(() => assert_true(CSS.supports(property, value)), `${property}: ${value}`);
+}
+for (const value of [
+  'calc-mix()', 'calc-mix(,)', 'calc-mix(10px,)', 'calc-mix(, 10px)',
+  'calc-mix(10px,, 20px)', 'calc-mix(10px 20px)',
+  'calc-mix(10px -1%, 20px)', 'calc-mix(10px 101%, 20px)',
+  'calc-mix(10px 0, 20px)', 'calc-mix(10px 20% 30%, 20px)',
+  'calc-mix(10px (20%), 20px)', 'calc-mix(10px calc(0.5), 20px)',
+  'calc-mix(10px 20% + 10%, 20px)',
+  'calc-mix(10px, 1s)', 'calc-mix(10px, 1)', 'calc-mix(10px, 1deg)',
+  'calc-mix(auto, 10px)', 'calc-mix(none)',
+  'calc-mix(calc-size(auto, size), 10px)',
+  'calc-mix(1px * 1px)', 'calc-mix(10px bogus(20%), 20px)',
+]) {
+  test_invalid_value('width', value);
+}
+test_invalid_value('opacity', 'calc-mix(1, 10px)');
+test_invalid_value('opacity', 'calc-mix(10%, 1)');
+test_invalid_value('opacity',
+    'calc(calc-mix(100% / 1px 0%) + 100% / 1deg)');
+test(() => assert_true(CSS.supports('width',
+    'calc(1% / calc-mix(100% / 1px 0%))')),
+    'Zero-weight mixes preserve their percentage hint');
+// The result's percent hint must survive when used in typed arithmetic.
+test(() => assert_true(CSS.supports('width',
+    'calc(1% / calc-mix(1% / 1px, 2% / 1px))')),
+    'Numeric mixes preserve their percentage hint');
+
+// Unresolved values preserve calc-mix(), including independently parsed weights.
+for (const [value, expected] of [
+  ['calc-mix(1em, 10px)', 'calc-mix(1em 50%, 10px 50%)'],
+  ['calc-mix(1em 25%, 10px)', 'calc-mix(1em 25%, 10px 75%)'],
+  ['calc-mix(1em calc(-10%), 10px)', 'calc-mix(1em calc(-10%), 10px)'],
+  ['calc-mix(1em calc(110%), 10px)', 'calc-mix(1em calc(110%), 10px)'],
+  ['calc-mix(10%, 20px 75%)', 'calc-mix(10% 25%, 20px 75%)'],
+]) {
+  test_valid_value('width', value, expected);
+}
+// Both components survive even when their contributions have opposite signs.
+test_valid_value('width', 'calc-mix(-1px 0%, 1% 0%)', 'calc(0% + 0px)');
+test_valid_value('width', 'calc-mix(1px 0%, -1% 0%)', 'calc(0% + 0px)');
+test_valid_value('width', 'calc-mix(1in, 2.54cm)', 'calc(96px)');
+test_valid_value('width', 'calc-mix(1in 0%, 2.54cm 0%)', 'calc(0px)');
+test_valid_value('opacity', 'calc-mix(0 calc(150%), 1 100%)',
+                 'calc-mix(0 calc(150%), 1 100%)');
+</script>

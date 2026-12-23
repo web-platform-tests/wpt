@@ -4,6 +4,7 @@ import ssl
 import unittest
 from urllib.error import HTTPError
 
+import httpx
 import pytest
 
 from localpaths import repo_root
@@ -132,6 +133,39 @@ class TestH2Version(TestUsingH2Server):
         resp = self.client.get('/')
 
         assert resp.http_version == 'HTTP/2'
+
+
+class TestFlowControlH2(TestUsingH2Server):
+    # A client can send 65,535 bytes on a stream, and on a connection, until
+    # the server sends a WINDOW_UPDATE.
+    def upload(self, sizes):
+        received = []
+
+        class Handler:
+            def frame_handler(self, request):
+                return self
+
+            def handle_data(self, frame, request, response):
+                received.append(len(frame.data))
+
+            def __call__(self, request, response):
+                response.content = str(sum(received))
+                received.clear()
+
+        self.server.router.register("POST", "/test/upload", Handler())
+        with httpx.Client(base_url=self.client.base_url, http2=True,
+                          verify=False, timeout=10) as client:
+            for size in sizes:
+                resp = client.post("/test/upload", content=b"x" * size)
+                assert resp.status_code == 200
+                assert resp.text == str(size)
+
+    def test_uploads_share_connection(self):
+        self.upload([40000] * 5)
+
+    def test_large_upload(self):
+        # Large enough that the server moves the body from memory to disk.
+        self.upload([2 * 1024 * 1024])
 
 
 class TestFileHandlerH2(TestUsingH2Server):

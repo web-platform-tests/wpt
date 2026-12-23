@@ -1,9 +1,12 @@
 import os
 import socket
 import ssl
+import time
 import unittest
 from urllib.error import HTTPError
 
+import h2.connection
+import h2.events
 import httpx
 import pytest
 
@@ -166,6 +169,61 @@ class TestFlowControlH2(TestUsingH2Server):
     def test_large_upload(self):
         # Large enough that the server moves the body from memory to disk.
         self.upload([2 * 1024 * 1024])
+
+
+class TestWebSocketCloseH2:
+    def test_close_frame_ends_stream(self, tmp_path):
+        # A client can end the stream in the same frame as its Close message.
+        # The handler must still get the message, even if it reads it later.
+        (tmp_path / "late_wsh.py").write_text(
+            "import time\n"
+            "def web_socket_do_extra_handshake(request):\n"
+            "    pass\n"
+            "def web_socket_transfer_data(request):\n"
+            "    time.sleep(0.5)\n"
+            "    request.ws_stream.receive_message()\n")
+        certs = os.path.join(repo_root, "tools", "certs")
+        server = wptserve.server.WebTestHttpd(
+            host="localhost", port=0, use_ssl=True, doc_root=doc_root, ws_doc_root=str(tmp_path),
+            key_file=os.path.join(certs, "web-platform.test.key"),
+            certificate=os.path.join(certs, "web-platform.test.pem"),
+            handler_cls=wptserve.server.Http2WebTestRequestHandler, http2=True)
+        server.start()
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        context.set_alpn_protocols(["h2"])
+        try:
+            with socket.create_connection((server.host, server.port), timeout=5) as raw, \
+                    context.wrap_socket(raw, server_hostname="localhost") as sock:
+                client = h2.connection.H2Connection()
+                client.initiate_connection()
+                sock.sendall(client.data_to_send())
+                received = b""
+                sent = opened = ended = False
+                deadline = time.monotonic() + 10
+                while not ended:
+                    assert time.monotonic() < deadline
+                    for event in client.receive_data(sock.recv(65536)):
+                        if isinstance(event, h2.events.RemoteSettingsChanged) and not opened:
+                            client.send_headers(1, [
+                                (":method", "CONNECT"), (":protocol", "websocket"),
+                                (":scheme", "https"), (":path", "/late"),
+                                (":authority", "localhost"), ("origin", "https://localhost"),
+                                ("sec-websocket-version", "13")])
+                            opened = True
+                        elif isinstance(event, h2.events.ResponseReceived) and not sent:
+                            # A masked Close message with code 1000.
+                            client.send_data(1, b"\x88\x82\0\0\0\0\x03\xe8", end_stream=True)
+                            sent = True
+                        elif isinstance(event, h2.events.DataReceived):
+                            received += event.data
+                        elif isinstance(event, h2.events.StreamEnded):
+                            ended = True
+                    sock.sendall(client.data_to_send())
+                assert received == b"\x88\x02\x03\xe8"
+        finally:
+            server.stop()
 
 
 class TestFileHandlerH2(TestUsingH2Server):

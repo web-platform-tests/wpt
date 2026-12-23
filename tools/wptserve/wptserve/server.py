@@ -621,12 +621,15 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
                     # handler causes backpressure. Padding is never read.
                     self._open_stream_window(stream_id, frame.flow_controlled_length - len(frame.data))
                     if frame.stream_ended:
-                        raise NotImplementedError("frame.stream_ended")
+                        break
                 elif frame is None or isinstance(frame, (StreamReset, StreamEnded, ConnectionTerminated)):
                     self.logger.error(f'({self.uid} - {stream_id}) Stream Reset, Thread Closing')
                     break
 
-        t.join()
+            # The handler may not have read everything yet, such as a Close frame that came with
+            # the end of the stream. Let it finish before closing the reading end.
+            wfile.close()
+            t.join()
 
     def _stream_ws_sub_thread(self, request, stream_handler, queue):
         dispatcher = request._dispatcher

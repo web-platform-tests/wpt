@@ -383,7 +383,9 @@ promise_test(async t => {
   const abortKey = token();
   requestAbortKeys.push(abortKey);
 
-  const url = new URL(`../resources/infinite-slow-response.py?stateKey=${stateKey}&abortKey=${abortKey}`, location);
+  // Use a JavaScript MIME type so that opaque-response blocking allows the
+  // response based on its headers, without waiting for the endless body.
+  const url = new URL(`../resources/infinite-slow-response.py?stateKey=${stateKey}&abortKey=${abortKey}&contentType=text/javascript`, location);
   url.hostname = urlHostname;
 
   await fetch(url, {

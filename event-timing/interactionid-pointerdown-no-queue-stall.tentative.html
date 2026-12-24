@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>Event Timing: orphaned pointerdown does not stall subsequent Event Timing entries</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script src=/resources/testdriver.js></script>
+<script src=/resources/testdriver-actions.js></script>
+<script src=/resources/testdriver-vendor.js></script>
+<script src=resources/event-timing-test-utils.js></script>
+<div id="target" tabindex="0" style="width: 100px; height: 100px; user-select: none;">Press here</div>
+<iframe id="frame" style="width: 100px; height: 100px; border: 0;"
+        srcdoc="<div id='inner' style='width:100px;height:100px;user-select:none;'>Release here</div>">
+</iframe>
+<script>
+  promise_test(async t => {
+    assert_implements(window.PerformanceEventTiming, 'Event Timing is not supported.');
+
+    const target = document.getElementById('target');
+    const frame = document.getElementById('frame');
+
+    if (frame.contentDocument?.readyState !== 'complete') {
+      await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    }
+
+    let mainPointerUpDispatched = false;
+    let pointerDownEntry = null;
+    let keyDownEntry = null;
+    let keyUpEntry = null;
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (entry.name === 'pointerdown' && !pointerDownEntry) {
+          pointerDownEntry = entry;
+        } else if (entry.name === 'keydown' && !keyDownEntry) {
+          keyDownEntry = entry;
+        } else if (entry.name === 'keyup' && !keyUpEntry) {
+          keyUpEntry = entry;
+        }
+      }
+    });
+    observer.observe({ type: 'event', durationThreshold: 16 });
+    t.add_cleanup(() => observer.disconnect());
+
+    target.addEventListener('pointerdown', () => {
+      target.focus();
+      mainThreadBusy(30);
+      target.textContent = 'pointerdown';
+    }, { once: true });
+
+    window.addEventListener('pointerup', () => {
+      mainPointerUpDispatched = true;
+    });
+
+    window.addEventListener('keydown', () => {
+      mainThreadBusy(30);
+      target.textContent = 'keydown';
+    }, { once: true });
+
+    window.addEventListener('keyup', () => {
+      mainThreadBusy(30);
+      target.textContent = 'keyup';
+    }, { once: true });
+
+    // Press in main frame, release over same-origin iframe (so main frame never
+    // receives pointerup), then press a key in the main frame without clicking again.
+    await new test_driver.Actions()
+      .pointerMove(0, 0, { origin: target })
+      .pointerDown()
+      .pointerMove(0, 0, { origin: frame })
+      .pointerUp()
+      .addTick(150)
+      .addTick()
+      .keyDown('a')
+      .keyUp('a')
+      .send();
+
+    // Give the browser ample frames to flush pointerdown and keydown/keyup
+    // without hanging for the full testharness timeout when stalled.
+    await afterNextPaint();
+    await new Promise(resolve => t.step_timeout(resolve, 300));
+    await afterNextPaint();
+
+    assert_false(mainPointerUpDispatched, 'pointerup should have routed to the iframe, leaving pointerdown orphaned in main frame');
+    assert_not_equals(pointerDownEntry, null, 'Orphaned pointerdown should flush promptly without waiting for pointerup');
+    assert_not_equals(keyDownEntry, null, 'Subsequent keydown should not be stalled behind orphaned pointerdown');
+    assert_not_equals(keyUpEntry, null, 'Subsequent keyup should not be stalled behind orphaned pointerdown');
+    assert_greater_than(pointerDownEntry.interactionId, 0, 'Orphaned pointerdown should still flush with a non-0 interactionId');
+    assert_greater_than(keyDownEntry.interactionId, 0, 'Subsequent keydown should flush with a non-0 interactionId');
+    assert_equals(keyUpEntry.interactionId, keyDownEntry.interactionId, 'Subsequent keyup should match keydown interactionId');
+    assert_not_equals(keyDownEntry.interactionId, pointerDownEntry.interactionId, 'Keyboard interaction should get a distinct interactionId');
+  }, 'Orphaned pointerdown released over an iframe flushes with a non-0 interactionId and does not stall subsequent keyboard events');
+</script>

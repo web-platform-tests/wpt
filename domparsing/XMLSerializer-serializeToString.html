@@ -301,6 +301,17 @@ test(function () {
 test(function() {
   assert_equals(serialize(document.createAttribute("foobar")), "")
 }, 'Attribute nodes are serialized as the empty string')
+
+test(function() {
+  const attr = document.createAttribute("foobar");
+  attr.value = "value";
+  assert_equals(serialize(attr), "");
+}, 'Attribute nodes with a non-empty value are serialized as the empty string')
+
+test(function() {
+  const root = parse('<root foo="bar"/>');
+  assert_equals(serialize(root.getAttributeNode("foo")), "");
+}, 'Attribute nodes owned by an element are serialized as the empty string')
 </script>
  </body>
 </html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Performance Paint Timing Test: FCP for content clipped by overflow: clip</title>
+<link rel="help" href="https://w3c.github.io/paint-timing/#paintable">
+<style>
+  html, body {
+    margin: 0;
+  }
+  #box {
+    width: 100px;
+    height: 100px;
+    overflow: clip;
+  }
+  #spacer {
+    height: 200px;
+  }
+  #main {
+    height: 100px;
+    font-size: 20px;
+  }
+</style>
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/utils.js"></script>
+<div id="box">
+  <div id="spacer"></div>
+  <div id="main">Hello</div>
+</div>
+<script>
+  setup({"hide_test_state": true});
+
+  async function waitForFirstContentfulPaint(maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+        return true;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return performance.getEntriesByName('first-contentful-paint').length > 0;
+  }
+
+  promise_test(async () => {
+    assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
+    if (document.readyState !== 'complete') {
+      await new Promise(r => window.addEventListener('load', r, {once: true}));
+    }
+
+    const box = document.getElementById('box');
+    const main = document.getElementById('main');
+    const boxRect = box.getBoundingClientRect();
+    assert_greater_than_equal(main.getBoundingClientRect().top, boxRect.bottom,
+        'Target must start clipped below the overflow: clip container.');
+    assert_less_than(main.getBoundingClientRect().bottom, window.innerHeight,
+        'Target should remain within the document viewport so only overflow: clip clips it.');
+
+    await waitForAnimationFrames(5);
+    assert_equals(performance.getEntriesByName('first-contentful-paint').length, 0,
+        'FCP should not fire while content is clipped by overflow: clip.');
+
+    box.style.overflow = 'visible';
+
+    assert_true(await waitForFirstContentfulPaint(30),
+        'FCP should fire after removing overflow: clip.');
+  }, 'FCP fires only after content clipped by overflow: clip is unclipped.');
+</script>
+</body>

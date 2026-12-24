@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Performance Paint Timing Test: FCP for content clipped by overflow: hidden</title>
+<link rel="help" href="https://w3c.github.io/paint-timing/#paintable">
+<style>
+  html, body {
+    margin: 0;
+  }
+  #scroller {
+    width: 100px;
+    height: 100px;
+    overflow: hidden;
+  }
+  #spacer {
+    height: 200px;
+  }
+  #main {
+    height: 100px;
+    font-size: 20px;
+  }
+</style>
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/utils.js"></script>
+<div id="scroller">
+  <div id="spacer"></div>
+  <div id="main">Hello</div>
+</div>
+<script>
+  setup({"hide_test_state": true});
+
+  async function waitForFirstContentfulPaint(maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+        return true;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return performance.getEntriesByName('first-contentful-paint').length > 0;
+  }
+
+  promise_test(async () => {
+    assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
+    if (document.readyState !== 'complete') {
+      await new Promise(r => window.addEventListener('load', r, {once: true}));
+    }
+
+    const scroller = document.getElementById('scroller');
+    const main = document.getElementById('main');
+    const scrollerRect = scroller.getBoundingClientRect();
+    assert_greater_than_equal(main.getBoundingClientRect().top, scrollerRect.bottom,
+        'Target must start clipped below the overflow: hidden container.');
+    assert_less_than(main.getBoundingClientRect().bottom, window.innerHeight,
+        'Target should remain within the document viewport so only overflow: hidden clips it.');
+
+    await waitForAnimationFrames(5);
+    assert_equals(performance.getEntriesByName('first-contentful-paint').length, 0,
+        'FCP should not fire while content is clipped by overflow: hidden.');
+
+    scroller.scrollTop = 200;
+    const rect = main.getBoundingClientRect();
+    assert_less_than(rect.top, scrollerRect.bottom,
+        'Target should enter the overflow: hidden container after programmatic scroll.');
+    assert_greater_than(rect.bottom, scrollerRect.top,
+        'Target should intersect the overflow: hidden container after programmatic scroll.');
+
+    assert_true(await waitForFirstContentfulPaint(30),
+        'FCP should fire after programmatically scrolling overflow: hidden content into view.');
+  }, 'FCP fires only after content clipped by overflow: hidden is scrolled into view.');
+</script>
+</body>

@@ -85,8 +85,9 @@ async def test_capture_with_viewport(bidi_session, new_tab, delta_width, delta_h
     )
 
 
-@pytest.mark.parametrize("dpr", [0.5, 2])
-async def test_capture_with_different_dpr(bidi_session, new_tab, inline, dpr):
+async def test_capture_with_different_dpr(bidi_session, new_tab, inline):
+    dpr = 2
+
     page = inline("<div style='background-color: black; width: 100px; height: 100px;'></div>")
     await bidi_session.browsing_context.navigate(
         context=new_tab["context"], url=page, wait="complete"

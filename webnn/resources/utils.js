@@ -475,7 +475,8 @@ function float16AsUint16ToNumber(uint16) {
 /**
  * Assert actual results with expected results.
  * @param {String} operatorName
- * @param {(Number[]|Number)} actual
+ * @param {(TypedArray|Number)} actual - An ArrayBufferView read back from the
+ *     graph output, or a scalar Number for a 0D result.
  * @param {(Number[]|Number)} expected
  * @param {String} metricType - Value: 'ULP', 'ATOL'
  * @param {Number} toleranceValue
@@ -488,7 +489,11 @@ const doAssert =
       const description = `test ${operatorName} ${dataType}`;
       if (typeof expected === 'number') {
         expected = [expected];
-        actual = [actual];
+        // Only wrap a scalar Number; an ArrayBufferView is already
+        // array-like, and `[actual]` would nest it as a single element.
+        if (typeof actual === 'number') {
+          actual = [actual];
+        }
       }
       if (metricType === 'ULP') {
         assert_array_approx_equals_ulp(
@@ -1075,6 +1080,7 @@ const buildAndExecuteGraph = async (context, builder, graphResources) => {
   // Execute the compiled graph.
   const result = await computeGraph(
       context, graph, graphInputs, graphResources.expectedOutputs);
+  graph.destroy();
 
   return {result, intermediateOperands};
 };
@@ -1497,13 +1503,15 @@ async function webnn_conformance_test(
           testsToSkip.push(test);
         }
       });
+      context.destroy();
     });
 
     promise_test(async () => {
       testsToRun.map((test) => {
-        promise_test(async () => {
+        promise_test(async (t) => {
           // Create a context for each test.
           const context = await getContext();
+          t.add_cleanup(() => context.destroy());
           const builder = new MLGraphBuilder(context);
           const {result, intermediateOperands} =
               await buildAndExecuteGraphFunc(context, builder, test.graph);

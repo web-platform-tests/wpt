@@ -7,6 +7,8 @@ from webdriver.bidi.modules.script import (
     SerializationOptions,
 )
 
+from ... import assert_handle
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -152,6 +154,7 @@ async def test_params_arguments_entry_invalid_type(bidi_session, top_context, ar
         {"type": "object", "value": [[{"type": "foo"}, {"type": "null"}]]},
         {"type": "map", "value": [["foo", {"type": "foo"}]]},
         {"type": "map", "value": [[{"type": "foo"}, {"type": "null"}]]},
+        {"type": "bigint", "value": "foo"},
     ],
     ids=[
         "unknown type",
@@ -161,6 +164,7 @@ async def test_params_arguments_entry_invalid_type(bidi_session, top_context, ar
         "object key",
         "map value",
         "map key",
+        "bigint value",
     ],
 )
 async def test_params_arguments_entry_type_invalid_value(
@@ -170,6 +174,32 @@ async def test_params_arguments_entry_type_invalid_value(
         await bidi_session.script.call_function(
             function_declaration="(arg) => arg",
             arguments=[value],
+            await_promise=False,
+            target=ContextTarget(top_context["context"]),
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "January 1, 2024",
+        "2024-13-01",
+        "2024-01-32",
+        "2024-01-01T25:00Z",
+        "2024-01-01T00:60Z",
+        "2024-01-01T00:00:60Z",
+        "2024-01-01T00:00+25:00",
+        "-000000-01-01",
+        "2024-01-01T24:30Z",
+        "2024-01-01T00:00+24:00",
+    ],
+    ids=["other format", "month", "day", "hour", "minute", "second", "offset", "negative zero year", "hour 24 with minutes", "offset 24:00"],
+)
+async def test_params_arguments_date_invalid_value(bidi_session, top_context, value):
+    with pytest.raises(error.InvalidArgumentException):
+        await bidi_session.script.call_function(
+            function_declaration="(arg) => arg",
+            arguments=[{"type": "date", "value": value}],
             await_promise=False,
             target=ContextTarget(top_context["context"]),
         )
@@ -399,6 +429,35 @@ async def test_params_arguments_handle_unknown_value(bidi_session, top_context):
             await_promise=False,
             target=ContextTarget(top_context["context"]),
         )
+
+
+async def test_params_arguments_handle_from_previous_document(
+    bidi_session, top_context, inline, call_function
+):
+    context = top_context["context"]
+    await bidi_session.browsing_context.navigate(
+        context=context, url=inline("<p>First document</p>"), wait="complete"
+    )
+
+    remote_value = await bidi_session.script.evaluate(
+        expression="({a:1})",
+        await_promise=False,
+        result_ownership="root",
+        target=ContextTarget(context),
+    )
+
+    assert_handle(remote_value, True)
+    assert await call_function("arg => arg.a", [remote_value]) == {
+        "type": "number",
+        "value": 1,
+    }
+
+    await bidi_session.browsing_context.navigate(
+        context=context, url=inline("<p>New document</p>"), wait="complete"
+    )
+
+    with pytest.raises(error.NoSuchHandleException):
+        await call_function("arg => arg.a", [remote_value])
 
 
 @pytest.mark.parametrize("value", [None, False, 42, {}, []])

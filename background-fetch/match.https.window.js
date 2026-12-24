@@ -9,12 +9,13 @@
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchexistingrequest';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 1);
 
@@ -30,12 +31,13 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchmissingrequest';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 0);
 
@@ -47,12 +49,13 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registrationId = 'matchexistingrequesttwice';
+  const messagePromise = getMessageFromServiceWorker(test);
   const registration =
       await backgroundFetch.fetch(registrationId, 'resources/feature-name.txt');
 
   assert_equals(registration.id, registrationId);
 
-  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
+  const {type, eventRegistration, results} = await messagePromise;
   assert_equals('backgroundfetchsuccess', type);
   assert_equals(results.length, 2);
 
@@ -73,6 +76,7 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registration = await backgroundFetch.fetch(
       uniqueId(), ['resources/feature-name.txt', '/common/slow.py']);
+  test.add_cleanup(() => registration.abort());
 
   const record = await registration.match('resources/feature-name.txt');
   const response = await record.responseReady;
@@ -86,6 +90,7 @@ backgroundFetchTest(async (test, backgroundFetch) => {
   const url = 'resources/feature-name.txt?pipe=trickle(d1)';
   const registration = await backgroundFetch.fetch(
       uniqueId(), [url, '/common/slow.py']);
+  test.add_cleanup(() => registration.abort());
 
   const [record1, record2] = await Promise.all([
     registration.match(url),
@@ -112,6 +117,7 @@ backgroundFetchTest(async (test, backgroundFetch) => {
           new Request('resources/feature-name.txt', {method: 'PUT'}),
           '/common/slow.py',
       ]);
+  test.add_cleanup(() => registration.abort());
 
   let matchedRecords = null;
 

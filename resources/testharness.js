@@ -114,6 +114,9 @@
     }
 
     WindowTestEnvironment.prototype._dispatch = function(selector, callback_args, message_arg) {
+        // Number the messages so that a window that receives one both as it is
+        // posted and in reply to "getmessages" can tell it has seen it.
+        message_arg.message_index = this.dispatched_messages.length;
         this.dispatched_messages.push(message_arg);
         this._forEach_windows(
                 function(w, same_origin) {
@@ -3458,6 +3461,12 @@
         // from going away before all the messages are dispatched.
         this.remote = remote;
         this.message_target = message_target;
+        // A window posts each message as it is dispatched, and again in reply
+        // to the "getmessages" message posted when it starts being tracked.
+        // Messages numbered by the window are therefore handled in order and
+        // only once; the reply starts from the first message, so any gap fills.
+        this.next_message_index = 0;
+        this.pending_messages = {};
         this.message_handler = function(message) {
             var passesFilter = !message_filter || message_filter(message);
             // The reference to the `running` property in the following
@@ -3465,9 +3474,24 @@
             // `false` after the `message_handler` function has been
             // unsubscribed.
             // TODO: Simplify the condition by removing the reference.
-            if (this_obj.running && message.data && passesFilter &&
-                (message.data.type in this_obj.message_handlers)) {
+            if (!this_obj.running || !message.data || !passesFilter ||
+                !(message.data.type in this_obj.message_handlers)) {
+                return;
+            }
+            var index = message.data.message_index;
+            if (typeof index !== "number") {
                 this_obj.message_handlers[message.data.type].call(this_obj, message.data);
+                return;
+            }
+            if (index < this_obj.next_message_index || index in this_obj.pending_messages) {
+                return;
+            }
+            this_obj.pending_messages[index] = message.data;
+            while (this_obj.running && this_obj.next_message_index in this_obj.pending_messages) {
+                var data = this_obj.pending_messages[this_obj.next_message_index];
+                delete this_obj.pending_messages[this_obj.next_message_index];
+                this_obj.next_message_index++;
+                this_obj.message_handlers[data.type].call(this_obj, data);
             }
         };
 

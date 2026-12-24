@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>ja ISO-2022-JP text/plain in a same-origin iframe</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+promise_test(async t => {
+  const iframe = document.createElement("iframe");
+  const loaded = new Promise(resolve => iframe.onload = resolve);
+  iframe.src = "support/ja-ISO-2022-JP.txt";
+  document.body.append(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await loaded;
+  assert_equals(iframe.contentDocument.characterSet, "UTF-8");
+}, "A same-origin text/plain iframe inherits the parent's encoding instead of detecting ISO-2022-JP");
+</script>

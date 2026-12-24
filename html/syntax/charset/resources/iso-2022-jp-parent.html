@@ -1,0 +1,5 @@
+<!DOCTYPE html>
+<iframe src="ascii-child.html"></iframe>
+<script>
+onload = () => parent.postMessage(frames[0].document.characterSet, "*");
+</script>

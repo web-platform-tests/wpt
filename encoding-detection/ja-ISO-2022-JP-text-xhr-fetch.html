@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Unlabeled ISO-2022-JP text via XMLHttpRequest and fetch()</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+function check(text) {
+  assert_true(text.includes("\x1B$B"), "escape sequence kept");
+  assert_false(text.includes("これ"), "not decoded as ISO-2022-JP");
+}
+promise_test(async t => {
+  const xhr = new XMLHttpRequest();
+  xhr.open("GET", "support/ja-ISO-2022-JP.txt");
+  const loaded = new Promise(resolve => xhr.onload = resolve);
+  xhr.send();
+  await loaded;
+  check(xhr.responseText);
+}, "XMLHttpRequest decodes unlabeled ISO-2022-JP text as UTF-8");
+promise_test(async t => {
+  check(await (await fetch("support/ja-ISO-2022-JP.txt")).text());
+}, "fetch() decodes unlabeled ISO-2022-JP text as UTF-8");
+</script>

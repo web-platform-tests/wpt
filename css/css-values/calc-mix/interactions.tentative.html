@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS calc-mix() layout and CSSOM interactions</title>
+<link rel="help" href="https://drafts.csswg.org/css-values-5/#calc-mix">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="container" style="width:400px; font-size:10px">
+  <div id="target"></div>
+</div>
+<script>
+const container = document.querySelector('#container');
+const target = document.querySelector('#target');
+function reset(t) {
+  t.add_cleanup(() => {
+    target.style.cssText = '';
+    container.style.cssText = 'width:400px; font-size:10px';
+  });
+}
+test(t => {
+  reset(t);
+  target.style.width = 'calc-mix(100px, 50%)';
+  assert_equals(getComputedStyle(target).width, '150px');
+  container.style.width = '800px';
+  assert_equals(getComputedStyle(target).width, '250px');
+}, 'Percentage values continue to respond to changes in the layout basis');
+
+test(t => {
+  reset(t);
+  target.style.width = 'calc-mix(10px calc(1em / 1px * 1%), 30px)';
+  assert_equals(getComputedStyle(target).width, '28px');
+  container.style.fontSize = '20px';
+  assert_equals(getComputedStyle(target).width, '26px');
+}, 'Relative units inside weights respond to font changes');
+
+test(t => {
+  reset(t);
+  // perspective accepts a length but no percentage.
+  target.style.perspective = 'calc-mix(1em 25%, 10px)';
+  assert_equals(getComputedStyle(target).perspective, '10px');
+  container.style.fontSize = '30px';
+  assert_equals(getComputedStyle(target).perspective, '15px');
+}, 'Percentage weights preserve a length result and its font dependency');
+
+test(t => {
+  reset(t);
+  target.style.width = 'calc-mix(10px 25%, 50%)';
+  assert_equals(getComputedStyle(target).width, '152.5px');
+  container.style.zoom = '2';
+  assert_equals(getComputedStyle(target).width, '152.5px');
+  assert_equals(target.getBoundingClientRect().width, 305);
+  target.style.textIndent = target.style.width;
+  assert_equals(getComputedStyle(target).textIndent, 'calc-mix(10px 25%, 50% 75%)');
+}, 'Zoom scales lengths without scaling mix weights');
+
+test(t => {
+  reset(t);
+  target.style.width = '10px';
+  target.style.height = '10px';
+  target.style.transform = 'translateX(calc-mix(10px 25%, 50% 75%))';
+  assert_equals(getComputedStyle(target).transform, 'matrix(1, 0, 0, 1, 6.25, 0)');
+}, 'Transform percentages resolve against the transformed box, not the container');
+
+test(t => {
+  reset(t);
+  target.style.width = 'calc(100% / calc-mix(100% / 10px, 100% / 20px))';
+  assert_approx_equals(target.getBoundingClientRect().width, 40 / 3, 0.02);
+}, 'A numeric mix preserves the percent hint of its values');
+
+test(t => {
+  reset(t);
+  const animation = target.animate(
+      {width: ['calc-mix(100px, 50%)', 'calc-mix(200px, 100%)']},
+      {duration: 1000, fill: 'both'});
+  t.add_cleanup(() => animation.cancel());
+  animation.pause();
+  animation.currentTime = 500;
+  assert_equals(getComputedStyle(target).width, '225px');
+  container.style.width = '800px';
+  assert_equals(getComputedStyle(target).width, '375px');
+}, 'Animation interpolates mixed lengths while retaining percentage dependencies');
+
+test(t => {
+  reset(t);
+  target.style.color = 'rgb(from red calc-mix(r 50%, 0) g b)';
+  const mixed = getComputedStyle(target).color;
+  assert_not_equals(target.style.color, '');
+  target.style.color = 'rgb(from red calc(r / 2) g b)';
+  assert_equals(mixed, getComputedStyle(target).color);
+}, 'Relative-color channels are evaluated inside calc-mix()');
+
+test(t => {
+  reset(t);
+  target.style.textIndent = 'calc-mix(1em 25%, 50%)';
+  const serialized = getComputedStyle(target).textIndent;
+  target.style.textIndent = '';
+  target.style.textIndent = serialized;
+  assert_not_equals(target.style.textIndent, '');
+  assert_equals(getComputedStyle(target).textIndent, serialized);
+}, 'An unresolved computed mix can be parsed and computed again');
+
+test(t => {
+  reset(t);
+  target.attributeStyleMap.set('width', CSSStyleValue.parse('width', 'calc-mix(1em, 50%)'));
+  assert_equals(getComputedStyle(target).width, '105px');
+  const value = target.attributeStyleMap.get('width');
+  target.attributeStyleMap.set('width', value);
+  assert_equals(getComputedStyle(target).width, '105px');
+}, 'Unsupported Typed OM math functions round-trip as CSSStyleValue');
+
+test(t => {
+  reset(t);
+  container.style.setProperty('--mixed', 'calc-mix(100px, 50%)');
+  target.style.width = 'var(--mixed)';
+  assert_equals(getComputedStyle(target).width, '150px');
+}, 'Custom property substitution and inheritance preserve the mix');
+
+test(t => {
+  reset(t);
+  target.style.width = '400px';
+  target.style.height = '10px';
+  target.style.backgroundImage = 'linear-gradient(red, blue)';
+  target.style.backgroundSize = '600px 10px';
+  target.style.backgroundRepeat = 'no-repeat';
+  target.style.backgroundPositionX = 'calc-mix(10px, 50%)';
+  // A negative background-position percentage basis must not invert weights.
+  const serialized = getComputedStyle(target).backgroundPositionX;
+  assert_equals(serialized, 'calc-mix(10px 50%, 50% 50%)');
+}, 'Computed background-position retains the mix for a negative percentage basis');
+test(t => {
+  reset(t);
+  const anchor = document.createElement('div');
+  anchor.style.cssText = 'anchor-name:--mix-anchor; width:20px; height:10px';
+  container.prepend(anchor);
+  t.add_cleanup(() => anchor.remove());
+  target.style.cssText = 'position:absolute; position-anchor:--mix-anchor';
+  target.style.width = 'calc-mix(100px calc(anchor-size(width) / 1px * 1%), 200px)';
+  assert_equals(getComputedStyle(target).width, '180px');
+  target.style.maxWidth = target.style.width;
+  assert_equals(getComputedStyle(target).maxWidth, '180px');
+}, 'Anchor queries are allowed in weights when the property permits them');
+test(t => {
+  reset(t);
+  const from = 'calc-size(calc-mix(10px 25%, 50%), size + 10px)';
+  target.style.width = from;
+  assert_not_equals(target.style.width, '');
+  assert_equals(getComputedStyle(target).width, '162.5px');
+
+  // Interpolation canonicalizes the two bases. Only the 50% value is
+  // relative to the container; the mix weights stay percentages.
+  const animation = target.animate(
+      {width: [from, 'calc-size(100%, size)']},
+      {duration: 1000, fill: 'both'});
+  t.add_cleanup(() => animation.cancel());
+  animation.pause();
+  animation.currentTime = 500;
+  assert_equals(getComputedStyle(target).width, '281.25px');
+}, 'A calc-size basis substitutes value percentages independently of weights');
+
+test(t => {
+  reset(t);
+  target.style.color = 'rgb(from black 0 0 0 / calc-mix(20%, 80%))';
+  assert_equals(getComputedStyle(target).color, 'color(srgb 0 0 0 / 0.5)');
+}, 'A percentage-valued mix in the alpha channel converts to a fraction');
+
+test(t => {
+  reset(t);
+  target.style.color =
+      'rgb(from black 0 0 0 / calc-mix(20% 50%, random(80%, 80%) 50%))';
+  assert_equals(getComputedStyle(target).color, 'color(srgb 0 0 0 / 0.5)');
+}, 'A random percentage value in calc-mix() converts to an alpha fraction');
+</script>

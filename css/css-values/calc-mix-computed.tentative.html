@@ -55,23 +55,23 @@ test_math_used('calc-mix(1% 0%, 3% 0%, 5% 0%)', '0%', {prop:'text-indent'});
 test_math_used('calc-mix(1% 0%, 3% 0%, 5% 0%) ', '0px', {prop:'width'});
 test_math_used('calc-mix(1% 0%, 3% 0%, 5% * sibling-index() 0%)', '0%', {prop:'text-indent'});
 test_math_used('calc-mix(1% 0%, 3% 0%, 5% * sibling-index() 0%) ', '0px', {prop:'width'});
-// FIXME: What should happen for the all zero weight percentage case when the items have values of both <percentage> and <length> (allowed in a <length-percentage> property)?
-// NOTE: Currently matches the first item, but that seems arbitrary.
-test_math_used('calc-mix(1% 0%, 3px 0%)', '0%', {prop:'text-indent'});
+// An all-zero mix of lengths and percentages retains both types.
+// https://github.com/w3c/csswg-drafts/issues/13839#issuecomment-5120811698
+test_math_used('calc-mix(1% 0%, 3px 0%)', 'calc(0% + 0px)', {prop:'text-indent'});
 test_math_used('calc-mix(1% 0%, 3px 0%) ', '0px', {prop:'width'});
-test_math_used('calc-mix(1px 0%, 3% 0%)', '0px', {prop:'text-indent'});
+test_math_used('calc-mix(1px 0%, 3% 0%)', 'calc(0% + 0px)', {prop:'text-indent'});
 test_math_used('calc-mix(1px 0%, 3% 0%) ', '0px', {prop:'width'});
-test_math_used('calc-mix(1% * sibling-index() 0%, 3px 0%)', '0%', {prop:'text-indent'});
+test_math_used('calc-mix(1% * sibling-index() 0%, 3px 0%)', 'calc(0% + 0px)', {prop:'text-indent'});
 test_math_used('calc-mix(1% * sibling-index() 0%, 3px 0%) ', '0px', {prop:'width'});
-test_math_used('calc-mix(1px * sibling-index() 0%, 3% 0%)', '0px', {prop:'text-indent'});
+test_math_used('calc-mix(1px * sibling-index() 0%, 3% 0%)', 'calc(0% + 0px)', {prop:'text-indent'});
 test_math_used('calc-mix(1px * sibling-index() 0%, 3% 0%) ', '0px', {prop:'width'});
 
 test_math_used('calc(10px + calc-mix(1% 0%, 3px 0%))', 'calc(0% + 10px)', {prop:'text-indent'});
 test_math_used('calc(10px + calc-mix(1% 0%, 3px 0%)) ', '10px', {prop:'width'});
-test_math_used('calc(10% + calc-mix(1% 0%, 3px 0%))', 'calc(10%)', {prop:'text-indent'});
+test_math_used('calc(10% + calc-mix(1% 0%, 3px 0%))', 'calc(10% + 0px)', {prop:'text-indent'});
 test_math_used('calc(10% + calc-mix(1% 0%, 3px 0%)) ', '10px', {prop:'width'});
 
-test_math_used('calc(10px + calc-mix(1px 0%, 3% 0%))', '10px', {prop:'text-indent'});
+test_math_used('calc(10px + calc-mix(1px 0%, 3% 0%))', 'calc(0% + 10px)', {prop:'text-indent'});
 test_math_used('calc(10px + calc-mix(1px 0%, 3% 0%)) ', '10px', {prop:'width'});
 test_math_used('calc(10% + calc-mix(1px 0%, 3% 0%))', 'calc(10% + 0px)', {prop:'text-indent'});
 test_math_used('calc(10% + calc-mix(1px 0%, 3% 0%)) ', '10px', {prop:'width'});

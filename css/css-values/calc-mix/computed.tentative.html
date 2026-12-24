@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS calc-mix() computation</title>
+<link rel="help" href="https://drafts.csswg.org/css-values-5/#calc-mix">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/css/support/computed-testcommon.js"></script>
+<style>
+  #container { width: 400px; font-size: 10px; }
+  /* Testing transition-duration must not animate subsequent property tests. */
+  #target { font-size: 10px; transition-property: none; }
+</style>
+<div id="container"><div id="target"></div></div>
+<script>
+test_computed_value('width', 'calc-mix(200px 25%, 600px 75%)', '500px');
+test_computed_value('width', 'calc-mix(10px, 30px)', '20px');
+test_computed_value('width', 'calc-mix(10px, 20px, 60px)', '30px');
+test_computed_value('width', 'calc-mix(10px 80%, 30px 80%)', '20px');
+test_computed_value('width', 'calc-mix(10px 80%, 30px 80%, 100px)', '20px');
+test_computed_value('width', 'calc-mix(100px 20%, 200px, 400px)', '260px');
+test_computed_value('width', 'calc-mix(100px 20%, 200px 20%)', '60px');
+test_computed_value('width', 'calc-mix(100px 0%, 200px 0%)', '0px');
+test_computed_value('width', 'calc-mix(100px 0%, 200px)', '200px');
+test_computed_value('width', 'calc-mix(100px 25%)', '25px');
+test_computed_value('width', 'calc-mix(1em, 30px)', '20px');
+test_computed_value('width', 'calc-mix(1in, 2.54cm)', '96px');
+test_computed_value('width', 'calc-mix(10px calc(-10%), 30px calc(110%))', '30px');
+test_computed_value('width', 'calc-mix(1em calc(-10%), 30px calc(110%))', '30px');
+test_computed_value('width', 'calc-mix(10px calc(1em / 1px * 1%), 30px)', '28px');
+test_computed_value('width', 'calc-mix(100px, 50%)', '150px');
+test_computed_value('text-indent', 'calc-mix(20%, 20%)', '20%');
+test_computed_value('width', 'calc-mix(20%, 40px)', '60px');
+test_computed_value('width', 'calc-mix(10%, 50%)', '120px');
+test_computed_value('width', 'calc-mix(calc-mix(100px, 50%), 50px)', '100px');
+test_computed_value('width', 'calc(2 * calc-mix(100px, 50%))', '300px');
+test_computed_value('width', 'min(calc-mix(100px, 50%), 120px)', '120px');
+test_computed_value('opacity', 'calc-mix(0 25%, 1)', '0.75');
+test_computed_value('opacity', 'calc-mix(10%, 50%)', '0.3');
+test_computed_value('opacity', 'calc-mix(10% 25%, 50% 75%)', '0.4');
+test_computed_value('opacity', 'calc-mix(0 calc(1em / 1px * 1%), 1)', '0.9');
+test_computed_value('width', 'calc(calc-mix(1px * 1px, 4px * 4px) / 1px)', '8.5px');
+test_computed_value('width', 'calc(calc-mix(1em * 1px, 2em * 1px) / 1px)', '15px');
+test_computed_value('order', 'calc-mix(1, 2)', '2');
+test_computed_value('rotate', 'calc-mix(0deg 25%, 1turn)', '270deg');
+test_computed_value('transition-duration', 'calc-mix(100ms 25%, 1s)', '0.775s');
+test_computed_value('width', 'calc-mix(10px random(25%, 25%), 30px)', '25px');
+test_computed_value('width', 'calc-mix(10px calc(random(25%, 25%)), 30px)', '25px');
+// Unresolved percentages must not be flattened into a calc() sum in computed CSS.
+test_computed_value('text-indent', 'calc-mix(1em 25%, 50%)', 'calc-mix(10px 25%, 50% 75%)');
+// A zero-weight length still contributes to the mixed result type.
+test_computed_value('text-indent', 'calc-mix(1em calc(-10%), 50%)', 'calc-mix(10px 0%, 50% 100%)');
+// Taking the reciprocal makes the sign of a zero result observable.
+test_computed_value('opacity', 'calc(1px / calc-mix(-1px 0%, -2px 0%))', '0');
+test_computed_value('opacity', 'calc(1px / calc-mix(-1px 0%, 2px 0%))', '1');
+test_computed_value('opacity', 'calc(1 / calc-mix(-0, -0))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(-5 * sibling-count() 0%, -3 0%))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(5 * sibling-count() 0%, -3 0%))', '1');
+test_computed_value('opacity', 'calc-mix(1 / (sibling-index() - 1) 0%, 1)', '0');
+// Non-finite values follow math-function rules and are censored at the property boundary.
+test_computed_value('width', 'calc-mix(NaN * 1px, 20px)', '0px');
+test_computed_value('width', 'calc-mix(infinity * 1px 0%, 20px)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(NaN * 1%), 20px)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(NaN * 1%), 20%)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(infinity * 1%), 20px)', '10px');
+</script>

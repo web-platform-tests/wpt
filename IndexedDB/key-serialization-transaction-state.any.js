@@ -3,7 +3,7 @@
 // META: timeout=long
 'use strict';
 
-const setupKetSerializationTest = async (testCase) => {
+const setupKeySerializationTest = async (testCase) => {
   const db = await createDatabase(testCase, database => {
     const objectStore = database.createObjectStore('store');
     objectStore.createIndex('idx', 'name');
@@ -42,7 +42,7 @@ const testKeySerialization = async (db, testCase, transaction, objectStore, call
 };
 
 promise_test(async testCase => {
-  const { db, transaction, objectStore } = await setupKetSerializationTest(testCase);
+  const { db, transaction, objectStore } = await setupKeySerializationTest(testCase);
 
   await testKeySerialization(db, testCase, transaction, objectStore, activeKey => {
     objectStore.add({}, activeKey);
@@ -50,7 +50,7 @@ promise_test(async testCase => {
 }, 'Transaction inactive during key serialization in IDBObjectStore.add()');
 
 promise_test(async testCase => {
-  const { db, transaction, objectStore } = await setupKetSerializationTest(testCase);
+  const { db, transaction, objectStore } = await setupKeySerializationTest(testCase);
 
   await testKeySerialization(db, testCase, transaction, objectStore, activeKey => {
     objectStore.put({}, activeKey);
@@ -58,7 +58,7 @@ promise_test(async testCase => {
 }, 'Transaction inactive during key serialization in IDBObjectStore.put()');
 
 promise_test(async testCase => {
-  const { db, transaction, objectStore } = await setupKetSerializationTest(testCase);
+  const { db, transaction, objectStore } = await setupKeySerializationTest(testCase);
 
   const cursor = await new Promise((resolve, reject) => {
     const cursorReq = objectStore.openCursor();
@@ -72,7 +72,7 @@ promise_test(async testCase => {
 }, 'Transaction inactive during key serialization in IDBCursor.continue()');
 
 promise_test(async testCase => {
-  const { db, transaction, objectStore, index } = await setupKetSerializationTest(testCase);
+  const { db, transaction, objectStore, index } = await setupKeySerializationTest(testCase);
 
   const cursor = await new Promise((resolve, reject) => {
     const cursorReq = index.openCursor();
@@ -86,7 +86,7 @@ promise_test(async testCase => {
 }, 'Transaction inactive during key serialization in IDBCursor.continuePrimaryKey()');
 
 promise_test(async testCase => {
-  const { db, transaction, objectStore, index } = await setupKetSerializationTest(testCase);
+  const { db, transaction, objectStore, index } = await setupKeySerializationTest(testCase);
 
   const cursor = await new Promise((resolve, reject) => {
     const cursorReq = index.openCursor();

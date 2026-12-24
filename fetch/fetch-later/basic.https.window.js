@@ -114,6 +114,14 @@ test(() => {
 
 test(() => {
   const controller = new AbortController();
+  const reason = new Error('Custom abort reason');
+  controller.abort(reason);
+  assert_throws_exactly(
+      reason, () => fetchLater('/', {signal: controller.signal}));
+}, `fetchLater() throws the custom abort reason when its initial abort signal is aborted.`);
+
+test(() => {
+  const controller = new AbortController();
   const result = fetchLater('/', {signal: controller.signal});
   assert_false(result.activated);
   controller.abort();

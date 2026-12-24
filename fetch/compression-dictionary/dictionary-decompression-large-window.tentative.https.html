@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<head>
+<meta charset="utf-8">
+<meta name="timeout" content="long"/>
+<title>dcz decoding with a zstd window above 8 MiB</title>
+<link rel="help" href="https://www.rfc-editor.org/rfc/rfc9842#section-5">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/utils.js"></script>
+<script src="./resources/compression-dictionary-util.sub.js"></script>
+</head>
+<body>
+<script>
+// RFC 9842 section 5: "Clients that announce support for dcz content encoding
+// MUST be able to decompress resources that were compressed with a window
+// size of at least 8 MB or 1.25 times the size of the dictionary, whichever
+// is greater, up to a maximum of 128 MB."
+//
+// The server sends a zstd frame with Single_Segment_flag set, so the window
+// size is equal to the decompressed size.
+
+const kHandler = './resources/large-window-dcz.py';
+const MiB = 1024 * 1024;
+
+function handlerUrl(id, dict_size, data_size, mode) {
+  return `${kHandler}?id=${id}&dict_size=${dict_size}` +
+         `&data_size=${data_size}&mode=${mode}`;
+}
+
+async function waitUntilDictionaryOffered(t, id, dict_size, data_size) {
+  let last;
+  for (let i = 0; i <= 20; i++) {
+    last = await (await fetch(
+        handlerUrl(id, dict_size, data_size, 'probe'))).json();
+    if (last.available_dictionary === last.expected) {
+      return;
+    }
+    await new Promise(resolve => t.step_timeout(resolve, 250));
+  }
+  assert_unreached(
+      `Dictionary was not offered: ${JSON.stringify(last)}`);
+}
+
+// The window is 1.25 times the dictionary size, which is above 8 MiB.
+const kDictSize = 8 * MiB;
+const kDataSize = 10 * MiB;
+
+compression_dictionary_promise_test(async t => {
+  const id = token();
+  const dict = await fetch(handlerUrl(id, kDictSize, kDataSize, 'dictionary'));
+  assert_equals((await dict.arrayBuffer()).byteLength, kDictSize,
+                'dictionary size');
+
+  await waitUntilDictionaryOffered(t, id, kDictSize, kDataSize);
+
+  const response = await fetch(handlerUrl(id, kDictSize, kDataSize, 'data'));
+  assert_equals(response.status, 200, 'dictionary was offered');
+  const body = new Uint8Array(await response.arrayBuffer());
+  assert_equals(body.byteLength, kDataSize, 'decoded size');
+  const a = 'a'.charCodeAt(0);
+  assert_true(body[0] === a && body[kDataSize - 1] === a, 'decoded content');
+}, 'dcz with an 8 MiB dictionary and a 10 MiB window decodes');
+</script>
+</body>

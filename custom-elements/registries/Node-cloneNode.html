@@ -3,6 +3,7 @@
 <title>Cloning a node whose descendant has a null custom element registry</title>
 <link rel="help" href="https://dom.spec.whatwg.org/#dom-node-clonenode">
 <link rel="help" href="https://dom.spec.whatwg.org/#dom-document-importnode">
+<link rel="help" href="https://dom.spec.whatwg.org/#clone-a-single-node">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <div customelementregistry>
@@ -47,4 +48,16 @@ test(t => {
   assert_equals(clone.querySelector("a-b").customElementRegistry, customElements, "the clone of the custom element");
   assert_array_equals(constructed, [clone.querySelector("a-b")], "the clone of the custom element is upgraded");
 }, "importNode() gives a descendant with a null custom element registry the document's registry");
+
+test(() => {
+  const doc = document.implementation.createHTMLDocument();
+  const registry = new CustomElementRegistry();
+  registry.initialize(doc);
+  assert_equals(doc.cloneNode().customElementRegistry, registry);
+}, "cloneNode() on a document with a scoped registry gives the copy that registry");
+
+test(() => {
+  assert_equals(document.customElementRegistry, customElements);
+  assert_equals(document.cloneNode().customElementRegistry, null);
+}, "cloneNode() on a document with a global registry gives the copy a null registry");
 </script>

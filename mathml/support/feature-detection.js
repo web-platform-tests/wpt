@@ -1,11 +1,39 @@
 // This is a helper for MathML feature detection.
 // It is indented to be used to prevent false negative test results.
 
-var MathMLFeatureDetection = {
+function is_approx_equals(v1, v2) { return Math.abs(v1 - v2) < 1; }
 
+function layout_as_mrow(element, optional_tweaks_before_measurement) {
+  element.insertAdjacentHTML("beforeend", `\
+<mspace height='40px' width='20px'></mspace>\
+<mspace depth='60px' width='30px'></mspace>`);
+  if (optional_tweaks_before_measurement)
+    optional_tweaks_before_measurement();
+  const mspaceBox1 = element.children[0].getBoundingClientRect();
+  const mspaceBox2 = element.children[1].getBoundingClientRect();
+  // We don't rely on element's box here, because of Mozilla bug 2018403 for
+  // math and mtd elements.
+  const has_expected_layout =
+    is_approx_equals(mspaceBox2.right - mspaceBox1.left, 50) &&
+    is_approx_equals(mspaceBox2.bottom - mspaceBox1.top, 100) &&
+    is_approx_equals(mspaceBox1.right, mspaceBox2.left) &&
+    is_approx_equals(mspaceBox1.bottom, mspaceBox2.top);
+  element.children[1].remove();
+  element.children[0].remove();
+  return has_expected_layout;
+}
+
+var MathMLFeatureDetection = {
     "has_a": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mrow();
+      if (!this.hasOwnProperty("_has_a")) {
+        document.body.insertAdjacentHTML("beforeend", "<math><a></a></math>");
+        const math = document.body.lastElementChild;
+        const a = math.firstElementChild;
+        this._has_a = a.__proto__.constructor.name === "MathMLAnchorElement" &&
+          layout_as_mrow(a);
+        document.body.removeChild(math);
+      }
+      return this._has_a;
     },
 
     "has_annotation": function() {
@@ -19,13 +47,34 @@ var MathMLFeatureDetection = {
     },
 
     "has_maction": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_maction")) {
+        document.body.insertAdjacentHTML("beforeend", "<math display='block'><maction><mn>1</mn><mn>2</mn></maction></math>");
+        const math = document.body.lastElementChild;
+        const maction = math.firstElementChild;
+        this._has_maction =
+          window.getComputedStyle(maction.children[1]).display === "none";
+        maction.children[1].remove();
+        maction.children[0].remove();
+        this._has_maction = this._has_maction &&
+          layout_as_mrow(maction, () => {
+            // Make sure the second child has a non-none display value, so it
+            // takes part into the layout.
+            maction.children[1].style.display =
+              window.getComputedStyle(maction.children[0]).display;
+          });
+        document.body.removeChild(math);
+      }
+      return this._has_maction;
     },
 
     "has_math": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_math")) {
+        document.body.insertAdjacentHTML("beforeend", "<math></math>");
+        const math = document.body.lastElementChild;
+        this._has_math = layout_as_mrow(math);
+        document.body.removeChild(math);
+      }
+      return this._has_math;
     },
 
     "has_menclose": function() {
@@ -37,8 +86,21 @@ var MathMLFeatureDetection = {
     },
 
     "has_merror": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_merror")) {
+        document.body.insertAdjacentHTML("beforeend",
+                                         "<math><merror></merror></math>");
+        const math = document.body.lastElementChild;
+        const merror = math.firstElementChild;
+        this._has_merror =
+          window.getComputedStyle(merror).borderWidth === "1px";
+        this._has_merror = this._has_merror &&
+          layout_as_mrow(merror, () => {
+            // Remove border around merror so that it does not affect metrics.
+            merror.style.border = "0";
+          });
+        document.body.removeChild(math);
+      }
+      return this._has_merror;
     },
 
     "has_mfrac": function() {
@@ -96,8 +158,17 @@ var MathMLFeatureDetection = {
     },
 
     "has_mphantom": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mphantom")) {
+        document.body.insertAdjacentHTML("beforeend",
+                                         "<math><mphantom></mphantom></math>");
+        const math = document.body.lastElementChild;
+        const mphantom = math.firstElementChild;
+        this._has_mphantom =
+          window.getComputedStyle(mphantom).visibility === "hidden" &&
+          layout_as_mrow(mphantom);
+        document.body.removeChild(math);
+      }
+      return this._has_mphantom;
     },
 
     "has_mprescripts": function() {
@@ -111,8 +182,14 @@ var MathMLFeatureDetection = {
     },
 
     "has_mrow": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mrow")) {
+        document.body.insertAdjacentHTML("beforeend", "<math><mrow></mrow></math>");
+        const math = document.body.lastElementChild;
+        const mrow = math.firstElementChild;
+        this._has_mrow = layout_as_mrow(mrow);
+        document.body.removeChild(math);
+      }
+      return this._has_mrow;
     },
 
     "has_ms": function() {
@@ -158,8 +235,16 @@ var MathMLFeatureDetection = {
     },
 
     "has_mstyle": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mstyle")) {
+        document.body.insertAdjacentHTML("beforeend", "<math display='block'><mstyle displaystyle='false'></mstyle></math>");
+        const math = document.body.lastElementChild;
+        const mstyle = math.firstElementChild;
+        this._has_mstyle =
+          window.getComputedStyle(mstyle).mathStyle === 'compact' &&
+          layout_as_mrow(mstyle);
+        document.body.removeChild(math);
+      }
+      return this._has_mstyle;
     },
 
     "has_msub": function() {
@@ -183,8 +268,14 @@ var MathMLFeatureDetection = {
     },
 
     "has_mtd": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_mtd")) {
+        document.body.insertAdjacentHTML("beforeend", "<math><mtable><mtr><mtd></mtd></mtr></mtable></math>");
+        const math = document.body.lastElementChild;
+        const mtd = math.getElementsByTagName("mtd")[0];
+        this._has_mtd = layout_as_mrow(mtd);
+        document.body.removeChild(math);
+      }
+      return this._has_mtd;
     },
 
     "has_mtext": function() {
@@ -234,8 +325,24 @@ var MathMLFeatureDetection = {
     },
 
     "has_semantics": function() {
-        // FIXME: Improve feature detection.
-        return this.has_mspace();
+      if (!this.hasOwnProperty("_has_semantics")) {
+        document.body.insertAdjacentHTML("beforeend", "<math display='block'><semantics><mn>1</mn><mn>2</mn></semantics></math>");
+        const math = document.body.lastElementChild;
+        const semantics = math.firstElementChild;
+        this._has_semantics =
+          window.getComputedStyle(semantics.children[1]).display === "none";
+        semantics.children[1].remove();
+        semantics.children[0].remove();
+        this._has_semantics = this._has_semantics &&
+          layout_as_mrow(semantics, () => {
+            // Make sure the second child has a non-none display value, so it
+            // takes part into the layout.
+            semantics.children[1].style.display =
+              window.getComputedStyle(semantics.children[0]).display;
+          });
+        document.body.removeChild(math);
+      }
+      return this._has_semantics;
     },
 
     "has_dir": function() {

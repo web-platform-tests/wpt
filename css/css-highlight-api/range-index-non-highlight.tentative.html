@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>range-index() evaluates to 1 outside a highlight range context</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+.parent {
+  width: 100px;
+}
+</style>
+<div class="parent"><div id="target"></div></div>
+<script>
+"use strict";
+
+// Outside a highlight range context, range-index() evaluates to 1.
+for (const [property, input, expected] of [
+  ["z-index", "range-index()", "1"],
+  ["z-index", "calc(range-index() + 5)", "6"],
+  ["opacity", "calc(range-index() * 0.25)", "0.25"],
+  ["width", "calc(range-index() * 2px + 3px)", "5px"],
+  ["width", "calc((range-index() + 2) * (10px + 5%))", "45px"],
+  ["background-color", "rgb(calc(range-index() * 40 + 10), 20, 30)",
+   "rgb(50, 20, 30)"],
+  ["background-color",
+   "color-mix(in srgb, red calc(range-index() * 25% + 50%), blue)",
+   "color(srgb 0.75 0 0.25)"],
+  ["background-color",
+   "rgb(from rgb(0, 0, 0) calc(r + range-index() * 255) 0 0)",
+   "color(srgb 1 0 0)"],
+  ["background-image",
+   "linear-gradient(rgb(calc(range-index() * 40 + 10), 0, 0) calc(range-index() * 10% + 20%), blue)",
+   "linear-gradient(rgb(50, 0, 0) 30%, rgb(0, 0, 255))"],
+]) {
+  test(t => {
+    t.add_cleanup(() => target.removeAttribute("style"));
+    target.style.setProperty(property, input);
+    assert_not_equals(target.style.getPropertyValue(property), "");
+    assert_equals(getComputedStyle(target).getPropertyValue(property), expected);
+  }, `${property}: ${input} evaluates range-index() to 1 without a range context`);
+}
+
+// Unregistered custom properties store raw tokens; var() substitutes them
+// without using fallback, and range-index() evaluates to 1 on the consumer.
+test(t => {
+  target.style.cssText =
+      "--index: range-index(); z-index: calc(var(--index, 7) + 1)";
+  t.add_cleanup(() => target.removeAttribute("style"));
+  assert_equals(
+      getComputedStyle(target).getPropertyValue("--index").trim(),
+      "range-index()");
+  assert_equals(getComputedStyle(target).zIndex, "2");
+}, "Unregistered custom property substitution evaluates range-index() to 1");
+
+// Registered custom properties evaluate range-index() to 1 outside a range
+// context rather than falling back to initial or inherited values.
+test(t => {
+  CSS.registerProperty({
+    name: "--range-test-number",
+    syntax: "<number>",
+    inherits: false,
+    initialValue: "7"
+  });
+  target.style.cssText =
+      "--range-test-number: range-index(); " +
+      "opacity: calc(var(--range-test-number) * 0.25)";
+  t.add_cleanup(() => target.removeAttribute("style"));
+  assert_equals(
+      getComputedStyle(target).getPropertyValue("--range-test-number"), "1");
+  assert_equals(getComputedStyle(target).opacity, "0.25");
+}, "Registered non-inherited custom property evaluates range-index() to 1");
+
+test(t => {
+  CSS.registerProperty({
+    name: "--range-test-inherited-number",
+    syntax: "<number>",
+    inherits: true,
+    initialValue: "3"
+  });
+  target.parentElement.style.setProperty("--range-test-inherited-number", "11");
+  target.style.setProperty("--range-test-inherited-number", "range-index()");
+  t.add_cleanup(() => {
+    target.removeAttribute("style");
+    target.parentElement.style.removeProperty("--range-test-inherited-number");
+  });
+  assert_equals(
+      getComputedStyle(target).getPropertyValue("--range-test-inherited-number"),
+      "1");
+}, "Registered inherited custom property evaluates range-index() to 1");
+
+// Pseudo-element style queries do not select a specific highlight range, so
+// range-index() evaluates to 1.
+for (const pseudo of ["::selection", "::highlight(missing)",
+                      "::highlight(registered)"]) {
+  test(t => {
+    const style = document.createElement("style");
+    style.textContent =
+        `#target${pseudo} { ` +
+        `opacity: calc(range-index() * 0.5); ` +
+        `background-color: rgb(calc(range-index() * 40 + 10), 20, 30); }`;
+    document.head.append(style);
+    const range = new Range();
+    range.selectNodeContents(target);
+    CSS.highlights.set("registered", new Highlight(range));
+    t.add_cleanup(() => {
+      style.remove();
+      CSS.highlights.delete("registered");
+    });
+    assert_equals(getComputedStyle(target, pseudo).opacity, "0.5");
+    assert_equals(
+        getComputedStyle(target, pseudo).backgroundColor, "rgb(50, 20, 30)");
+  }, `${pseudo} style queries evaluate range-index() to 1`);
+}
+
+// Animations on ordinary elements evaluate range-index() to 1 in keyframes.
+test(t => {
+  const style = document.createElement("style");
+  style.textContent =
+      "@keyframes range-index-kf { " +
+      "from { opacity: calc(range-index() / 4); } " +
+      "to { opacity: 0.75; } } " +
+      "#target { animation: range-index-kf 10s linear -5s paused; }";
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  // Midpoint between 0.25 and 0.75 is 0.5.
+  assert_equals(getComputedStyle(target).opacity, "0.5");
+}, "@keyframes declaration evaluates range-index() to 1");
+
+test(t => {
+  const anim = target.animate(
+      [
+        { "--range-test-number": "range-index()" },
+        { "--range-test-number": "9" },
+      ],
+      { duration: 1000, fill: "both" });
+  anim.pause();
+  anim.currentTime = 500;
+  t.add_cleanup(() => anim.cancel());
+  // Midpoint between 1 and 9 is 5.
+  assert_equals(
+      getComputedStyle(target).getPropertyValue("--range-test-number"), "5");
+}, "element.animate() registered custom property keyframe evaluates range-index() to 1");
+
+// range-index() is not valid in @container size or aspect-ratio queries.
+test(t => {
+  const style = document.createElement("style");
+  style.textContent =
+      ".parent { container-type: size; width: 100px; height: 100px; } " +
+      "@container (width > calc(range-index() * 10px)) { #target { z-index: 10; } } " +
+      "@container (aspect-ratio: 1 / range-index()) { #target { z-index: 20; } }";
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  assert_equals(getComputedStyle(target).zIndex, "auto");
+}, "@container size and aspect-ratio queries containing range-index() are invalid");
+
+// @container style() queries and CSS if(style(...)) evaluate range-index() to 1.
+test(t => {
+  const style = document.createElement("style");
+  style.textContent =
+      ".parent { --range-test-number: 1; } " +
+      "@container style(--range-test-number: range-index()) { #target { z-index: 30; } }";
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  assert_equals(getComputedStyle(target).zIndex, "30");
+}, "@container style() query evaluates range-index() to 1");
+
+test(t => {
+  target.style.setProperty("--range-test-number", "1");
+  target.style.zIndex =
+      "if(style(--range-test-number: range-index()): 50; else: 2)";
+  t.add_cleanup(() => target.removeAttribute("style"));
+  assert_equals(getComputedStyle(target).zIndex, "50");
+}, "if(style(...)) evaluates range-index() to 1");
+
+// Shorthands containing range-index() directly evaluate range-index() to 1.
+test(t => {
+  target.style.margin = "10px calc(range-index() * 10px + 5px) 20px 30px";
+  t.add_cleanup(() => target.removeAttribute("style"));
+  const cs = getComputedStyle(target);
+  assert_equals(cs.marginTop, "10px");
+  assert_equals(cs.marginRight, "15px");
+  assert_equals(cs.marginBottom, "20px");
+  assert_equals(cs.marginLeft, "30px");
+}, "Shorthand containing range-index() evaluates it to 1");
+
+// Computed Typed OM reflects range-index() evaluating to 1.
+test(t => {
+  target.style.opacity = "calc(range-index() * 0.5)";
+  t.add_cleanup(() => target.removeAttribute("style"));
+  const value = target.computedStyleMap().get("opacity");
+  assert_true(value instanceof CSSUnitValue);
+  assert_equals(value.value, 0.5);
+}, "Computed Typed OM evaluates range-index() to 1");
+</script>

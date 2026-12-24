@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>focusreset event: basic behavior</title>
-<link rel="help" href="https://github.com/whatwg/html/pull/13050">
-<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#focus-fixup-rule">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="support/focusreset-helpers.js"></script>
@@ -11,28 +11,32 @@
 "use strict";
 
 test(() => {
-  assert_true("onfocusreset" in document, "document has onfocusreset");
-  assert_true("onfocusreset" in Document.prototype,
-              "onfocusreset is on Document.prototype");
+  for (const [obj, name] of [
+    [document, "document"],
+    [Document.prototype, "Document.prototype"],
+    [HTMLElement.prototype, "HTMLElement.prototype"],
+    [window, "window"],
+  ]) {
+    assert_true("onfocusreset" in obj, `${name} has onfocusreset`);
+  }
   assert_equals(document.onfocusreset, null, "initial value is null");
   const handler = () => {};
   document.onfocusreset = handler;
-  assert_equals(document.onfocusreset, handler, "can be set");
+  assert_equals(document.onfocusreset, handler, "can be set on document");
   document.onfocusreset = null;
-  assert_equals(document.onfocusreset, null, "can be reset");
-}, "onfocusreset event handler IDL attribute on Document");
+  assert_equals(document.onfocusreset, null, "can be reset on document");
 
-test(() => {
-  assert_false("onfocusreset" in window,
-               "onfocusreset isn't a GlobalEventHandlers member (window)");
-  assert_false("onfocusreset" in HTMLElement.prototype,
-               "onfocusreset isn't a GlobalEventHandlers member (elements)");
-}, "onfocusreset is only defined on Document");
+  const div = document.createElement("div");
+  div.setAttribute("onfocusreset", "window.__focusresetAttrCalled = true");
+  assert_equals(typeof div.onfocusreset, "function",
+                "onfocusreset content attribute compiles to a handler");
+}, "onfocusreset event handler IDL and content attributes");
 
 promise_test(async t => {
   await settle(t);
   const events = recordFocusResets(t);
-  const button = createFocusable(t);
+  const container = createFocusable(t, "div");
+  const button = createFocusable(t, "button", container);
   button.focus();
   assert_equals(document.activeElement, button, "sanity: button is focused");
 
@@ -45,40 +49,76 @@ promise_test(async t => {
   assert_equals(events.length, 1, "focusreset fired once");
   const event = events[0];
   assert_equals(event.type, "focusreset");
-  assert_equals(event.target, document, "target is the document");
-  assert_equals(event.constructor, Event, "it's a plain Event");
+  assert_equals(event.target, container,
+                "target is the nearest surviving connected ancestor");
+  assert_equals(event.relatedTarget, button,
+                "relatedTarget is the removed focused element");
+  assert_equals(event.view, window, "view is the relevant global object");
+  assert_equals(event.constructor, FocusEvent, "it's a FocusEvent");
   assert_true(event.isTrusted, "isTrusted");
-  assert_false(event.bubbles, "doesn't bubble");
+  assert_true(event.bubbles, "bubbles");
   assert_false(event.cancelable, "isn't cancelable");
-  assert_false(event.composed, "isn't composed");
+  assert_true(event.composed, "is composed");
 
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(events.length, 1, "focusreset isn't fired again");
-}, "Removing the focused element fires focusreset at the document");
+}, "Removing the focused element fires a bubbling composed FocusEvent at its surviving parent");
 
 promise_test(async t => {
   await settle(t);
-  const button = createFocusable(t);
+  const outer = createFocusable(t, "div");
+  const inner = createFocusable(t, "div", outer);
+  const button = createFocusable(t, "button", inner);
+  const events = recordFocusResets(t);
+  button.focus();
+
+  button.remove();
+  inner.remove();
+
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "focusreset fired once");
+  assert_equals(events[0].target, outer,
+                "target walks up to the nearest surviving connected ancestor");
+  assert_equals(events[0].relatedTarget, button,
+                "relatedTarget remains the removed focused element");
+}, "Cascading removals walk the focusreset target up to the nearest surviving ancestor");
+
+promise_test(async t => {
+  await settle(t);
+  const container = createFocusable(t, "div");
+  const button = createFocusable(t, "button", container);
   button.focus();
   button.remove();
 
-  let handlerCalled = 0;
+  const order = [];
   let activeElementDuringEvent, hasFocusDuringEvent;
-  document.onfocusreset = t.step_func(e => {
-    handlerCalled++;
+  container.onfocusreset = t.step_func(e => {
+    order.push("container");
     activeElementDuringEvent = document.activeElement;
     hasFocusDuringEvent = document.hasFocus();
+    assert_equals(e.currentTarget, container);
+  });
+  document.onfocusreset = t.step_func(e => {
+    order.push("document");
     assert_equals(e.currentTarget, document);
   });
-  t.add_cleanup(() => { document.onfocusreset = null; });
+  window.onfocusreset = t.step_func(e => {
+    order.push("window");
+    assert_equals(e.currentTarget, window);
+  });
+  t.add_cleanup(() => {
+    document.onfocusreset = null;
+    window.onfocusreset = null;
+  });
 
   await afterNextRenderingUpdate();
-  assert_equals(handlerCalled, 1, "onfocusreset handler was called once");
+  assert_array_equals(order, ["container", "document", "window"],
+                      "bubbles through container, document, and window");
   assert_equals(activeElementDuringEvent, document.body,
                 "activeElement is the body when focusreset is fired");
   assert_true(hasFocusDuringEvent,
               "document still has focus when focusreset is fired");
-}, "onfocusreset event handler is invoked, with focus reset to the viewport");
+}, "onfocusreset event handlers are invoked in bubbling order");
 
 promise_test(async t => {
   await settle(t);

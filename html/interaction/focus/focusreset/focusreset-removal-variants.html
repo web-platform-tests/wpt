@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>focusreset event: different ways of removing the focused element</title>
-<link rel="help" href="https://github.com/whatwg/html/pull/13050">
-<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#focus-fixup-rule">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="support/focusreset-helpers.js"></script>
@@ -14,7 +14,12 @@ function test_removal(description, setup) {
   promise_test(async t => {
     await settle(t);
     const events = recordFocusResets(t);
-    const { focusTarget, remove } = setup(t);
+    const {
+      focusTarget,
+      remove,
+      expectedTarget = document.body,
+      expectedRelatedTarget = focusTarget,
+    } = setup(t);
     focusTarget.focus();
     assert_equals(document.activeElement,
                   focusTarget.getRootNode() === document ?
@@ -24,9 +29,11 @@ function test_removal(description, setup) {
     assert_equals(document.activeElement, document.body,
                   "focus is reset synchronously");
     assert_equals(events.length, 0, "not fired synchronously");
-    await nextTask(t);
+    await afterNextRenderingUpdate();
     assert_equals(events.length, 1, "focusreset fired once");
-    assert_equals(events[0].target, document);
+    assert_equals(events[0].target, expectedTarget, "expected target");
+    assert_equals(events[0].relatedTarget, expectedRelatedTarget,
+                  "expected relatedTarget");
     await afterNextRenderingUpdateAndTask(t);
     assert_equals(events.length, 1, "focusreset isn't fired again");
   }, description);
@@ -49,6 +56,7 @@ test_removal("Removing via replaceChild()", t => {
   const button = createFocusable(t, "button", container);
   return {
     focusTarget: button,
+    expectedTarget: container,
     remove: () => container.replaceChild(document.createElement("span"), button),
   };
 });
@@ -64,25 +72,41 @@ test_removal("Removing via replaceWith()", t => {
 test_removal("Removing via innerHTML", t => {
   const container = createFocusable(t, "div");
   const button = createFocusable(t, "button", container);
-  return { focusTarget: button, remove: () => { container.innerHTML = ""; } };
+  return {
+    focusTarget: button,
+    expectedTarget: container,
+    remove: () => { container.innerHTML = ""; },
+  };
 });
 
 test_removal("Removing via textContent", t => {
   const container = createFocusable(t, "div");
   const button = createFocusable(t, "button", container);
-  return { focusTarget: button, remove: () => { container.textContent = "x"; } };
+  return {
+    focusTarget: button,
+    expectedTarget: container,
+    remove: () => { container.textContent = "x"; },
+  };
 });
 
 test_removal("Removing via replaceChildren()", t => {
   const container = createFocusable(t, "div");
   const button = createFocusable(t, "button", container);
-  return { focusTarget: button, remove: () => container.replaceChildren() };
+  return {
+    focusTarget: button,
+    expectedTarget: container,
+    remove: () => container.replaceChildren(),
+  };
 });
 
 test_removal("Removing via outerHTML", t => {
   const container = createFocusable(t, "div");
   const button = createFocusable(t, "button", container);
-  return { focusTarget: button, remove: () => { button.outerHTML = "<span></span>"; } };
+  return {
+    focusTarget: button,
+    expectedTarget: container,
+    remove: () => { button.outerHTML = "<span></span>"; },
+  };
 });
 
 test_removal("Removing via Range.deleteContents()", t => {
@@ -90,6 +114,7 @@ test_removal("Removing via Range.deleteContents()", t => {
   const button = createFocusable(t, "button", container);
   return {
     focusTarget: button,
+    expectedTarget: container,
     remove: () => {
       const range = document.createRange();
       range.selectNodeContents(container);
@@ -110,20 +135,60 @@ test_removal("Moving the focused element into a DocumentFragment", t => {
   return { focusTarget: button, remove: () => fragment.append(button) };
 });
 
-test_removal("Removing a focused element in a shadow tree", t => {
+promise_test(async t => {
+  await settle(t);
   const host = createFocusable(t, "div");
   const root = host.attachShadow({ mode: "open" });
+  const wrapper = document.createElement("div");
   const button = document.createElement("button");
-  root.append(button);
-  return { focusTarget: button, remove: () => button.remove() };
-});
+  wrapper.append(button);
+  root.append(wrapper);
+
+  const shadowEvents = recordFocusResets(t, root);
+  const docEvents = recordFocusResets(t, document);
+  button.focus();
+  button.remove();
+
+  await afterNextRenderingUpdate();
+  assert_equals(shadowEvents.length, 1, "fired inside shadow tree");
+  assert_equals(shadowEvents[0].target, wrapper,
+                "shadow-tree listener sees shadow-internal surviving parent");
+  assert_equals(shadowEvents[0].relatedTarget, null,
+                "relatedTarget is null inside shadow tree");
+  assert_equals(docEvents.length, 1, "composed event bubbles to document");
+  assert_equals(docEvents[0].target, host,
+                "document listener sees retargeted shadow host");
+  assert_equals(docEvents[0].relatedTarget, null,
+                "relatedTarget is null outside shadow tree");
+}, "Removing a focused element inside a shadow tree fires composed focusreset with null relatedTarget");
 
 test_removal("Removing a shadow host whose shadow tree contains the focused element", t => {
   const host = createFocusable(t, "div");
   const root = host.attachShadow({ mode: "open" });
   const button = document.createElement("button");
   root.append(button);
-  return { focusTarget: button, remove: () => host.remove() };
+  return {
+    focusTarget: button,
+    expectedTarget: document.body,
+    expectedRelatedTarget: host,
+    remove: () => host.remove(),
+  };
+});
+
+test_removal("Removing a focused element inside a shadow tree then removing the shadow host", t => {
+  const host = createFocusable(t, "div");
+  const root = host.attachShadow({ mode: "open" });
+  const button = document.createElement("button");
+  root.append(button);
+  return {
+    focusTarget: button,
+    expectedTarget: document.body,
+    expectedRelatedTarget: null,
+    remove: () => {
+      button.remove();
+      host.remove();
+    },
+  };
 });
 
 test_removal("Removing a focused element that is slotted", t => {
@@ -131,7 +196,11 @@ test_removal("Removing a focused element that is slotted", t => {
   const root = host.attachShadow({ mode: "open" });
   root.append(document.createElement("slot"));
   const button = createFocusable(t, "button", host);
-  return { focusTarget: button, remove: () => button.remove() };
+  return {
+    focusTarget: button,
+    expectedTarget: host,
+    remove: () => button.remove(),
+  };
 });
 
 test_removal("Removing a focused element inside an open <dialog>", t => {
@@ -139,7 +208,11 @@ test_removal("Removing a focused element inside an open <dialog>", t => {
   const button = createFocusable(t, "button", dialog);
   dialog.show();
   t.add_cleanup(() => dialog.close());
-  return { focusTarget: button, remove: () => button.remove() };
+  return {
+    focusTarget: button,
+    expectedTarget: dialog,
+    remove: () => button.remove(),
+  };
 });
 
 test_removal("Removing a focused <input>", t => {
@@ -173,8 +246,9 @@ promise_test(async t => {
   c.remove();
   await afterNextRenderingUpdateAndTask(t);
   assert_equals(events.length, 1,
-                "multiple focus resets in one task produce a single event");
-}, "Multiple removals of focused elements in the same task coalesce into one focusreset");
+                "a single focusreset, for the last removal");
+  assert_equals(events[0].relatedTarget, c);
+}, "Focus/removal cycles in one task fire a single focusreset, for the last removal");
 
 promise_test(async t => {
   await settle(t);
@@ -182,15 +256,15 @@ promise_test(async t => {
   const a = createFocusable(t);
   a.focus();
   a.remove();
-  await nextTask(t);
+  await afterNextRenderingUpdate();
   assert_equals(events.length, 1, "first focusreset");
 
   const b = createFocusable(t);
   b.focus();
   b.remove();
-  await nextTask(t);
+  await afterNextRenderingUpdate();
   assert_equals(events.length, 2, "second focusreset");
-}, "Focus resets in separate tasks each fire their own focusreset");
+}, "Focus resets in separate frames each fire their own focusreset");
 
 promise_test(async t => {
   await settle(t);
@@ -205,10 +279,12 @@ promise_test(async t => {
     b.remove();
     assert_equals(events.length, 1, "no re-entrant focusreset");
   }), { once: true });
-  await nextTask(t);
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "first focusreset fired in first frame");
+  await afterNextRenderingUpdate();
   assert_equals(events.length, 2,
-                "the reset from the handler fires in a subsequent microtask");
-}, "A focus reset from within a focusreset handler fires another focusreset asynchronously");
+                "the reset from the handler fires in the next rendering update");
+}, "A focus reset from within a focusreset handler fires another focusreset on the next frame");
 
 promise_test(async t => {
   await settle(t);

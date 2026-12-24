@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>focusreset event: hidden document</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="support/focusreset-helpers.js"></script>
+
+<script>
+"use strict";
+
+function waitForVisibilityState(t, state) {
+  if (document.visibilityState === state) {
+    return Promise.resolve();
+  }
+  return new Promise(resolve => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === state) {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        resolve();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    t.add_cleanup(() => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    });
+  });
+}
+
+promise_test(async t => {
+  await settle(t);
+  assert_equals(document.visibilityState, "visible",
+                "precondition: document starts visible");
+
+  const container = createFocusable(t, "div");
+  const button = createFocusable(t, "button", container);
+  const events = recordFocusResets(t);
+  button.focus();
+  assert_equals(document.activeElement, button, "sanity: button is focused");
+
+  const becameHidden = waitForVisibilityState(t, "hidden");
+  const popup = window.open("/common/blank.html", "_blank");
+  assert_not_equals(popup, null, "precondition: popup opened");
+  t.add_cleanup(() => {
+    if (!popup.closed) {
+      popup.close();
+    }
+  });
+
+  await becameHidden;
+  assert_equals(document.visibilityState, "hidden", "document is hidden");
+
+  button.remove();
+  assert_equals(document.activeElement, document.body,
+                "removal resets activeElement while hidden");
+
+  await nextTask(t);
+  assert_equals(events.length, 0, "focusreset does not fire while hidden");
+
+  const becameVisible = waitForVisibilityState(t, "visible");
+  const regainedFocus = document.hasFocus()
+    ? Promise.resolve()
+    : new Promise(resolve => {
+        window.addEventListener("focus", resolve, { once: true });
+      });
+  popup.close();
+  window.focus();
+  await Promise.all([becameVisible, regainedFocus]);
+  assert_equals(document.visibilityState, "visible",
+                "document is visible again");
+  assert_true(document.hasFocus(),
+              "precondition: document regains focus after popup closes");
+
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1,
+                "focusreset fires when the document is next rendered with focus");
+  assert_equals(events[0].target, container,
+                "target is the nearest surviving connected ancestor");
+  assert_equals(events[0].relatedTarget, button,
+                "relatedTarget is the removed focused element");
+}, "Removing the focused element while the document is hidden fires focusreset once visible and focused again");
+</script>

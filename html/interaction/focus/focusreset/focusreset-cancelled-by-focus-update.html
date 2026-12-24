@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>focusreset event: cancellation and non-removal focus fixup</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#focus-update-steps">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#focus-fixup-rule">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="support/focusreset-helpers.js"></script>
+
+<script>
+"use strict";
+
+// Any focus update to a non-viewport target before the focusreset step in
+// "update the rendering" cancels the pending focusreset.
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.remove();
+  other.focus();
+  assert_equals(document.activeElement, other, "sanity: other is focused");
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 0, "no focusreset");
+}, "Focusing another element after the removal cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+  button.remove();
+  document.body.append(button);
+  button.focus();
+  assert_equals(document.activeElement, button, "sanity: button is focused");
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 0, "no focusreset");
+}, "Re-inserting and re-focusing the same element cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  button.focus();
+  button.remove();
+  document.body.append(button);
+  assert_equals(document.activeElement, document.body,
+                "re-inserting doesn't restore focus");
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1,
+                "focusreset is fired, as focus wasn't explicitly updated");
+}, "Re-inserting the element without re-focusing it doesn't cancel focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.remove();
+  queueMicrotask(() => other.focus());
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(document.activeElement, other);
+  assert_equals(events.length, 0, "no focusreset");
+}, "Focusing another element in a microtask after removal cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.remove();
+
+  await new Promise(resolve => {
+    requestAnimationFrame(t.step_func(() => {
+      assert_equals(events.length, 0, "not fired before rAF callbacks");
+      other.focus();
+      resolve();
+    }));
+  });
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(document.activeElement, other);
+  assert_equals(events.length, 0, "focusing in rAF cancels focusreset");
+}, "Focusing another element in a rAF callback cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  const mo = new MutationObserver(() => other.focus());
+  mo.observe(document.body, { childList: true });
+  t.add_cleanup(() => mo.disconnect());
+  button.remove();
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(document.activeElement, other);
+  assert_equals(events.length, 0, "no focusreset");
+}, "Focusing another element from a MutationObserver callback cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const a = createFocusable(t);
+  const b = createFocusable(t);
+  a.focus();
+  a.addEventListener("blur", () => a.remove(), { once: true });
+  b.focus();
+  assert_equals(document.activeElement, b, "sanity: b is focused");
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 0,
+                "removing the blurring element during blur while focus moves to b doesn't fire focusreset");
+}, "Removing the blurring element inside its blur handler when moving focus doesn't fire focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.remove();
+  // Nothing is focused, so these are no-ops that don't move focus.
+  document.body.blur();
+  other.blur();
+  button.blur();
+  assert_equals(document.activeElement, document.body,
+                "sanity: body is still active");
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "focusreset was fired");
+}, "Calling blur() when nothing is focused after the removal doesn't cancel focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const nonFocusable = createFocusable(t, "div");
+  const hiddenButton = createFocusable(t);
+  hiddenButton.hidden = true;
+  const inertButton = createFocusable(t);
+  inertButton.inert = true;
+  const disabledButton = createFocusable(t);
+  disabledButton.disabled = true;
+  button.focus();
+  button.remove();
+
+  nonFocusable.focus();
+  hiddenButton.focus();
+  inertButton.focus();
+  disabledButton.focus();
+  assert_equals(document.activeElement, document.body,
+                "sanity: none of the focus() calls moved focus");
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1, "focusreset was fired");
+}, "focus() calls that don't move focus after the removal don't cancel focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const events = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.remove();
+  other.focus();
+  assert_equals(document.activeElement, other, "sanity: other is focused");
+  other.remove();
+  assert_equals(document.activeElement, document.body);
+  await afterNextRenderingUpdate();
+  assert_equals(events.length, 1,
+                "one focusreset, for the second removal");
+  assert_equals(events[0].relatedTarget, other);
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(events.length, 1, "no additional focusreset");
+}, "Removing the element that was focused after a cancelled focus reset fires focusreset once");
+
+// Non-removal focus fixups (#focus-fixup-rule) fire blur and then focusreset
+// at the element itself with relatedTarget === null.
+function test_focusreset_for_fixup(description, change) {
+  promise_test(async t => {
+    await settle(t);
+    const focusResets = recordFocusResets(t);
+    const button = createFocusable(t);
+    button.focus();
+    const events = recordEvents(t, document, ["blur", "focusreset"]);
+    change(button);
+    await afterNextRenderingUpdateAndTask(t);
+    assert_equals(document.activeElement, document.body,
+                  "focus was fixed up");
+    assert_equals(focusResets.length, 1, "focusreset fired once");
+    assert_equals(focusResets[0].target, button, "target is the element itself");
+    assert_equals(focusResets[0].relatedTarget, null,
+                  "relatedTarget is null for connected fixup");
+    assert_array_equals(events, ["blur", "focusreset"],
+                        "blur fired before focusreset");
+  }, description);
+}
+
+test_focusreset_for_fixup(
+  "Making the focused element disabled fires blur then focusreset",
+  button => { button.disabled = true; });
+
+test_focusreset_for_fixup(
+  "Making the focused element hidden fires blur then focusreset",
+  button => { button.hidden = true; });
+
+test_focusreset_for_fixup(
+  "Making the focused element display:none fires blur then focusreset",
+  button => { button.style.display = "none"; });
+
+test_focusreset_for_fixup(
+  "Making the focused element inert fires blur then focusreset",
+  button => { button.inert = true; });
+
+promise_test(async t => {
+  await settle(t);
+  const focusResets = recordFocusResets(t);
+  const button = createFocusable(t);
+  const other = createFocusable(t);
+  button.focus();
+  button.addEventListener("blur", () => other.focus(), { once: true });
+  button.disabled = true;
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(document.activeElement, other, "blur handler moved focus");
+  assert_equals(focusResets.length, 0,
+                "moving focus in blur handler cancels focusreset");
+}, "Moving focus in blur handler during focus fixup cancels focusreset");
+
+promise_test(async t => {
+  await settle(t);
+  const focusResets = recordFocusResets(t);
+  const container = createFocusable(t, "div");
+  const button = createFocusable(t, "button", container);
+  button.focus();
+  button.addEventListener("blur", () => button.remove(), { once: true });
+  button.disabled = true;
+  await afterNextRenderingUpdateAndTask(t);
+  assert_equals(focusResets.length, 1, "focusreset fired once");
+  assert_equals(focusResets[0].target, container,
+                "target updated to surviving ancestor");
+  assert_equals(focusResets[0].relatedTarget, button,
+                "relatedTarget updated to removed button");
+}, "Removing the element in blur handler during focus fixup retargets focusreset to surviving ancestor");
+</script>

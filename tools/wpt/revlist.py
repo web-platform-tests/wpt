@@ -1,12 +1,18 @@
 import argparse
+import json
 import os
-import time
-from typing import Any, Iterator, Tuple
+import sys
+from datetime import datetime, timedelta, timezone
+from typing import Iterator, NamedTuple, Tuple
 
 from tools.wpt.testfiles import get_git_cmd
 
 here = os.path.dirname(__file__)
 wpt_root = os.path.abspath(os.path.join(here, os.pardir, os.pardir))
+
+# "epoch_threshold" is a safety margin. After this many seconds it is fine to
+# assume that any tags are created and pushed.
+EPOCH_THRESHOLD = 600
 
 
 def calculate_cutoff_date(until: int, epoch: int, offset: int) -> int:
@@ -20,6 +26,22 @@ def parse_epoch(string: str) -> int:
     if base.isdigit() and unit in UNIT_DICT:
         return int(base) * UNIT_DICT[unit]
     raise argparse.ArgumentTypeError('must be digits followed by h/d/w')
+
+
+def parse_rfc3339(string: str) -> datetime:
+    '''
+    Parses an RFC 3339 date and time, which must include a timezone.
+    '''
+    # Python 3.9 and 3.10's fromisoformat doesn't accept a trailing "Z".
+    if sys.version_info < (3, 11) and string.endswith("Z"):
+        string = string[:-1] + "+00:00"
+    try:
+        until = datetime.fromisoformat(string)
+    except ValueError:
+        raise argparse.ArgumentTypeError('must be an RFC 3339 date and time, e.g. 2026-12-08T18:30:00Z')
+    if until.tzinfo is None:
+        raise argparse.ArgumentTypeError('must include a timezone, e.g. 2026-12-08T18:30:00Z')
+    return until
 
 
 def get_tagged_revisions(pattern: str) -> Iterator[Tuple[str, str, int]]:
@@ -42,7 +64,14 @@ def get_tagged_revisions(pattern: str) -> Iterator[Tuple[str, str, int]]:
         yield tag, commit, date
 
 
-def get_epoch_revisions(epoch: int, until: int, max_count: int) -> Iterator[str]:
+class Revision(NamedTuple):
+    commit: str
+    # The epoch cutoff (Unix time) that the commit was picked for.
+    boundary: int
+
+
+def get_epoch_revisions(epoch: int, until: int, max_count: int) -> Iterator[Revision]:
+    # Yields the revisions picked for each epoch boundary.
     # Set an offset to start to count the weekly epoch from
     # Monday 00:00:00. This is particularly important for the weekly epoch
     # because fix the start of the epoch to Monday. This offset is calculated
@@ -75,7 +104,7 @@ def get_epoch_revisions(epoch: int, until: int, max_count: int) -> Iterator[str]
         if count >= max_count:
             return
         if date < cutoff_date:
-            yield commit
+            yield Revision(commit, cutoff_date)
             count += 1
             cutoff_date = calculate_cutoff_date(date, epoch, epoch_offset)
 
@@ -95,13 +124,27 @@ def get_parser() -> argparse.ArgumentParser:
                         type=int,
                         help="maximum number of revisions to be returned by "
                              "the command")
+    parser.add_argument("--until",
+                        default=datetime.now(timezone.utc) - timedelta(seconds=EPOCH_THRESHOLD),
+                        type=parse_rfc3339,
+                        help="pick revisions as of this RFC 3339 date and time, "
+                             "which must include a timezone (e.g. "
+                             "2026-12-08T18:30:00Z). Defaults to 10 minutes ago.")
+    parser.add_argument("--json",
+                        dest="as_json",
+                        action=argparse.BooleanOptionalAction,
+                        default=False,
+                        help="print one JSON object per line, {\"commit\", \"boundary\"}, "
+                             "where boundary is the epoch cutoff (UTC) the commit was "
+                             "picked for")
     return parser
 
 
-def run_rev_list(**kwargs: Any) -> None:
-    # "epoch_threshold" is a safety margin. After this time it is fine to
-    # assume that any tags are created and pushed.
-    epoch_threshold = 600
-    until = int(time.time()) - epoch_threshold
-    for line in get_epoch_revisions(kwargs["epoch"], until, kwargs["max_count"]):
-        print(line)
+def run_rev_list(*, epoch: int, until: datetime, max_count: int, as_json: bool) -> None:
+    until_seconds = int(until.timestamp())
+    for commit, boundary in get_epoch_revisions(epoch, until_seconds, max_count):
+        if as_json:
+            boundary_iso = datetime.fromtimestamp(boundary, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            print(json.dumps({"commit": commit, "boundary": boundary_iso}))
+        else:
+            print(commit)

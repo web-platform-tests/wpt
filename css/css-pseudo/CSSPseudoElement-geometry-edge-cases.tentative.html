@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <title>CSS Pseudo Test: CSSPseudoElement GeometryUtils - edge cases</title>
 <link rel="help" href="https://drafts.csswg.org/css-pseudo-4/#CSSPseudoElement-interface">
-<link rel="help" href="https://drafts.csswg.org/cssom-view-1/#extension-to-the-geometryutils-interface">
+<link rel="help" href="https://drafts.csswg.org/cssom-view/#the-geometryutils-interface">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <style>
@@ -256,16 +256,16 @@
     assert_equals(quads_no.length, 0, 'should return empty array when pseudo has no layout');
   }, 'getBoxQuads returns empty array for pseudo with no generated content');
 
-  // Test: convertPointFromNode preserves z and w values
   test(() => {
-    let el = document.getElementById('with-before');
-    let pseudo = el.pseudo("::before");
-    assert_not_equals(pseudo, null, 'pseudo() should return a CSSPseudoElement for z/w preservation test');
-    let point2 = pseudo.convertPointFromNode({ x: 10, y: 20, z: 30, w: 1.5 }, el);
-    assert_not_equals(point2, null, 'convertPointFromNode should return a DOMPoint');
-    assert_equals(point2.z, 30, 'z coordinate should be preserved');
-    assert_equals(point2.w, 1.5, 'w coordinate should be preserved');
-  }, 'convertPointFromNode preserves z and w coordinates');
+    const el = document.getElementById('with-before');
+    const pseudo = el.pseudo("::before");
+    const reference = pseudo.convertPointFromNode({x: 10, y: 20}, el);
+    const point = pseudo.convertPointFromNode({x: 10, y: 20, z: 30, w: 1.5}, el);
+    assert_equals(point.x, reference.x, 'z and w must not affect x');
+    assert_equals(point.y, reference.y, 'z and w must not affect y');
+    assert_equals(point.z, 0, 'the result is flattened to 2D');
+    assert_equals(point.w, 1, 'the result is a 2D point');
+  }, 'convertPointFromNode ignores input z and w and returns a 2D point');
 
   // Test: getBoxQuads for inline pseudo-element
   test(() => {

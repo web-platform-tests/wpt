@@ -193,6 +193,7 @@ here](command-line-arguments.html#run).
   chrome_android
   android_webview
   safari
+  tab
   webkitgtk_minibrowser
   wpewebkit_minibrowser
 ```

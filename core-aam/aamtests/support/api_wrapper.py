@@ -1,6 +1,6 @@
 import abc
 import time
-from typing import Any, Callable, Generic, Optional, TypeVar
+from typing import Any, Callable, Generic, List, Optional, TypeVar
 
 ApiEvent = TypeVar('ApiEvent')
 ApiNode = TypeVar('ApiNode')
@@ -71,10 +71,12 @@ class ApiWrapper(Generic[ApiNode, ApiEvent], abc.ABC):
 
         return found
 
-    def find_node(self, dom_id: str, url: str) -> ApiNode:
-        """Find the node under test with a specified dom_id.
+    def _ensure_document(self, url: str) -> None:
+        """Ensure the cached document corresponds to the given test url.
 
-        :param dom_id: The DOM identifier.
+        Finds the tab for `url` and caches its document if this is
+        the first call or if the url has changed.
+
         :param url: The url of the test.
         """
         if self.test_url != url or not self.document:
@@ -83,10 +85,38 @@ class ApiWrapper(Generic[ApiNode, ApiEvent], abc.ABC):
                 self._find_tab, f"Timeout looking for url: {self.test_url}"
             )
 
+    def find_node(self, dom_id: str, url: str) -> ApiNode:
+        """Find the node under test with a specified dom_id.
+
+        :param dom_id: The DOM identifier.
+        :param url: The url of the test.
+        """
+        self._ensure_document(url)
+
         return self._poll_for(
             lambda: self._find_node_by_id(self.document, dom_id),
             f"Timeout looking for node with id '{dom_id}' in accessibility API {self.api_name}.",
         )
+
+    def assert_node_not_in_tree(self, url: str, dom_id: str) -> None:
+        """Assert that no accessible node exists for the given DOM id.
+
+        Returns immediately if the node is already absent; otherwise waits for
+        a bounded time for it to disappear from the accessibility tree.
+
+        :param url: The url of the test.
+        :param dom_id: The DOM identifier.
+        """
+        self._ensure_document(url)
+
+        deadline = time.time() + self.timeout / 10
+        while True:
+            node = self._find_node_by_id(self.document, dom_id)
+            if node is None:
+                return
+            if time.time() > deadline:
+                raise AssertionError(f"unexpected accessible found for id '{dom_id}'")
+            time.sleep(0.01)
 
     def expect_event(self, event_name: str, dom_id: str, action: Callable[[], None]) -> ApiEvent:
         """Watch for an accessibility API event around a triggering action.
@@ -99,3 +129,16 @@ class ApiWrapper(Generic[ApiNode, ApiEvent], abc.ABC):
         :return: The API's event object.
         """
         raise NotImplementedError(f"{self.api_name} does not support `expect_event()` yet")
+
+    def expect_events(self, event_names: List[str], minimum: int, action: Callable[[], None]) -> List[ApiEvent]:
+        """Watch for multiple accessibility API events around a triggering action.
+
+        Starts watching for each event in `event_names`, calls `action` and
+        waits until at least `minimum` events have been received.
+
+        :param event_names: Names of the events to watch for.
+        :param minimum: Minimum number of events to wait for.
+        :param action: Action to be called, it'll trigger the events.
+        :return: The API's event objects, in the order they were received.
+        """
+        raise NotImplementedError(f"{self.api_name} does not support `expect_events()` yet")

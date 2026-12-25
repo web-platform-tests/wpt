@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Events caused by a button in a sibling shadow tree</title>
+<link rel="help" href="https://dom.spec.whatwg.org/#concept-event-dispatch">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/popover.html#show-popover">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+// The document contains hostA, whose shadow tree A has a reference target x,
+// and hostB, whose shadow tree B contains a button that targets hostA.
+function makeHosts(t, mode, aHTML) {
+  const hostA = document.createElement("x-a");
+  const shadowA = hostA.attachShadow({ mode, referenceTarget: "x" });
+  shadowA.innerHTML = aHTML;
+  const hostB = document.createElement("x-b");
+  const shadowB = hostB.attachShadow({ mode });
+  shadowB.innerHTML = '<button id="button">Button</button>';
+  document.body.append(hostA, hostB);
+  t.add_cleanup(() => {
+    hostA.remove();
+    hostB.remove();
+  });
+  return {
+    hostA,
+    x: shadowA.getElementById("x"),
+    hostB,
+    shadowB,
+    button: shadowB.getElementById("button"),
+  };
+}
+
+// Fails the test if an event of one of the given types reaches B or its host.
+function assertNotInB(t, { hostB, shadowB, button }, types) {
+  for (const type of types) {
+    for (const node of [button, shadowB, hostB]) {
+      for (const capture of [true, false]) {
+        node.addEventListener(type, t.unreached_func(`${type} should not reach B`),
+                              { capture, signal: t.get_signal() });
+      }
+    }
+  }
+}
+
+// Records which of x, hostA, document, and window get the event, and checks
+// target and source as seen from each.
+function listen(t, { hostA, x, hostB }, type, seen, events) {
+  x.addEventListener(type, t.step_func(e => {
+    seen.push("x");
+    events.push(e);
+    assert_true(e.composed, `${type} is composed`);
+    assert_equals(e.target, x, `${type} target in A`);
+    assert_equals(e.source, hostB, `${type} source in A`);
+  }), { signal: t.get_signal() });
+  hostA.addEventListener(type, t.step_func(e => {
+    seen.push("hostA");
+    assert_equals(e.target, hostA, `${type} target on hostA`);
+    assert_equals(e.source, hostB, `${type} source on hostA`);
+  }), { signal: t.get_signal() });
+  for (const [name, node] of [["document", document], ["window", window]]) {
+    node.addEventListener(type, t.step_func(e => {
+      seen.push(name);
+      assert_equals(e.target, hostA, `${type} target on ${name}`);
+      assert_equals(e.source, hostB, `${type} source on ${name}`);
+    }), { capture: true, signal: t.get_signal() });
+  }
+}
+
+for (const mode of ["open", "closed"]) {
+  test(t => {
+    const parts = makeHosts(t, mode, '<div id="x"></div>');
+    const { hostA, hostB, button } = parts;
+    button.command = "--foo";
+    button.commandForElement = hostA;
+    assertNotInB(t, parts, ["command"]);
+    const seen = [];
+    const events = [];
+    listen(t, parts, "command", seen, events);
+
+    button.click();
+
+    assert_array_equals(seen, ["window", "document", "x", "hostA"],
+                        "command reaches window, the document, x, and hostA");
+    assert_equals(events[0].source, hostB, "source after dispatch");
+  }, `command from a button in a sibling shadow tree (${mode})`);
+
+  promise_test(async t => {
+    const parts = makeHosts(t, mode, '<div id="x" popover>Popover</div>');
+    const { hostA, x, hostB, button } = parts;
+    t.add_cleanup(() => {
+      if (x.matches(":popover-open")) x.hidePopover();
+    });
+    button.popoverTargetElement = hostA;
+    assertNotInB(t, parts, ["beforetoggle", "toggle"]);
+    const seen = { beforetoggle: [], toggle: [] };
+    const events = { beforetoggle: [], toggle: [] };
+    for (const type of ["beforetoggle", "toggle"]) {
+      listen(t, parts, type, seen[type], events[type]);
+    }
+    const toggled = new Promise(resolve => {
+      x.addEventListener("toggle", resolve, { once: true, signal: t.get_signal() });
+    });
+
+    button.click();
+
+    assert_true(x.matches(":popover-open"), "x is shown");
+    assert_array_equals(seen.beforetoggle, ["window", "document", "x", "hostA"],
+                        "beforetoggle reaches window, the document, x, and hostA");
+    assert_equals(events.beforetoggle[0].source, hostB, "beforetoggle source after dispatch");
+
+    await toggled;
+    await new Promise(resolve => t.step_timeout(resolve, 0));
+    assert_array_equals(seen.toggle, ["window", "document", "x", "hostA"],
+                        "toggle reaches window, the document, x, and hostA");
+    assert_equals(events.toggle[0].source, hostB, "toggle source after dispatch");
+  }, `beforetoggle and toggle from a button in a sibling shadow tree (${mode})`);
+}
+</script>

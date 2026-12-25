@@ -87,21 +87,36 @@
 
   promise_test(function(t) {
     return with_controlled_iframe_and_url(t, 'test_client_navigate_about_blank', async (iframe, url) => {
-      assert_equals(
-          iframe.contentWindow.location.href,
-          new URL("resources/client-navigate-frame.html",
-                  location).toString());
-      iframe.contentWindow.document.body.style = "background-color: green"
+      assert_equals(url, "");
+      assert_equals(iframe.contentWindow.location.href, "about:blank");
     });
-  }, "Frame location should not update on failed about:blank navigation");
+  }, "Frame location should update on about:blank navigation");
 
   promise_test(function(t) {
     return with_controlled_iframe_and_url(t, 'test_client_navigate_mixed_content', async (iframe, url) => {
+      assert_equals(url, "");
+      // A blocked navigation either leaves the frame on its current document
+      // or replaces it with an error document that has an opaque origin.
+      let href;
+      try {
+        href = iframe.contentWindow.location.href;
+      } catch (e) {
+        assert_equals(e.name, "SecurityError");
+        return;
+      }
       assert_equals(
-          iframe.contentWindow.location.href,
+          href,
           new URL("resources/client-navigate-frame.html",
                   location).toString());
-      iframe.contentWindow.document.body.style = "background-color: green"
     });
-  }, "Frame location should not update on failed mixed-content navigation");
+  }, "Frame should not navigate to a blocked mixed-content URL");
+
+  promise_test(function(t) {
+    return with_controlled_iframe_and_url(t, 'test_client_navigate_redirect_cross_origin_and_back', async (iframe, url) => {
+      assert_equals(
+          iframe.contentWindow.location.href,
+          new URL("resources/client-navigated-frame.html",
+                  location).toString());
+    });
+  }, "Frame location should update after redirecting to another origin and back");
 </script>

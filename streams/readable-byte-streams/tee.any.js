@@ -1054,3 +1054,58 @@ promise_test(async t => {
   assert_equals(result2.done, true, 'second read() from branch2 should be done');
 
 }, 'ReadableStream teeing with byte source: respond(0) after close() in the middle of an element of a read(view) from branch1');
+
+promise_test(async t => {
+
+  const rs = recordingReadableStream({ type: 'bytes' });
+
+  const [branch1, branch2] = rs.tee();
+  const reader1 = branch1.getReader({ mode: 'byob' });
+  const reader2 = branch2.getReader({ mode: 'byob' });
+  const read1 = reader1.read(new Uint16Array(1));
+
+  await flushAsyncEvents();
+  rs.controller.byobRequest.view[0] = 0x01;
+  rs.controller.byobRequest.respond(1);
+
+  const result1 = await reader2.read(new Uint8Array(1));
+  assert_equals(result1.done, false, 'first read(view) from branch2 should be not done');
+  assert_typed_array_equals(result1.value, new Uint8Array([0x01]), 'first chunk from branch2 should be correct');
+  const read2 = reader2.read(new Uint8Array(1));
+
+  await flushAsyncEvents();
+  rs.controller.close();
+  rs.controller.byobRequest.respond(0);
+
+  await promise_rejects_js(t, TypeError, read1, 'read(view) from branch1 should reject');
+  await promise_rejects_js(t, TypeError, reader1.closed, 'branch1 should be errored');
+
+  const result2 = await read2;
+  assert_equals(result2.done, true, 'second read(view) from branch2 should be done');
+  assert_typed_array_equals(result2.value, new Uint8Array([0x00]).subarray(0, 0), 'second chunk from branch2 should be empty');
+  await reader2.closed;
+
+}, 'ReadableStream teeing with byte source: close in the middle of an element of a read(view) from branch1 while branch2 has a pending read(view)');
+
+promise_test(async t => {
+
+  const rs = recordingReadableStream({ type: 'bytes' });
+
+  const [branch1, branch2] = rs.tee();
+  const reader1 = branch1.getReader({ mode: 'byob' });
+  const cancel2 = branch2.cancel();
+  const read1 = reader1.read(new Uint16Array(1));
+
+  await flushAsyncEvents();
+  rs.controller.byobRequest.view[0] = 0x01;
+  rs.controller.byobRequest.respond(1);
+
+  await flushAsyncEvents();
+  rs.controller.close();
+  rs.controller.byobRequest.respond(0);
+
+  await promise_rejects_js(t, TypeError, read1, 'read(view) from branch1 should reject');
+  await promise_rejects_js(t, TypeError, reader1.closed, 'branch1 should be errored');
+  await cancel2;
+
+}, 'ReadableStream teeing with byte source: close in the middle of an element of a read(view) from branch1 after canceling branch2');

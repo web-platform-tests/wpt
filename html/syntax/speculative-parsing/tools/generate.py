@@ -40,9 +40,10 @@ tentative_tests = [
       u'true'
     ),
     (
+      # <body> ends head, so the meta scan of the encoding sniffing algorithm doesn't see the meta
       u'meta-charset-script-src',
       None,
-      u'<meta charset=windows-1254><script src="{}"></script>',
+      u'<body><meta charset=windows-1254><script src="{}"></script>',
       u'<!-- no meta charset --><script src="{}"></script>',
       u'true',
       u'true'

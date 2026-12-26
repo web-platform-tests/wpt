@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Same-origin child of an ISO-2022-JP parent</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<iframe src="resources/iso-2022-jp-parent.html"></iframe>
+<script>
+promise_test(async () => {
+  const childCharset = await new Promise(resolve => {
+    addEventListener("message", e => resolve(e.data), { once: true });
+  });
+  assert_not_equals(childCharset, "ISO-2022-JP");
+}, "A same-origin child doesn't inherit ISO-2022-JP from its parent");
+</script>

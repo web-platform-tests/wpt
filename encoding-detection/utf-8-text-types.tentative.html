@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>JSON and WebVTT documents are decoded as UTF-8</title>
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<body>
+<script>
+async function openWindow(t, url) {
+  const w = window.open(url);
+  t.add_cleanup(() => w.close());
+  await t.step_wait(() => w.location.href.startsWith(new URL(url, location.href).href) &&
+                          w.document.readyState == "complete", "document loaded", 5000);
+  return w;
+}
+promise_test(async t => {
+  const w = await openWindow(t, "support/fr-windows-1252.vtt");
+  assert_equals(w.document.characterSet, "UTF-8");
+}, "An unlabeled WebVTT document with windows-1252 bytes is decoded as UTF-8");
+promise_test(async t => {
+  const w = await openWindow(t, "support/windows-1252-parent.html");
+  assert_equals(w.document.characterSet, "windows-1252", "parent");
+  const [json, vtt] = w.document.querySelectorAll("iframe");
+  assert_equals(json.contentDocument.characterSet, "UTF-8", "JSON");
+  assert_equals(vtt.contentDocument.characterSet, "UTF-8", "WebVTT");
+}, "Unlabeled JSON and WebVTT documents don't inherit a same-origin parent's encoding");
+</script>

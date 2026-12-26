@@ -50,6 +50,10 @@ valid_key('new Array()', new Array());
 
 valid_key('["undefined"]', ['undefined']);
 
+// Array with duplicate sub-arrays at the sibling level are valid
+const duplicate_value = [1];
+valid_key('[[1],[1]]', [duplicate_value, duplicate_value]);
+
 // Float
 valid_key('Infinity', Infinity);
 valid_key('-Infinity', -Infinity);

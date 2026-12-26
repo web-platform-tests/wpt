@@ -72,6 +72,20 @@ For example, `{{location[host]}}` is replaced by `hostname:port` for the
 current request, matching `location.host`.
 
 
+### WebSocket-over-HTTP/3 Backpressure
+
+WebSocket handlers can call `request.configure_h3_flow_control()` from
+`web_socket_do_extra_handshake()`. Check for the method with `hasattr()` before
+calling it if the same handler also runs over HTTP/1 or HTTP/2. Both options
+are off by default:
+
+* `pause_credit_until_first_read=True` holds the stream's initial receive
+  credit until the handler starts its first read. After that, normal credit
+  updates resume.
+* `wait_for_write_packetization=True` makes handler writes wait until QUIC
+  has put their bytes into outgoing packets. It does not wait for an
+  acknowledgment or for the client application to read the message.
+
 ### Tests Requiring Special Headers
 
 For tests requiring that a certain HTTP header is set to some static

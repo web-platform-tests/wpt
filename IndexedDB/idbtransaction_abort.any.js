@@ -105,3 +105,33 @@ indexeddb_test(
       });
     },
     `Abort on completed transaction should throw InvalidStateError.`);
+
+indexeddb_test(
+    (t, db) => {
+      db.createObjectStore('blobs', {keyPath: 'id', autoIncrement: true});
+    },
+    (t, db) => {
+      const txn = db.transaction('blobs', 'readwrite');
+      const objectStore = txn.objectStore('blobs');
+      const data = new Blob(['test'], {type: 'text/plain'});
+
+      const putRequest = objectStore.put({id: 0, data: data});
+
+      // Abort the transaction
+      txn.abort();
+
+      // Handle transaction abort
+      txn.onabort = t.step_func(() => {
+        assert_throws_dom('InvalidStateError', () => {
+          txn.abort();
+        }, 'Abort should throw InvalidStateError on an aborted transaction.');
+        t.done();
+      });
+
+      t.add_cleanup(() => {
+        if (db) {
+          db.close();
+        }
+      });
+    },
+    `Abort on aborted transaction should throw InvalidStateError.`);

@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: a "*" write does not revoke a list-scoped origin's access</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#resource-visibility-upgrades
+// https://wicg.github.io/cross-origin-storage/#cos-entries (globally disclosable)
+//
+// The explicit origins list and the global ("*") scope are stored
+// independently, so a later "*" write ADDS the global scope on top of an
+// existing list and leaves the list in place. This is a regression guard for
+// the bug where a "*" write overwrote the list: because availability gating
+// (the Public Hash List) applies to the global scope and not to an explicit list,
+// an origin that could read the entry off the list would, after such a write,
+// start getting NotFoundError whenever the hash was not on the PHL.
+//
+// The content here is unique per run and so never on the PHL. Under the bug,
+// every post-"*"-write read below is therefore a hard NotFound (the list is
+// gone and the hash is not on the PHL). With the two scopes kept apart, each is
+// a list-tier disclosure, which "determine COS disclosure" allows before it
+// reaches the PHL gate or GREASE'ing, so it is asserted strictly.
+//
+// List-scoped writes are performed from a RemoteContext whose response carries
+// a Cross-Origin-Storage-Allow-Origin ceiling naming the listed origin (via
+// pipeHeader); the top-level document cannot set that header on itself. The
+// "*" upgrade write needs no such header.
+//
+// Every "*" writer below is of this document's own site. A writer of the
+// listed origin's site would itself become a storing origin of that site, and
+// the listed origin would then read the entry through the same-site baseline
+// whether or not the list survived.
+//
+// A "*" write only reaches the global scope once a page of its top-level site
+// has user activation (https://wicg.github.io/cross-origin-storage/#user-activation-gate),
+// so every test activates this document after its "*" write. The reads then
+// run against an entry that is globally disclosable, which is the state a
+// list-dropping bug would show up in. That the same-site baseline survives a
+// "*" write is covered by user-activation-gate.tentative.https.html.
+//
+// Every test starts from a cleared state with GREASE'ing off and limits out of
+// the way, through the WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation).
+
+const {HTTPS_ORIGIN} = get_host_info();
+
+// Writes `content` list-scoped to `listedOrigin` (authorized by a ceiling
+// header naming it), then re-writes the identical bytes as origins: "*".
+// Returns the hash. With `upgradeFromOwnWriter` false, the "*" write comes
+// from a different origin, a same-site sibling of the original writer.
+async function storeListThenWildcard(t, listedOrigin, content, {upgradeFromOwnWriter = true} = {}) {
+  const hash = cosHash(await cosSha256Hex(content));
+
+  const {ctx: writer} = await cosOpenRemoteContext(
+    HTTPS_ORIGIN, {t, pipeHeader: cosAllowOriginPipe(listedOrigin)});
+  const listed = await cosRemoteStore(writer, hash, content, {origins: [listedOrigin]});
+  assert_true(listed.ok, `the list-scoped write must succeed, got ${listed.name}: ${listed.message}`);
+
+  // Re-write the identical bytes as "*". A "*" write needs no ceiling header.
+  let upgradeCtx = writer;
+  if (!upgradeFromOwnWriter) {
+    upgradeCtx = (await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t})).ctx;
+    const upgradeOrigin = await upgradeCtx.execute_script(() => location.origin, []);
+    assert_not_equals(upgradeOrigin, HTTPS_ORIGIN,
+      'the "*" write must come from an origin other than the original writer\'s');
+  }
+  const upgraded = await cosRemoteStore(upgradeCtx, hash, content, {origins: '*'});
+  assert_true(upgraded.ok, `the "*" upgrade write must succeed, got ${upgraded.name}: ${upgraded.message}`);
+  await cosActivate();
+
+  return hash;
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const listedOrigin = cosNextCrossSiteOrigin();
+  const content = cosUniqueContent('list-survives-wildcard-upgrade');
+  const hash = await storeListThenWildcard(t, listedOrigin, content);
+
+  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin, {t});
+  const result = await cosRemoteRead(reader, hash);
+  cosAssertDisclosed(result, content,
+    'a listed origin reading an entry after it was also written "*"');
+}, 'a "*" write preserves a listed origin\'s PHL-independent access');
+
+promise_test(async t => {
+  // The upgrade is additive even when a DIFFERENT origin performs the "*"
+  // write: a later writer that supplies the correct bytes can set the global
+  // scope, and doing so must still not knock the originally-listed origin off
+  // the entry.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const listedOrigin = cosNextCrossSiteOrigin();
+  const content = cosUniqueContent('list-survives-wildcard-upgrade-by-other-writer');
+  const hash = await storeListThenWildcard(t, listedOrigin, content, {upgradeFromOwnWriter: false});
+
+  const {ctx: reader} = await cosOpenRemoteContext(listedOrigin, {t});
+  const result = await cosRemoteRead(reader, hash);
+  cosAssertDisclosed(result, content,
+    'a listed origin after a *different* origin wrote the same bytes "*"');
+}, 'a "*" write by a different origin still preserves the originally-listed origin\'s access');
+</script>
+</body>

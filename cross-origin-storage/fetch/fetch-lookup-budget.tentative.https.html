@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: fetch() integration lookups are charged to the cross-site lookup budget</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/cross-origin-helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// A lookup through a host integration reaches "apply availability gating" the
+// same way a getFileHandle() call does, so it is charged on the same terms. A
+// cross-site lookup answered through the global scope is charged. The test
+// stores a "*"-scoped resource whose hash is on the Public Hash List, gives
+// this document user activation so that the write clears the user activation
+// gate and this document's site pays for the lookups of its frames, and turns
+// GREASE'ing off. A budget of zero then refuses the cross-site fetch, and
+// raising it to one serves the same fetch. The refused lookup charges nothing,
+// since "charge a cross-site lookup" returns before counting it, so a budget
+// of one is enough for the second fetch.
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: 0});
+  const content = cosUniqueContent('fetch-lookup-budget');
+  const integrity = await cosSha256Integrity(content);
+  await test_driver.add_to_cross_origin_storage_public_hash_list(
+    [cosHash(await cosSha256Hex(content))]);
+  // The storing fetch's own lookup misses and is refused too, so it falls
+  // through to the network, and the store step runs.
+  const stored = await fetch(cosResourceUrl(content), {integrity, crossOriginStorage: '*'});
+  assert_equals(await stored.text(), content, 'the storing fetch itself succeeded');
+  await cosActivate();
+
+  const {ctx} = await cosOpenRemoteContext(cosNextCrossSiteOrigin(), {t});
+  const refused = await cosRemoteFetch(ctx, cosRemoteBrokenUrl(), integrity, '*');
+  assert_false(refused.ok,
+    'with no lookup budget, a cross-site fetch() of a "*"-scoped Public Hash List entry is not served');
+  assert_equals(refused.name, 'TypeError', 'the refused lookup falls through to a failing network fetch');
+
+  await test_driver.set_cross_origin_storage_limits({maxLookups: 1});
+  const served = await cosRemoteFetch(ctx, cosRemoteBrokenUrl(), integrity, '*');
+  assert_true(served.ok, `with a budget of one, the same fetch() is served, got ${served.name}`);
+  assert_equals(served.text, content);
+}, 'a cross-site fetch() through the global scope is charged to the cross-site lookup budget');
+</script>
+</body>

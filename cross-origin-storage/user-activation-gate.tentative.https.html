@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: the user activation gate holds back only the global scope</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#user-activation-gate
+//
+// A "*" write from a page without user activation waits in its top-level
+// site's pending global entries until the user interacts with a page of that
+// site. Everything outside the global scope is unaffected: the writer reads
+// the entry back through its storing-origins record, same-site origins read it
+// through the same-site baseline, and origins on an explicit list, which the
+// writer authorized with its Cross-Origin-Storage-Allow-Origin header, read it
+// right away. This file checks the storing-origin and same-site side of the
+// gate, which needs no Public Hash List resource. A listed origin's read is
+// covered by origins-scoping.tentative.https.html, and the release of the
+// global scope by user-activation-gate-release.tentative.https.html.
+//
+// Nothing here may give this document user activation. The file loads
+// testdriver only for the Cross-Origin Storage WebDriver extension commands
+// (https://wicg.github.io/cross-origin-storage/#automation), which start every
+// test from a cleared state with limits out of the way and activate nothing.
+
+function assertNoActivation() {
+  assert_false(navigator.userActivation.hasBeenActive,
+    'this test is only meaningful in a document that has no user activation');
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  assertNoActivation();
+  const content = cosUniqueContent('gate-storer');
+  const {hash} = await cosStore(content, {origins: '*'});
+  assert_equals(await cosReadText(hash), content,
+    'the writer reads its own "*" write back before any user activation');
+}, 'a "*" write is readable by its writer before user activation');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  assertNoActivation();
+  const content = cosUniqueContent('gate-same-site');
+  const {hash} = await cosStore(content, {origins: '*'});
+  const {ctx} = await cosOpenRemoteContext(cosNextSameSiteOrigin(), {t});
+  cosAssertDisclosed(await cosRemoteRead(ctx, hash), content,
+    'a same-site origin reads a "*" write through the same-site baseline before user activation');
+}, 'a "*" write is readable by same-site origins before user activation');
+</script>
+</body>

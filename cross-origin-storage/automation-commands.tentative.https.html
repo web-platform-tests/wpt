@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Cross-Origin Storage: the WebDriver extension commands validate their arguments, and reset undoes them</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="/common/dispatcher/dispatcher.js"></script>
+<script src="resources/helpers.js"></script>
+<script src="resources/cross-origin-helpers.js"></script>
+<script src="resources/automation-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// "Set Cross-Origin Storage limits" accepts only integers of at least 0, or of
+// at least 1 for "maxOriginsListLength", and a boolean "grease". "Add to the
+// Public Hash List" accepts only hashes that "validate a COS request" accepts.
+// A command that fails applies nothing. "Reset Cross-Origin Storage" empties
+// the automation PHL additions and clears the limit overrides.
+//
+// The reads that observe the state are made by an alt-site frame of this
+// document, through the global scope, so they are charged against this
+// document's budget. Each such test activates this document, which releases
+// its "*" writes and gives it a COS budget site of its own.
+
+const {HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+// Runs the command that `command()` sends and asserts that it fails, whether
+// testdriver throws or the command rejects.
+function assertCommandFails(t, command, description) {
+  return Promise.resolve().then(command).then(
+    t.unreached_func(`${description}: the command succeeds`), () => {});
+}
+
+async function crossSiteRead(t, hash) {
+  const {ctx} = await cosOpenRemoteContext(HTTPS_NOTSAMESITE_ORIGIN, {t});
+  return cosRemoteRead(ctx, hash);
+}
+
+for (const [limits, description] of [
+  [{maxOriginsListLength: 0}, 'a maxOriginsListLength of 0'],
+  [{maxLookups: -1}, 'a negative maxLookups'],
+  [{maxWrites: -1}, 'a negative maxWrites'],
+  [{maxWriteBytes: -1}, 'a negative maxWriteBytes'],
+  [{storageLimit: -1}, 'a negative storageLimit'],
+  [{maxLookups: 1.5}, 'a maxLookups that is not an integer'],
+  [{maxWrites: '1'}, 'a maxWrites that is a string'],
+  [{grease: 'false'}, 'a grease that is not a boolean'],
+  [{grease: 0}, 'a grease that is a number'],
+]) {
+  promise_test(async t => {
+    await cosAutomationSetup(t);
+    await assertCommandFails(t, () => test_driver.set_cross_origin_storage_limits(limits),
+      description);
+  }, `Set Cross-Origin Storage limits fails for ${description}`);
+}
+
+promise_test(async t => {
+  // The command checks every limit before it applies any, so the valid
+  // maxLookups of 0 next to the invalid maxWrites is not applied either.
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  await assertCommandFails(t,
+    () => test_driver.set_cross_origin_storage_limits({maxLookups: 0, maxWrites: -1}),
+    'a maxLookups of 0 next to a negative maxWrites');
+
+  const content = cosUniqueContent('automation-failed-command');
+  const {hash} = await cosStoreOnPHL(content);
+  await cosActivate();
+  cosAssertDisclosed(await crossSiteRead(t, hash), content,
+    'a charged read, still within the generous budget');
+}, 'Set Cross-Origin Storage limits applies nothing when it fails');
+
+for (const [hashes, description] of [
+  [[cosHash('a'.repeat(40), 'SHA-1')], 'a SHA-1 hash'],
+  [[cosHash('a'.repeat(63))], 'a SHA-256 value of 63 characters'],
+  [[cosHash('A'.repeat(64))], 'an uppercase SHA-256 value'],
+  [[cosHash('a'.repeat(64), 'not-an-algorithm')], 'an unknown algorithm'],
+  [[{algorithm: 'SHA-256'}], 'a hash without a value'],
+  [[cosHash('a'.repeat(64)), cosHash('not hex')], 'a list with one malformed hash'],
+  ['a'.repeat(64), 'hashes that are not a list'],
+]) {
+  promise_test(async t => {
+    await cosAutomationSetup(t);
+    await assertCommandFails(t,
+      () => test_driver.add_to_cross_origin_storage_public_hash_list(hashes), description);
+  }, `Add to the Public Hash List fails for ${description}`);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  const before = cosUniqueContent('automation-reset-phl-before');
+  const beforeHash = cosHash(await cosSha256Hex(before));
+  await test_driver.add_to_cross_origin_storage_public_hash_list([beforeHash]);
+
+  await test_driver.reset_cross_origin_storage();
+  await test_driver.set_cross_origin_storage_limits({...COS_GENEROUS_LIMITS, grease: false});
+
+  // A hash added after the reset is the positive control for the same read.
+  const after = cosUniqueContent('automation-reset-phl-after');
+  const {hash: afterHash} = await cosStoreOnPHL(after);
+  await cosStore(before, {origins: '*'});
+  await cosActivate();
+
+  cosAssertDisclosed(await crossSiteRead(t, afterHash), after,
+    'a "*" entry whose hash was added to the PHL after the reset');
+  cosAssertNotDisclosed(await crossSiteRead(t, beforeHash),
+    'a "*" entry whose hash was added to the PHL before the reset');
+}, 'Reset Cross-Origin Storage takes the hashes it added off the Public Hash List');
+
+promise_test(async t => {
+  // The user agent's own maximum cross-site lookups is a positive integer, so
+  // once the override of 0 is gone a charged read is admitted again.
+  await cosAutomationSetup(t, {maxLookups: 0});
+  const content = cosUniqueContent('automation-reset-limits');
+  const {hash} = await cosStoreOnPHL(content);
+  await cosActivate();
+  cosAssertNotDisclosed(await crossSiteRead(t, hash),
+    'a charged read with a maxLookups of 0');
+
+  await test_driver.reset_cross_origin_storage();
+  // GREASE'ing off again, with no limit overrides. The reset also cleared the
+  // entry and the PHL addition, so store it again.
+  await test_driver.set_cross_origin_storage_limits({grease: false});
+  await cosStoreOnPHL(content);
+  cosAssertDisclosed(await crossSiteRead(t, hash), content,
+    'the same charged read once the reset cleared the override');
+}, 'Reset Cross-Origin Storage clears the limit overrides');
+</script>
+</body>

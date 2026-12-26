@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: a top-level page with an opaque origin</title>
+<!--
+  Served with `Content-Security-Policy: sandbox allow-scripts` (see the
+  .headers file), so its origin is opaque. Opened as a top-level window by
+  ineligible-context.tentative.https.html. It embeds the https: page named by
+  the `frame` query parameter and relays the first message that frame posts to
+  the window that opened it.
+-->
+<script>
+const iframe = document.createElement('iframe');
+iframe.allow = 'cross-origin-storage *';
+iframe.src = new URLSearchParams(location.search).get('frame');
+addEventListener('message', ({source, data}) => {
+  if (source === iframe.contentWindow) {
+    opener.postMessage(data, '*');
+  }
+});
+document.documentElement.append(iframe);
+</script>

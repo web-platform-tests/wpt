@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: fetch() responses in a dedicated worker</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<div id="log"></div>
+<script>
+'use strict';
+
+// Runs fetch-response.tentative.https.any.js in a dedicated worker. Its tests start from
+// a known Cross-Origin Storage state through `cosSetup()`, whose
+// WebDriver commands a worker cannot send itself, so this variant is created
+// by hand: this page runs them for the worker (see `cosServeAutomation()`),
+// which the generated .any.worker.html wrapper does not.
+fetch_tests_from_worker(cosServeAutomation(new Worker('fetch-response.tentative.https.any.worker.js')));
+</script>

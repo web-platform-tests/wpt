@@ -1,0 +1,186 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: cross-mechanism interop</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<span id="cos-interop-marker">marker</span>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#integration-with-other-specifications
+//
+// That section states that the HTML/CSS forms, the JS import attribute, and
+// the fetch() request option are all expected to consult, and store into,
+// the *same* underlying COS registry that getFileHandle() uses, through
+// "store a fetched resource in Cross-Origin Storage". The files in html/,
+// css/, import-attribute/, and fetch/ already read entries those
+// integrations stored back through getFileHandle(), and fetch/ covers an
+// imperative write served by fetch(). This file covers the remaining
+// crossings: an imperative write served by each declarative integration, and
+// one integration's write served by another without the imperative API in
+// between. Each test can only pass if the two mechanisms share one registry.
+//
+// Every test stores bytes unique to this run, so neither an entry some other
+// test wrote nor one persisted from an earlier run can explain a pass.
+
+const EXPECTED_MODULE_VALUE = 'cos-module-marker-value';
+
+function markerColor() {
+  return getComputedStyle(document.getElementById('cos-interop-marker')).color;
+}
+
+// Writes `content` through the imperative API and returns its integrity.
+async function storeImperatively(content, options = {}) {
+  await cosStore(content, options);
+  return cosSha256Integrity(content);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Store: imperative getFileHandle({create: true}).
+  // Read: HTML <link crossoriginstorage>.
+  const cssText = cosUniqueStylesheet('interop-imperative-to-html', 'cos-interop-marker');
+  const value = await cosSha256Hex(cssText);
+  const integrity = await cosSha256Integrity(cssText);
+
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    cosHash(value), {create: true});
+  const writable = await handle.createWritable();
+  await writable.write(new Blob([cssText], {type: 'text/css'}));
+  await writable.close();
+
+  document.getElementById('cos-interop-marker').style.color = '';
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = cosBrokenUrl('css');
+  link.integrity = integrity;
+  link.setAttribute('crossoriginstorage', '');
+  const loaded = new Promise((resolve, reject) => {
+    link.onload = resolve;
+    link.onerror = () => reject(new Error('link failed to load'));
+  });
+  t.add_cleanup(() => link.remove());
+  document.head.appendChild(link);
+  await loaded;
+
+  assert_equals(markerColor(), 'rgb(1, 2, 3)',
+    'a <link> pointed at a URL that never resolves can only have loaded via COS, proving the ' +
+    'HTML integration reads from the same registry the imperative API wrote to');
+}, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by HTML crossoriginstorage');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Store: imperative getFileHandle({create: true}).
+  // Read: CSS cross-origin-storage() in @font-face src.
+  const {bytes} = await cosIntegrityOfUrl(cosUniqueFontUrl('interop-imperative-to-css'));
+  const integrity = await storeImperatively(bytes);
+  const family = 'COSInteropFont-' + Math.random();
+
+  const style = document.createElement('style');
+  style.textContent = `
+    @font-face {
+      font-family: "${family}";
+      src: url("${cosBrokenUrl('ttf')}" integrity("${integrity}") cross-origin-storage());
+    }
+  `;
+  t.add_cleanup(() => style.remove());
+  document.head.appendChild(style);
+  assert_true(await cosFontLoaded(family),
+    'a font pointed at a URL that never resolves can only have loaded via COS, proving the ' +
+    'CSS integration reads from the same registry the imperative API wrote to');
+}, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by CSS cross-origin-storage()');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Store: imperative getFileHandle({create: true}).
+  // Read: JS import attribute (crossOriginStorage on a dynamic import()).
+  const moduleText = cosUniqueModule('interop-imperative-to-import', EXPECTED_MODULE_VALUE);
+  const integrity = await storeImperatively(moduleText);
+
+  const mod = await import(cosBrokenUrl('mjs'), {
+    with: {integrity, crossOriginStorage: ''},
+  });
+  assert_equals(mod.default, EXPECTED_MODULE_VALUE,
+    'an import of a URL that never resolves can only have succeeded via COS, proving the ' +
+    'import attribute integration reads from the same registry the imperative API wrote to');
+}, 'cross-mechanism interop: an entry written via getFileHandle({create:true}) is served by the JS import attribute');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Store: imperative getFileHandle({create: true, origins: '*'}).
+  // Read: HTML <script crossoriginstorage="*">, same document.
+  //
+  // As the original storer, this document's disclosure is unconditional
+  // (independent of the Public Hash List and GREASE'ing) even for a
+  // "*"-scoped entry, so the test asserts success outright.
+  window.__cosInteropScriptRunCount = 0;
+  const jsText =
+    `window.__cosInteropScriptRunCount++;\n// ${cosUniqueContent('interop-imperative-to-script')}\n`;
+  const value = await cosSha256Hex(jsText);
+  const integrity = await cosSha256Integrity(jsText);
+
+  const handle = await navigator.crossOriginStorage.getFileHandle(
+    cosHash(value), {create: true, origins: '*'});
+  const writable = await handle.createWritable();
+  await writable.write(new Blob([jsText], {type: 'text/javascript'}));
+  await writable.close();
+
+  const script = document.createElement('script');
+  script.src = cosBrokenUrl('js');
+  script.integrity = integrity;
+  script.setAttribute('crossoriginstorage', '*');
+  const loaded = new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('script failed to load'));
+  });
+  t.add_cleanup(() => script.remove());
+  document.body.appendChild(script);
+  await loaded;
+
+  assert_equals(window.__cosInteropScriptRunCount, 1,
+    'a <script> pointed at a URL that never resolves can only have run via COS; as the original storer, ' +
+    'disclosure back to this same document is unconditional even for a "*"-scoped entry');
+}, 'cross-mechanism interop: a wildcard-scoped entry written imperatively is served, deterministically, to its own storer by HTML crossoriginstorage="*"');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Store: fetch() with crossOriginStorage.
+  // Read: HTML <script crossoriginstorage>, from a broken src.
+  //
+  // Neither side of this crossing involves the imperative API at all, so it
+  // is the one test here that would still pass if getFileHandle() and the
+  // host integrations shared nothing but a name.
+  window.__cosFetchScriptRunCount = 0;
+  const jsText =
+    `window.__cosFetchScriptRunCount++;\n// ${cosUniqueContent('interop-fetch-to-script')}\n`;
+  const integrity = await cosSha256Integrity(jsText);
+
+  const response = await fetch(cosResourceUrl(jsText, 'text/javascript'),
+                               {integrity, crossOriginStorage: '*'});
+  assert_true(response.ok);
+  assert_equals(await response.text(), jsText);
+
+  const script = document.createElement('script');
+  script.src = cosBrokenUrl('js');
+  script.integrity = integrity;
+  script.setAttribute('crossoriginstorage', '*');
+  const loaded = new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('script failed to load'));
+  });
+  t.add_cleanup(() => script.remove());
+  document.body.appendChild(script);
+  await loaded;
+
+  assert_equals(window.__cosFetchScriptRunCount, 1,
+    'a <script> with a broken src ran from bytes the fetch() integration stored, so the two ' +
+    'host integrations share one registry without the imperative API mediating');
+}, 'cross-mechanism interop: an entry written by the fetch() integration is served by HTML crossoriginstorage');
+</script>
+</body>

@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: a storing origin's fetch() of its own entry is never charged</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#lookup-budget
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// A lookup through a host integration is charged on the same terms as a
+// getFileHandle() call. Only a lookup answered by a sharing record written
+// under the reader's own top-level site is uncharged ("is an uncharged
+// lookup"), which includes the storing origin reading its own entry. The test
+// sets the cross-site lookup budget to zero through the "Set Cross-Origin
+// Storage limits" WebDriver command, so every charged lookup is refused: the
+// storing origin's fetch() is served only if the integration treats it as
+// uncharged. fetch/fetch-lookup-budget.tentative.https.html shows that a
+// charged integration lookup is refused under the same limit.
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {maxLookups: 0});
+  const content = cosUniqueContent('budget-fetch-storer-exempt');
+  await cosStore(content);
+  const integrity = await cosSha256Integrity(content);
+
+  for (let i = 0; i < 3; ++i) {
+    const response = await fetch(cosBrokenUrl(), {integrity, crossOriginStorage: ''});
+    assert_true(response.ok,
+      `COS-served fetch ${i + 1} of an entry this origin stored itself, with no lookup budget`);
+    assert_equals(await response.text(), content);
+  }
+}, 'a storing origin is never charged for reading its own entry back through fetch()');
+</script>
+</body>

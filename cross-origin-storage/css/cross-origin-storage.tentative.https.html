@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: CSS integration</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://github.com/WICG/cross-origin-storage#css-integration
+// https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
+//
+// cross-origin-storage() is a <request-url-modifier>, used alongside
+// integrity(), primarily in @font-face src. Same origins-style value space
+// as the HTML/JS forms: no arguments (same-site), a comma-separated string
+// list, or "*". As with the other integrations, COS involvement is proven
+// with a second @font-face pointed at a broken URL but carrying the same
+// integrity() hash. Every broken load gets a fresh URL, so that a cache
+// keyed by URL cannot satisfy it.
+
+const REAL_FONT_URL = '/fonts/Ahem.ttf';
+let fontIntegrity;
+let counter = 0;
+function uniqueFamily(label) {
+  return `COSTestFont-${label}-${counter++}`;
+}
+
+promise_setup(async () => {
+  const bytes = await fetch(REAL_FONT_URL).then(r => r.arrayBuffer());
+  fontIntegrity = await cosSha256Integrity(bytes);
+});
+
+function injectFontFace(family, url, modifierArgs, integrity = fontIntegrity) {
+  const style = document.createElement('style');
+  style.textContent = `
+    @font-face {
+      font-family: "${family}";
+      src: url("${url}" integrity("${integrity}") cross-origin-storage(${modifierArgs}));
+    }
+  `;
+  document.head.appendChild(style);
+  return style;
+}
+
+async function assertFontLoads(t, family, url, modifierArgs, description, integrity) {
+  const style = injectFontFace(family, url, modifierArgs, integrity);
+  t.add_cleanup(() => style.remove());
+  assert_true(await cosFontLoaded(family), description);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  await assertFontLoads(t, uniqueFamily('samesite-real'), REAL_FONT_URL, '',
+    'the real font URL loads with cross-origin-storage()');
+  await assertFontLoads(t, uniqueFamily('samesite-broken'), cosBrokenUrl('ttf'), '',
+    'a broken font URL with the same integrity() hash still loads, served from COS');
+}, 'CSS: a same-site-scoped (no arguments) @font-face is stored into COS and served from it on a subsequent request');
+
+for (const [label, args] of [
+  ['*', '*'],
+  ['a list naming this origin', `"${location.origin}"`],
+]) {
+  promise_test(async t => {
+    await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+    // A font unique to this run, so that the read below can only succeed if
+    // this load stored it. The response carries no
+    // Cross-Origin-Storage-Allow-Origin header, so a list falls back to the
+    // same-site default ("apply a COS scope ceiling"), and the storing origin
+    // reads the entry under every scope. Cross-origin disclosure for each
+    // scope is covered in cross-origin-storage-cross-origin.
+    const url = cosUniqueFontUrl('css-scope');
+    const {integrity, hash} = await cosIntegrityOfUrl(url);
+    await assertFontLoads(t, uniqueFamily('scope'), url, args, 'the font loads from the network', integrity);
+    const file = await (await navigator.crossOriginStorage.getFileHandle(hash)).getFile();
+    assert_equals(await cosSha256Hex(await file.arrayBuffer()), hash.value,
+      'the fetched font was stored in COS');
+  }, `CSS: cross-origin-storage(${label}) stores a @font-face in COS`);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // A font unique to this test, so that "nothing was stored" is observable:
+  // the store step runs only once the fetched bytes pass the integrity check.
+  const url = cosUniqueFontUrl('css-mismatch');
+  const {hash} = await cosIntegrityOfUrl(url);
+  const family = uniqueFamily('hash-mismatch');
+  const style = document.createElement('style');
+  const wrongIntegrity = 'sha256-' + 'A'.repeat(43) + '=';
+  style.textContent = `
+    @font-face {
+      font-family: "${family}";
+      src: url("${url}" integrity("${wrongIntegrity}") cross-origin-storage());
+    }
+  `;
+  t.add_cleanup(() => style.remove());
+  document.head.appendChild(style);
+  await promise_rejects_dom(t, 'NetworkError', document.fonts.load(`16px "${family}"`));
+  assert_false(await cosFontLoaded(family));
+  await cosAssertNotStored(t, hash, 'nothing is stored under the hash of the bytes that arrived');
+}, 'CSS: a cross-origin-storage() font whose bytes do not match integrity() fails to load and is not stored');
+
+promise_test(async t => {
+  await cosAutomationSetup(t, COS_GENEROUS_LIMITS);
+  // Omitting cross-origin-storage() entirely, while keeping integrity(),
+  // preserves ordinary integrity-checked loading with no COS participation,
+  // even for a font COS holds.
+  const url = cosUniqueFontUrl('css-no-modifier');
+  const {integrity, hash} = await cosIntegrityOfUrl(url);
+  await assertFontLoads(t, uniqueFamily('no-cos-stored'), url, '',
+    'the font loads from the network with cross-origin-storage()', integrity);
+  const file = await (await navigator.crossOriginStorage.getFileHandle(hash)).getFile();
+  assert_equals(await cosSha256Hex(await file.arrayBuffer()), hash.value,
+    'COS holds the font, so a load that consulted COS would be served');
+
+  const family1 = uniqueFamily('no-cos-real');
+  const style1 = document.createElement('style');
+  style1.textContent = `
+    @font-face {
+      font-family: "${family1}";
+      src: url("${url}" integrity("${integrity}"));
+    }
+  `;
+  t.add_cleanup(() => style1.remove());
+  document.head.appendChild(style1);
+  assert_true(await cosFontLoaded(family1), 'integrity() alone still loads the font');
+
+  const family2 = uniqueFamily('no-cos-broken');
+  const style2 = document.createElement('style');
+  style2.textContent = `
+    @font-face {
+      font-family: "${family2}";
+      src: url("${cosBrokenUrl('ttf')}" integrity("${integrity}"));
+    }
+  `;
+  t.add_cleanup(() => style2.remove());
+  document.head.appendChild(style2);
+  await promise_rejects_dom(t, 'NetworkError', document.fonts.load(`16px "${family2}"`));
+  assert_false(await cosFontLoaded(family2),
+    'without cross-origin-storage(), a broken-URL font must not be rescued from COS');
+}, 'CSS: omitting cross-origin-storage() preserves ordinary integrity() behavior with no COS participation');
+</script>
+</body>

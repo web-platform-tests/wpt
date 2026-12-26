@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cross-Origin Storage: storage limits on the fetch() integration's store step</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="/common/get-host-info.sub.js"></script>
+<script src="../resources/helpers.js"></script>
+<script src="../resources/automation-helpers.js"></script>
+<script src="../resources/integration-helpers.js"></script>
+<body>
+<script>
+'use strict';
+
+// https://wicg.github.io/cross-origin-storage/#storing-fetched-resources
+// https://wicg.github.io/cross-origin-storage/#storage-limits
+// https://wicg.github.io/cross-origin-storage/#automation
+//
+// "store a fetched resource in Cross-Origin Storage" checks the COS storage
+// limit and charges the COS write limit, and aborts silently when either
+// refuses: the fetch itself is unaffected, and nothing is stored. It also runs
+// "validate a COS request", which refuses a list longer than the maximum
+// origins list length before anything is stored, while a listed origin that
+// the resource's Cross-Origin-Storage-Allow-Origin header leaves out is only
+// dropped, and the bytes are still stored under the same-site default. The
+// tests set each limit through the "Set Cross-Origin Storage limits"
+// WebDriver command. This document is the storing origin, so it reads any
+// entry its own fetch stored.
+
+// Fetches unique bytes with crossOriginStorage `scope` and returns them with
+// their hash, once the response has been read in full. A fetch that rejects
+// does so with a TypeError.
+async function fetchUnique(label, scope, {allow} = {}) {
+  const content = cosUniqueContent(label);
+  const integrity = await cosSha256Integrity(content);
+  const hash = cosHash(await cosSha256Hex(content));
+  const url = cosResourceUrl(content, 'text/plain', {allow});
+  let text = null;
+  try {
+    text = await (await fetch(url, {integrity, crossOriginStorage: scope})).text();
+  } catch (e) {
+    assert_equals(e.name, 'TypeError', 'a fetch that is refused is refused as a TypeError');
+  }
+  return {content, hash, text, url, integrity};
+}
+
+for (const [label, limit, raised] of [
+  ['the COS storage limit', {storageLimit: 0}, {storageLimit: 1e8}],
+  ['the COS write limit', {maxWrites: 0}, {maxWrites: 1000}],
+]) {
+  promise_test(async t => {
+    await cosAutomationSetup(t, {...COS_GENEROUS_LIMITS, ...limit});
+    const {content, hash, text, url, integrity} = await fetchUnique('fetch-store-limit', '');
+    assert_equals(text, content, `the fetch succeeds even though ${label} refuses the store`);
+    await cosAssertNotStored(t, hash, `${label} of zero stores nothing`);
+
+    // Control: the same fetch stores once the limit allows it.
+    await test_driver.set_cross_origin_storage_limits(raised);
+    const again = await fetch(url, {integrity, crossOriginStorage: ''});
+    assert_equals(await again.text(), content);
+    assert_equals(await cosReadText(hash), content,
+      `the same fetch stores once ${label} allows it`);
+  }, `fetch: ${label} refuses the store step silently`);
+}
+
+promise_test(async t => {
+  await cosAutomationSetup(t, {...COS_GENEROUS_LIMITS, maxOriginsListLength: 1});
+  const {HTTPS_REMOTE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN} = get_host_info();
+
+  // Two origins, both named by the resource's header, are one more than the
+  // maximum, so "validate a COS request" fails and nothing is stored, whether
+  // or not the fetch itself is refused.
+  const list = [HTTPS_REMOTE_ORIGIN, HTTPS_NOTSAMESITE_ORIGIN];
+  const tooLong = await fetchUnique('fetch-origins-list-too-long', list, {allow: list});
+  await cosAssertNotStored(t, tooLong.hash,
+    'a list longer than the maximum origins list length stores nothing at all');
+
+  // Control: a list within the maximum, whose one origin the header leaves
+  // out, is cut down to nothing by the scope ceiling and still stores the
+  // bytes under the same-site default.
+  const dropped = await fetchUnique('fetch-origins-list-dropped', [HTTPS_NOTSAMESITE_ORIGIN]);
+  assert_equals(dropped.text, dropped.content, 'the fetch within the maximum succeeds');
+  assert_equals(await cosReadText(dropped.hash), dropped.content,
+    'a listed origin the ceiling drops still leaves the bytes stored under the same-site default');
+}, 'fetch: a list longer than the maximum origins list length stores nothing, unlike one the ceiling cuts down');
+</script>
+</body>

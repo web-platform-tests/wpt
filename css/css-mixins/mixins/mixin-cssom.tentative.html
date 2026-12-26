@@ -3,6 +3,10 @@
   <head>
     <title>CSS Mixins: CSSOM support</title>
     <link rel="help" href="https://drafts.csswg.org/css-mixins/#cssom">
+    <link rel="help" href="https://drafts.csswg.org/css-mixins-1/#apply-rule">
+    <link rel="help" href="https://drafts.csswg.org/css-syntax-3/#consume-at-rule">
+    <link rel="help" href="https://drafts.csswg.org/css-syntax-3/#consume-block-contents">
+    <link rel="help" href="https://drafts.csswg.org/cssom/#insert-a-css-rule">
     <script src="/resources/testharness.js"></script>
     <script src="/resources/testharnessreport.js"></script>
   </head>
@@ -215,6 +219,38 @@
         }, 'serialization of @apply round-trips argument ' +
            JSON.stringify(argument));
       }
+
+      for (const separator of ['', ';']) {
+        test(() => {
+          const sheet = new CSSStyleSheet();
+          const block = '@apply --m1 { color: green; }';
+          const statement = '@apply --sentinel;';
+          sheet.replaceSync(`#foo { ${block}${separator}${statement} }`);
+
+          const childTexts = () =>
+              Array.from(sheet.cssRules[0].cssRules, rule => rule.cssText);
+          assert_array_equals(childTexts(), [block, statement], 'Parsed rules');
+          const serialized = sheet.cssRules[0].cssText;
+          assert_equals(serialized, `#foo {\n  ${block}\n  ${statement}\n}`);
+          sheet.replaceSync(serialized);
+          assert_array_equals(childTexts(), [block, statement], 'Reparsed rules');
+        }, 'An @apply block followed by an @apply statement round-trips ' +
+           (separator ? 'with' : 'without') + ' an intervening semicolon');
+      }
+
+      test(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync('#foo { }');
+        const parent = sheet.cssRules[0];
+        const block = '@apply --m1 { color: green; }';
+        parent.insertRule(block);
+        assert_equals(parent.cssRules[0].cssText, block);
+
+        // A semicolon remains after parsing the single rule.
+        assert_throws_dom('SyntaxError', () => parent.insertRule(block + ';'));
+        assert_equals(parent.cssRules.length, 1);
+        assert_equals(parent.cssRules[0].cssText, block);
+      }, 'CSSStyleRule.insertRule() rejects a semicolon after an @apply block');
 
       test(() => {
         const sheet = new CSSStyleSheet();

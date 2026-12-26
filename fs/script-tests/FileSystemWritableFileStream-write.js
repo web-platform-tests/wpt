@@ -294,6 +294,61 @@ directory_test(async (t, root) => {
 }, 'getWriter() can be used');
 
 directory_test(async (t, root) => {
+  const handle = await createEmptyFile('utf8_overwrite', root);
+  const stream = await handle.createWritable();
+  const writer = stream.getWriter();
+
+  await writer.write('abcdef');
+  // The three UTF-8 bytes of '€' replace 'bcd', leaving the cursor at 'e'.
+  await writer.write({type: 'write', position: 1, data: '€'});
+  await writer.write('X');
+  await writer.close();
+
+  assert_equals(await getFileContents(handle), 'a€Xf');
+}, 'writer.write() uses UTF-8 bytes to overwrite and advance the cursor');
+
+directory_test(async (t, root) => {
+  const handle = await createEmptyFile('writer_seek', root);
+  const stream = await handle.createWritable();
+  const writer = stream.getWriter();
+  let positionReads = 0;
+
+  await writer.write('abcdef');
+  await writer.write({
+    type: 'seek',
+    get position() {
+      ++positionReads;
+      return 2.75;
+    }
+  });
+  await writer.write('X');
+  await writer.close();
+
+  assert_equals(positionReads, 1);
+  assert_equals(await getFileContents(handle), 'abXdef');
+}, 'writer.write() reads the seek position once and uses its converted value');
+
+directory_test(async (t, root) => {
+  const handle = await createEmptyFile('writer_truncate', root);
+  const stream = await handle.createWritable();
+  const writer = stream.getWriter();
+  let sizeReads = 0;
+
+  await writer.write('abcdef');
+  await writer.write({
+    type: 'truncate',
+    get size() {
+      ++sizeReads;
+      return 3.75;
+    }
+  });
+  await writer.close();
+
+  assert_equals(sizeReads, 1);
+  assert_equals(await getFileContents(handle), 'abc');
+}, 'writer.write() reads the truncate size once and uses its converted value');
+
+directory_test(async (t, root) => {
   const handle =
       await createFileWithContents('content.txt', 'very long string', root);
   const stream = await handle.createWritable();

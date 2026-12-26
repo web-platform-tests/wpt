@@ -45,4 +45,15 @@ test(function() {
   assert_equals(list[0].type, SVGTransform.SVG_TRANSFORM_MATRIX);
   assert_svg_matrix(list[0].matrix, {a: 2, b: 0, c: 0, d: 3, e: 150, f: 275});
 }, `${document.title}, consolidates`);
+
+test(function() {
+  const list = makeTransformList('translate(12 -7)');
+  const original = list[0];
+  const result = list.consolidate();
+  assert_equals(list.length, 1);
+  assert_equals(result.type, SVGTransform.SVG_TRANSFORM_MATRIX);
+  original.setTranslate(20, 30);
+  assert_svg_matrix(list[0].matrix, {a: 1, b: 0, c: 0, d: 1, e: 12, f: -7});
+  assert_svg_matrix(result.matrix, {a: 1, b: 0, c: 0, d: 1, e: 12, f: -7});
+}, 'consolidate() preserves a single translation independently of its old list item');
 </script>

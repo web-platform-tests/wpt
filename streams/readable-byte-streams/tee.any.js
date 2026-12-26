@@ -1109,3 +1109,28 @@ promise_test(async t => {
   await cancel2;
 
 }, 'ReadableStream teeing with byte source: close in the middle of an element of a read(view) from branch1 after canceling branch2');
+
+promise_test(async t => {
+
+  const rs = recordingReadableStream({ type: 'bytes' });
+
+  const [branch1, branch2] = rs.tee();
+  const reader1 = branch1.getReader({ mode: 'byob' });
+  const reader2 = branch2.getReader({ mode: 'byob' });
+  const read1 = reader1.read(new Uint16Array(1));
+  const read2 = reader2.read(new Uint16Array(1));
+
+  await flushAsyncEvents();
+  rs.controller.byobRequest.view[0] = 0x01;
+  rs.controller.byobRequest.respond(1);
+
+  await flushAsyncEvents();
+  rs.controller.close();
+  rs.controller.byobRequest.respond(0);
+
+  await promise_rejects_js(t, TypeError, read1, 'read(view) from branch1 should reject');
+  await promise_rejects_js(t, TypeError, reader1.closed, 'branch1 should be errored');
+  await promise_rejects_js(t, TypeError, read2, 'read(view) from branch2 should reject');
+  await promise_rejects_js(t, TypeError, reader2.closed, 'branch2 should be errored');
+
+}, 'ReadableStream teeing with byte source: close in the middle of an element of a read(view) from both branches');

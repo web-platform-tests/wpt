@@ -1,0 +1,49 @@
+<!doctype html>
+<title>Non-intersecting targets with an explicit root at the origin</title>
+<link rel="help" href="https://w3c.github.io/IntersectionObserver/#update-intersection-observations-algo">
+<link rel="help" href="https://github.com/w3c/IntersectionObserver/issues/528">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  #root { position: fixed; top: 0; left: 0; width: 100px; height: 100px; }
+  #target { position: absolute; top: 0; left: 0; width: 100px; height: 100px; }
+</style>
+<div id="root"></div>
+<div id="target"></div>
+<script>
+const root = document.getElementById("root");
+
+async_test(t => {
+  const target = document.getElementById("target");
+  let step = 0;
+  const observer = new IntersectionObserver(t.step_func(entries => {
+    assert_equals(entries.length, 1);
+    const entry = entries[0];
+    assert_equals(entry.isIntersecting, step === 1, "isIntersecting at step " + step);
+    assert_equals(entry.intersectionRatio, step === 1 ? 1 : 0, "ratio at step " + step);
+    if (step === 0) {
+      root.appendChild(target);
+    } else if (step === 1) {
+      root.after(target);
+    } else {
+      t.done();
+    }
+    ++step;
+  }), {root});
+  t.add_cleanup(() => observer.disconnect());
+  observer.observe(target);
+}, "A target overlapping an explicit root intersects only while it is inside the root");
+
+async_test(t => {
+  const doc = document.implementation.createHTMLDocument("");
+  const target = doc.createElement("div");
+  doc.body.appendChild(target);
+  const observer = new IntersectionObserver(t.step_func_done(entries => {
+    assert_equals(entries.length, 1);
+    assert_false(entries[0].isIntersecting);
+    assert_equals(entries[0].intersectionRatio, 0);
+  }), {root});
+  t.add_cleanup(() => observer.disconnect());
+  observer.observe(target);
+}, "A target in a different document does not intersect an explicit root at the origin");
+</script>

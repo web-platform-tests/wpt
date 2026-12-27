@@ -119,6 +119,23 @@ promise_test(async t => {
 
 promise_test(async t => {
   assert_implements(navigator.locks);
+  const parentName = uniqueName(t);
+  const frameName = uniqueName(t);
+  const frame = await iframe('resources/iframe.html');
+  t.add_cleanup(() => frame.remove());
+
+  await postToFrameAndWait(frame, {op: 'request', name: frameName});
+  await navigator.locks.request(parentName, async () => {
+    frame.remove();
+    // Wait for the frame's lock to be released before checking the parent's.
+    await navigator.locks.request(frameName, () => {});
+    const {held} = await navigator.locks.query();
+    assert_true(held.some(lock => lock.name === parentName));
+  });
+}, 'Removing a same-origin frame preserves the lock held by its parent');
+
+promise_test(async t => {
+  assert_implements(navigator.locks);
   const res = uniqueName(t);
 
   const frame = await iframe('resources/iframe.html');

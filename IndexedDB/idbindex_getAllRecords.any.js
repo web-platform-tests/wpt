@@ -118,6 +118,16 @@ index_get_all_records_test(
     'Direction: prevunique with duplicate index keys');
 
 index_get_all_records_test(
+    /*storeName=*/ 'out-of-line-not-unique',
+    /*options=*/ {direction: 'nextunique', count: 1},
+    'nextunique with count 1 keeps the first record of the lowest key');
+
+index_get_all_records_test(
+    /*storeName=*/ 'out-of-line-not-unique',
+    /*options=*/ {direction: 'prevunique', count: 1},
+    'prevunique with count 1 keeps the first record of the highest key');
+
+index_get_all_records_test(
     /*storeName=*/ 'out-of-line-multi', /*options=*/ {direction: 'nextunique'},
     'Direction: nextunique with multi-entry index');
 

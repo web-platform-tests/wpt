@@ -646,11 +646,20 @@
   expected: green
 
 - name: 2d.path.arcTo.negative
-  desc: arcTo() with negative radius throws an exception
+  desc: arcTo() with a negative radius throws without starting a subpath
   code: |
     @assert throws INDEX_SIZE_ERR ctx.arcTo(0, 0, 0, 0, -1);
+    ctx.lineTo(90, 40);
+    @assert ctx.isPointInStroke(45, 20) === false;
+    ctx.lineTo(90, 10);
+    @assert ctx.isPointInStroke(90, 25) === true;
+
     var path = new Path2D();
     @assert throws INDEX_SIZE_ERR path.arcTo(10, 10, 20, 20, -5);
+    path.lineTo(90, 40);
+    @assert ctx.isPointInStroke(path, 50, 25) === false;
+    path.lineTo(90, 10);
+    @assert ctx.isPointInStroke(path, 90, 25) === true;
 
 - name: 2d.path.arcTo.zero.1
   desc: arcTo() with zero radius draws a straight line from P0 to P1

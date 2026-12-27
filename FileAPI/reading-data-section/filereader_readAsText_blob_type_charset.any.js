@@ -49,3 +49,12 @@ async_test(function() {
 
     reader.readAsText(blob, "windows-1252");
 }, "readAsText() encoding argument overrides the Blob type's charset");
+
+async_test(function() {
+    const blob = new Blob([new Uint8Array([0xC3, 0xA9])], {type: "text/plain"});
+    const reader = new FileReader();
+    reader.onloadend = this.step_func_done(() => {
+        assert_equals(reader.result, "é");
+    });
+    reader.readAsText(blob);
+}, "readAsText() defaults to UTF-8 when a valid Blob type has no charset");

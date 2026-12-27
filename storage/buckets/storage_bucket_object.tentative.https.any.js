@@ -85,6 +85,22 @@ promise_test(async testCase => {
   await promise_rejects_dom(testCase, 'UnknownError', bucket.expires());
 }, 'expires() should be defaulted to null');
 
+promise_test(async t => {
+  const name = 'reopen-with-expiration';
+  const expires = Date.now() + 86400000;
+  const first = await navigator.storageBuckets.open(name, {expires});
+  t.add_cleanup(() => navigator.storageBuckets.delete(name));
+  assert_equals(await first.expires(), expires, 'Initial expiration');
+
+  const reopened = await navigator.storageBuckets.open(name);
+  assert_equals(await reopened.expires(), expires, 'Reopened bucket');
+  assert_equals(await first.expires(), expires, 'Original handle');
+
+  const replacement = expires + 86400000;
+  await navigator.storageBuckets.open(name, {expires: replacement});
+  assert_equals(await reopened.expires(), replacement, 'Explicit update');
+}, 'Reopening a bucket only updates its expiration if expires is supplied');
+
 promise_test(async testCase => {
   const bucket = await navigator.storageBuckets.open('bucket_name');
   testCase.add_cleanup(async () => {

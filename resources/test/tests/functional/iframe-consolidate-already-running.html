@@ -1,0 +1,73 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<title>fetch_tests_from_window while the child window is dispatching messages</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+</head>
+<body>
+<h1>Fetching Tests From a Child Context That Is Already Running</h1>
+<p>The child context tells this document it is about to run its tests, and
+this document only then calls <tt>fetch_tests_from_window</tt>. The child's
+messages therefore reach this document both as they are posted and in reply
+to the <tt>getmessages</tt> message <tt>fetch_tests_from_window</tt> posts.
+The child only completes after that reply. Each test should be counted once,
+and the test suite should complete.</p>
+<div id="log"></div>
+
+<script>
+  var parent_test = async_test("Test executing in parent context");
+  var iframe = document.createElement("iframe");
+  iframe.srcdoc = "<script src='/resources/testharness.js'><\/script>" +
+                  "<script>" +
+                  "setup({explicit_done: true});" +
+                  "addEventListener('message', function(event) {" +
+                  "  if (event.data === 'finish') done();" +
+                  "});" +
+                  "parent.postMessage('ready', '*');" +
+                  "test(function() {}, 'First test in the child context');" +
+                  "test(function() {}, 'Second test in the child context');" +
+                  "<\/script>";
+  addEventListener("message", function listener(event) {
+    if (event.source === iframe.contentWindow && event.data === "ready") {
+      removeEventListener("message", listener);
+      fetch_tests_from_window(iframe.contentWindow);
+      // The child replies to the "getmessages" message posted above before it
+      // sees this, so the replies arrive while it is still running.
+      iframe.contentWindow.postMessage("finish", "*");
+      parent_test.done();
+    }
+  });
+  document.body.appendChild(iframe);
+</script>
+<script type="text/json" id="expected">
+{
+  "summarized_status": {
+    "status_string": "OK",
+    "message": null
+  },
+  "summarized_tests": [
+    {
+      "status_string": "PASS",
+      "name": "First test in the child context",
+      "properties": {},
+      "message": null
+    },
+    {
+      "status_string": "PASS",
+      "name": "Second test in the child context",
+      "properties": {},
+      "message": null
+    },
+    {
+      "status_string": "PASS",
+      "name": "Test executing in parent context",
+      "properties": {},
+      "message": null
+    }
+  ],
+  "type": "complete"
+}
+</script>
+</body>
+</html>

@@ -53,6 +53,31 @@ promise_test(async t => {
     );
   }
 }, 'Empty or ASCII-whitespace-only descriptions throw InvalidStateError.');
+
+promise_test(async t => {
+  const name = 'name_after_invalid_description';
+  await promise_rejects_dom(t,
+    'InvalidStateError',
+    document.modelContext.registerTool({
+      name,
+      description: '',
+      execute: async () => 'rejected'
+    }),
+    'The registration with an empty description is rejected.'
+  );
+
+  const controller = new AbortController();
+  t.add_cleanup(() => controller.abort());
+  await document.modelContext.registerTool({
+    name,
+    description: 'valid description',
+    execute: async () => 'registered'
+  }, {signal: controller.signal});
+
+  const tools = (await document.modelContext.getTools()).filter(tool => tool.name === name);
+  assert_equals(tools.length, 1, 'Exactly one tool is registered under the name.');
+  assert_equals(tools[0].description, 'valid description');
+}, 'A registration rejected for its description does not reserve the tool name.');
 </script>
 </body>
 </html>

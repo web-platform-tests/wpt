@@ -45,5 +45,44 @@
         await test_driver.bidi.emulation.set_scrollbar_type_override({});
         assert_equals(getScrollbarWidth(), initialScrollbarWidth);
     }, "emulate scrollbar type and clear override");
+
+    // Classic scrollbars cannot be forced on every platform (for example,
+    // where only overlay scrollbars exist). There the command fails with
+    // "unsupported operation", and this test fails too.
+    promise_test(async t => {
+        t.add_cleanup(() => test_driver.bidi.emulation.set_scrollbar_type_override({
+            scrollbarType: null
+        }));
+
+        const initialScrollbarWidth = getScrollbarWidth();
+
+        // Emulate classic scrollbars.
+        await test_driver.bidi.emulation.set_scrollbar_type_override({
+            scrollbarType: "classic"
+        });
+        assert_greater_than(getScrollbarWidth(), 0,
+            "classic scrollbars take up layout space");
+
+        // Switch from classic to overlay scrollbars.
+        await test_driver.bidi.emulation.set_scrollbar_type_override({
+            scrollbarType: "overlay"
+        });
+        assert_equals(getScrollbarWidth(), 0,
+            "overlay scrollbars do not take up layout space");
+
+        // Switch from overlay back to classic scrollbars.
+        await test_driver.bidi.emulation.set_scrollbar_type_override({
+            scrollbarType: "classic"
+        });
+        assert_greater_than(getScrollbarWidth(), 0,
+            "classic scrollbars take up layout space again");
+
+        // Clear the scrollbar type override.
+        await test_driver.bidi.emulation.set_scrollbar_type_override({
+            scrollbarType: null
+        });
+        assert_equals(getScrollbarWidth(), initialScrollbarWidth,
+            "the default scrollbar type is restored");
+    }, "emulate classic scrollbars and switch between scrollbar types");
 </script>
 </body>

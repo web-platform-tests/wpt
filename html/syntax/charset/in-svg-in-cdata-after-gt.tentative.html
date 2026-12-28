@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <head>
-<link rel="mismatch" href="references/in-svg-in-cdata-after-gt-tentative-ref.html">
+<title>meta charset in CDATA after &gt; in SVG</title>
 </head>
 <body>
 <svg><![CDATA[><meta charset="windows-1251">]]></svg>
-<p>In SVG in CDATA after <code>&gt;</code> (after head).</p>
-<p>Test: ж</p>
-<p>If &#x0436;, meta takes effect</p>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+test(() => {
+  assert_not_equals(document.characterSet, "windows-1251");
+}, "meta charset in CDATA after > in SVG must not take effect");
+</script>
 </body>

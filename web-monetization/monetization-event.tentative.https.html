@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>MonetizationEvent and MonetizationCurrencyAmount</title>
+<link rel="help" href="https://webmonetization.org/specification/#dom-monetizationevent">
+<link rel="help" href="https://webmonetization.org/specification/#dom-monetizationcurrencyamount">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+const walletAddress = 'https://wallet.example/alice';
+const incomingPayment = 'https://wallet.example/incoming-payments/1';
+
+function makeInit(overrides = {}) {
+  return {
+    amountSent: {currency: 'USD', value: '0.01'},
+    incomingPayment,
+    walletAddress,
+    ...overrides,
+  };
+}
+
+test(() => {
+  const event = new MonetizationEvent('monetization', makeInit());
+  assert_true(event instanceof Event);
+  assert_equals(event.type, 'monetization');
+  assert_false(event.bubbles, 'bubbles');
+  assert_false(event.cancelable, 'cancelable');
+  assert_false(event.isTrusted, 'isTrusted');
+  assert_equals(event.incomingPayment, incomingPayment);
+  assert_equals(event.walletAddress, walletAddress);
+}, 'The constructor sets the attributes from the dictionary');
+
+test(() => {
+  const event = new MonetizationEvent('monetization', makeInit());
+  assert_true(event.amountSent instanceof MonetizationCurrencyAmount);
+  assert_equals(event.amountSent.currency, 'USD');
+  assert_equals(event.amountSent.value, '0.01');
+  assert_equals(event.amountSent, event.amountSent, 'same object');
+}, 'amountSent is a MonetizationCurrencyAmount');
+
+test(() => {
+  const init = makeInit();
+  const event = new MonetizationEvent('monetization', init);
+  init.amountSent.value = '5';
+  assert_equals(event.amountSent.value, '0.01');
+}, 'amountSent does not follow later changes to the dictionary');
+
+test(() => {
+  const event =
+      new MonetizationEvent('monetization', makeInit({incomingPayment: null}));
+  assert_equals(event.incomingPayment, null);
+}, 'incomingPayment can be null');
+
+test(() => {
+  const event = new MonetizationEvent(
+      'monetization', makeInit({bubbles: true, cancelable: true}));
+  assert_true(event.bubbles, 'bubbles');
+  assert_true(event.cancelable, 'cancelable');
+}, 'The constructor takes the EventInit members');
+
+test(() => {
+  const event = new MonetizationEvent(
+      'monetization',
+      makeInit({incomingPayment: 'a\uD800b', walletAddress: 'c\uDC00d'}));
+  assert_equals(event.incomingPayment, 'a\uFFFDb');
+  assert_equals(event.walletAddress, 'c\uFFFDd');
+}, 'Lone surrogates in the URL members are replaced');
+
+test(() => {
+  const link = document.createElement('link');
+  const event = new MonetizationEvent('monetization', makeInit());
+  let received;
+  link.addEventListener('monetization', e => received = e);
+  link.dispatchEvent(event);
+  assert_equals(received, event);
+  assert_equals(received.target, link);
+  assert_equals(received.amountSent.value, '0.01');
+  assert_equals(received.incomingPayment, incomingPayment);
+  assert_equals(received.walletAddress, walletAddress);
+}, 'A constructed event can be dispatched on a link element');
+
+test(() => {
+  assert_throws_js(TypeError, () => new MonetizationEvent('monetization'));
+}, 'The constructor throws without a dictionary');
+
+for (const member of ['amountSent', 'incomingPayment', 'walletAddress']) {
+  test(() => {
+    const init = makeInit();
+    delete init[member];
+    assert_throws_js(
+        TypeError, () => new MonetizationEvent('monetization', init));
+  }, `The constructor throws without ${member}`);
+}
+
+test(() => {
+  assert_throws_js(
+      TypeError,
+      () => new MonetizationEvent('monetization', makeInit({amountSent: null})));
+}, 'The constructor throws for a null amountSent');
+
+test(() => {
+  assert_throws_js(
+      TypeError,
+      () => new MonetizationEvent(
+          'monetization', makeInit({incomingPayment: undefined})));
+}, 'The constructor throws for an undefined incomingPayment');
+
+for (const member of ['currency', 'value']) {
+  test(() => {
+    const init = makeInit();
+    delete init.amountSent[member];
+    assert_throws_js(
+        TypeError, () => new MonetizationEvent('monetization', init));
+  }, `The constructor throws without amountSent.${member}`);
+}
+
+test(t => {
+  const iframe = document.createElement('iframe');
+  document.documentElement.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  const otherWindow = iframe.contentWindow;
+  const event = new otherWindow.MonetizationEvent('monetization', makeInit());
+  assert_equals(
+      Object.getPrototypeOf(event.amountSent),
+      otherWindow.MonetizationCurrencyAmount.prototype);
+}, 'amountSent is created in the realm of the event');
+
+test(() => {
+  assert_throws_js(TypeError, () => new MonetizationCurrencyAmount());
+}, 'MonetizationCurrencyAmount has no constructor');
+</script>

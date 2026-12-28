@@ -44,6 +44,9 @@ class LoggerManager:
 
         if self._owns_logger:
             self._logger.shutdown()
+            # Logger state is shared by name, so a shutdown would break any
+            # other logger using the same name.
+            self._logger.reset_state()
         self._logger = None
 
 

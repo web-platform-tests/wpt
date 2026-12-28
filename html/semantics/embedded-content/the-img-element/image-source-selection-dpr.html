@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image source selection and dimensions at different device pixel ratios</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/images.html#select-an-image-source-from-a-source-set">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-naturalwidth">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-width">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="/resources/testdriver.js?feature=bidi"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+
+<body>
+<script>
+function imageURL(path) {
+  // A higher-density image already in the cache may be preferred.
+  return new URL(`${path}?${token()}`, document.baseURI).href;
+}
+
+async function setDevicePixelRatio(t, dpr) {
+  await test_driver.bidi.browsing_context.set_viewport(t, {devicePixelRatio: dpr});
+  assert_equals(window.devicePixelRatio, dpr, "DPR override applied");
+}
+
+promise_test(async t => {
+  // The normative algorithm picks 2x here (the first density >= DPR). A
+  // geometric-mean heuristic (threshold sqrt(1 * 2) ~ 1.41) picks 1x, so a
+  // DPR of 1.5 or 2 would not distinguish the two.
+  await setDevicePixelRatio(t, 1.25);
+
+  const src1x = imageURL("/images/green-100x50.png");
+  const src2x = imageURL("resources/image-dpr-200x100.png");
+  const img = document.createElement("img");
+  t.add_cleanup(() => img.remove());
+  img.srcset = `${src1x} 1x, ${src2x} 2x`;
+  document.body.append(img);
+  await img.decode();
+
+  assert_equals(img.currentSrc, src2x, "Selected image URL");
+  assert_equals(img.naturalWidth, 100, "naturalWidth for the 2x image");
+  assert_equals(img.naturalHeight, 50, "naturalHeight for the 2x image");
+}, "At DPR 1.25 an img selects the 2x candidate and uses its density for its natural dimensions");
+
+promise_test(async t => {
+  await setDevicePixelRatio(t, 2);
+
+  const img = document.createElement("img");
+  t.add_cleanup(() => img.remove());
+  img.src = "/images/green-100x50.png";
+  document.body.append(img);
+  await img.decode();
+
+  assert_equals(img.naturalWidth, 100, "naturalWidth");
+  assert_equals(img.naturalHeight, 50, "naturalHeight");
+  assert_equals(img.width, 100, "width in CSS pixels");
+  assert_equals(img.height, 50, "height in CSS pixels");
+  const rect = img.getBoundingClientRect();
+  assert_equals(rect.width, 100, "Rendered width in CSS pixels");
+  assert_equals(rect.height, 50, "Rendered height in CSS pixels");
+}, "At DPR 2 a 100 by 50 image without srcset keeps its natural and rendered dimensions");
+</script>

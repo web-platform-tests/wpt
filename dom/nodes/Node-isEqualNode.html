@@ -75,6 +75,56 @@ test(function() {
 
 test(function() {
 
+  var attr1 = document.createAttributeNS("namespace", "prefix:localName");
+  attr1.value = "value";
+
+  var attr2 = document.createAttributeNS("namespace", "prefix:localName");
+  attr2.value = "value";
+
+  var attr3 = document.createAttributeNS("namespace2", "prefix:localName");
+  attr3.value = "value";
+
+  var attr4 = document.createAttributeNS("namespace", "prefix2:localName");
+  attr4.value = "value";
+
+  var attr5 = document.createAttributeNS("namespace", "prefix:localName2");
+  attr5.value = "value";
+
+  var attr6 = document.createAttributeNS("namespace", "prefix:localName");
+  attr6.value = "value2";
+
+  var attr7 = document.createAttributeNS(null, "localName");
+  attr7.value = "value";
+
+  assert_true(attr1.isEqualNode(attr1), "self-comparison");
+  assert_true(attr1.isEqualNode(attr2), "same properties");
+  assert_false(attr1.isEqualNode(attr3), "different namespace");
+  assert_true(attr1.isEqualNode(attr4), "different prefix");
+  assert_false(attr1.isEqualNode(attr5), "different local name");
+  assert_false(attr1.isEqualNode(attr6), "different value");
+  assert_false(attr1.isEqualNode(attr7), "null namespace");
+
+}, "attributes should be compared on namespace, local name, and value");
+
+test(function() {
+
+  var element = document.createElement("element");
+  element.setAttributeNS("namespace", "prefix:localName", "value");
+  var owned = element.getAttributeNodeNS("namespace", "localName");
+
+  var unowned = document.createAttributeNS("namespace", "prefix:localName");
+  unowned.value = "value";
+
+  assert_true(owned.isEqualNode(unowned), "owned attribute equals unowned attribute");
+  assert_true(unowned.isEqualNode(owned), "unowned attribute equals owned attribute");
+
+  unowned.value = "value2";
+  assert_false(owned.isEqualNode(unowned), "different value");
+
+}, "attributes should not be compared on their element");
+
+test(function() {
+
   var pi1 = document.createProcessingInstruction("target", "data");
   var pi2 = document.createProcessingInstruction("target", "data");
   var pi3 = document.createProcessingInstruction("target2", "data");

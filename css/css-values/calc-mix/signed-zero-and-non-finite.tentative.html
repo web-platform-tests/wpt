@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSS calc-mix() signed zeros and non-finite values</title>
+<link rel="help" href="https://drafts.csswg.org/css-values-5/#calc-mix">
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/13839">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/css/support/computed-testcommon.js"></script>
+<style>
+  #container { width: 400px; font-size: 10px; }
+</style>
+<div id="container"><div id="target"></div></div>
+<script>
+// calc-mix() simplifies like its calc() expansion, e.g. calc-mix(A X%, B)
+// as calc(A * X + B * (1 - X)). A 0% term therefore keeps the sign of its
+// zero, and an infinite or NaN value still makes the result NaN.
+
+// Taking the reciprocal makes the sign of a zero result observable.
+test_computed_value('opacity', 'calc(1px / calc-mix(-1px 0%, -2px 0%))', '0');
+test_computed_value('opacity', 'calc(1px / calc-mix(-1px 0%, 2px 0%))', '1');
+test_computed_value('opacity', 'calc(1 / calc-mix(-0, -0))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(-5 * sibling-count() 0%, -3 0%))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(5 * sibling-count() 0%, -3 0%))', '1');
+test_computed_value('opacity', 'calc-mix(1 / (sibling-index() - 1) 0%, 1)', '0');
+// A -0% weight weighs the same as 0%, whether the mix is simplified or not.
+test_computed_value('opacity', 'calc(1 / calc-mix(-1 -0%, -2 -0%))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(-1 / sibling-index() -0%, -2 -0%))', '0');
+test_computed_value('opacity', 'calc(1 / calc-mix(1 -0%, -2 calc((sibling-index() - 1) * 1%)))', '1');
+// Non-finite values follow math-function rules and are censored at the property boundary.
+test_computed_value('width', 'calc-mix(NaN * 1px, 20px)', '0px');
+test_computed_value('width', 'calc-mix(infinity * 1px 0%, 20px)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(NaN * 1%), 20px)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(NaN * 1%), 20%)', '0px');
+test_computed_value('width', 'calc-mix(10px calc(infinity * 1%), 20px)', '10px');
+</script>

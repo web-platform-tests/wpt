@@ -14,11 +14,12 @@ def stash_write(request, key, value):
 def main(request, response):
     stateKey = request.GET.first(b"stateKey", b"")
     abortKey = request.GET.first(b"abortKey", b"")
+    contentType = request.GET.first(b"contentType", b"text/plain")
 
     if stateKey:
         stash_write(request, stateKey, 'open')
 
-    response.headers.set(b"Content-type", b"text/plain")
+    response.headers.set(b"Content-type", contentType)
     response.write_status_headers()
 
     # Writing an initial 2k so browsers realise it's there. *shrug*

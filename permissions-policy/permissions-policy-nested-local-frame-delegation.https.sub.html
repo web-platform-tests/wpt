@@ -30,8 +30,11 @@ async function fullscreen_enabled_in_cross_origin_frame(t, container_doc, allow)
 
 // Creates a same-origin child iframe without src, which stays on its initial
 // about:blank document.
-function create_about_blank_child(t) {
+function create_about_blank_child(t, allow) {
   const child = document.createElement('iframe');
+  if (allow !== undefined) {
+    child.allow = allow;
+  }
   t.add_cleanup(() => child.remove());
   document.body.appendChild(child);
   return child;
@@ -56,10 +59,23 @@ promise_test(async t => {
 
 promise_test(async t => {
   const child = create_about_blank_child(t);
+  assert_true(child.contentDocument.fullscreenEnabled,
+              'fullscreen should be enabled in the same-origin child');
   assert_false(
       await fullscreen_enabled_in_cross_origin_frame(t, child.contentDocument),
       'fullscreen should be disabled in the cross-origin grandchild');
 }, 'Same-origin about:blank child does not delegate fullscreen to a ' +
    'cross-origin grandchild without an allow attribute.');
+
+promise_test(async t => {
+  const child = create_about_blank_child(t, "fullscreen 'none'");
+  assert_false(child.contentDocument.fullscreenEnabled,
+               'fullscreen should be disabled in the same-origin child');
+  assert_false(
+      await fullscreen_enabled_in_cross_origin_frame(
+          t, child.contentDocument, 'fullscreen'),
+      'fullscreen should be disabled in the cross-origin grandchild');
+}, 'Same-origin about:blank child with fullscreen disabled cannot delegate ' +
+   'fullscreen to a cross-origin grandchild via allow="fullscreen".');
 </script>
 </body>

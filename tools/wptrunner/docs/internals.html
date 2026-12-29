@@ -697,6 +697,13 @@ default value indicates an indefinite timeout.</p>
 <dd></dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="wptrunner.testrunner.StoppingRunnerState">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">wptrunner.testrunner.</span></span><span class="sig-name descname"><span class="pre">StoppingRunnerState</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">next_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#wptrunner.testrunner.InitializingState" title="wptrunner.testrunner.InitializingState"><span class="pre">InitializingState</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#wptrunner.testrunner.StopState" title="wptrunner.testrunner.StopState"><span class="pre">StopState</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_stop</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">deadline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#wptrunner.testrunner.StoppingRunnerState" title="Link to this definition">¶</a></dt>
+<dd><p>Waiting for the runner process to exit before stopping the browser
+and entering <cite>next_state</cite>.</p>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="wptrunner.testrunner.SwitchingExecutorState">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">wptrunner.testrunner.</span></span><span class="sig-name descname"><span class="pre">SwitchingExecutorState</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">test_group</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#wptrunner.testloader.TestGroup" title="wptrunner.testloader.TestGroup"><span class="pre">wptrunner.testloader.TestGroup</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">test</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">wptrunner.wpttest.Test</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#wptrunner.testrunner.SwitchingExecutorState" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
@@ -793,6 +800,15 @@ spins.</p>
 <dt class="sig sig-object py" id="wptrunner.testrunner.TestRunnerManager.stop_runner">
 <span class="sig-name descname"><span class="pre">stop_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#wptrunner.testrunner.TestRunnerManager.stop_runner" title="Link to this definition">¶</a></dt>
 <dd><p>Stop the TestRunner and the browser binary.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="wptrunner.testrunner.TestRunnerManager.stop_runner_process">
+<span class="sig-name descname"><span class="pre">stop_runner_process</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">next_state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#wptrunner.testrunner.TestRunnerManager.stop_runner_process" title="Link to this definition">¶</a></dt>
+<dd><p>Stop the TestRunner and the browser binary, then enter <cite>next_state</cite>.</p>
+<p>A running runner process is asked to stop, and the manager keeps
+handling its messages until it has exited, so that it cannot block on
+a full pipe.</p>
 </dd></dl>
 
 <dl class="py method">

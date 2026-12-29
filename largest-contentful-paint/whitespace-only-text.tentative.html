@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Whitespace-only text nodes do not enlarge LCP candidates</title>
+<link rel="help" href="https://w3c.github.io/largest-contentful-paint/#sec-report-largest-contentful-paint">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { font: 20px monospace }
+</style>
+<div id="reference">Visible</div>
+<script>
+  setup({output: false});
+  promise_test(async t => {
+    assert_implements(window.LargestContentfulPaint, "LCP support");
+    const entries = [];
+    const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+    t.add_cleanup(() => observer.disconnect());
+    observer.observe({type: "largest-contentful-paint", buffered: true});
+    await t.step_wait(() => entries.length > 0);
+    assert_equals(entries.at(-1).id, "reference", "Visible text is initially largest");
+
+    const spaces = " ".repeat(18);
+    const blank = document.createElement("div");
+    blank.style.whiteSpace = "pre";
+    blank.id = "space-only";
+    blank.textContent = spaces;
+    const mixed = document.createElement("div");
+    mixed.style.whiteSpace = "pre";
+    mixed.id = "separate-nodes";
+    mixed.append("A", document.createElement("span"));
+    mixed.lastChild.textContent = spaces;
+    document.body.append(blank, mixed);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const end = document.createElement("div");
+    end.id = "end";
+    end.textContent = "W".repeat(28);
+    document.body.append(end);
+    await t.step_wait(() => entries.some(e => e.element === end));
+    assert_array_equals(entries.map(e => e.id), ["reference", "end"]);
+  }, "Preserved spaces neither replace visible text nor enlarge a separate letter");
+</script>

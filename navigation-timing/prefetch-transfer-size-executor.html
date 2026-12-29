@@ -31,7 +31,10 @@
     }
 
     const navigateToPrefetchedUrl = (url) => {
-      document.location.href = url;
+      // Let the executor send its reply before navigation unloads the page.
+      executor.suspend(() => {
+        document.location.href = url;
+      });
     }
 
     const getTransferSize = () => window.performance.getEntriesByType('navigation')[0].transferSize;

@@ -1,0 +1,77 @@
+<!doctype html>
+<title>Source phase imports allowed by CSP nonce</title>
+<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-abc';">
+<script src="/resources/testharness.js" nonce="abc"></script>
+<script src="/resources/testharnessreport.js" nonce="abc"></script>
+<body>
+<script type="module" nonce="abc">
+import source wasmImportFromWasmSource from "./resources/wasm-import-from-wasm.wasm";
+
+const emptyWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+
+function makeImports(onLog) {
+  return {
+    "./wasm-export-to-wasm.wasm": {
+      log: onLog
+    }
+  };
+}
+
+promise_test(async () => {
+  assert_true(wasmImportFromWasmSource instanceof WebAssembly.Module);
+  let logged = false;
+  const instance = await WebAssembly.instantiate(
+    wasmImportFromWasmSource,
+    makeImports(() => { logged = true; })
+  );
+  instance.exports.logExec();
+  assert_true(logged);
+}, "Static source phase import with CSP nonce can be instantiated asynchronously");
+
+test(() => {
+  let logged = false;
+  const instance = new WebAssembly.Instance(
+    wasmImportFromWasmSource,
+    makeImports(() => { logged = true; })
+  );
+  instance.exports.logExec();
+  assert_true(logged);
+}, "Static source phase import with CSP nonce can be instantiated synchronously");
+
+promise_test(async () => {
+  const exportedNamesSource = await import.source("./resources/exported-names.wasm");
+  assert_true(exportedNamesSource instanceof WebAssembly.Module);
+  const asyncInstance = await WebAssembly.instantiate(exportedNamesSource);
+  assert_true(asyncInstance.exports.func instanceof Function);
+  const syncInstance = new WebAssembly.Instance(exportedNamesSource);
+  assert_true(syncInstance.exports.func instanceof Function);
+}, "Dynamic source phase import with CSP nonce can be instantiated");
+
+promise_test(async t => {
+  assert_throws_js(WebAssembly.CompileError, () => {
+    new WebAssembly.Module(emptyWasm);
+  });
+  await promise_rejects_js(t, WebAssembly.CompileError, WebAssembly.compile(emptyWasm));
+}, "Compiling Wasm bytes is still blocked without wasm-unsafe-eval");
+
+promise_test(async t => {
+  const iframe = document.createElement("iframe");
+  iframe.srcdoc = `<meta http-equiv="Content-Security-Policy" content="script-src 'none';">`;
+  const loaded = new Promise(resolve => { iframe.onload = resolve; });
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+  await loaded;
+
+  const iframeWasm = iframe.contentWindow.WebAssembly;
+  const imports = makeImports(() => {});
+  assert_throws_js(iframeWasm.CompileError, () => {
+    new iframeWasm.Instance(wasmImportFromWasmSource, imports);
+  });
+  await promise_rejects_js(
+    t,
+    iframeWasm.CompileError,
+    iframeWasm.instantiate(wasmImportFromWasmSource, imports)
+  );
+}, "Instantiating nonce-loaded source phase module in another realm is blocked");
+</script>
+</body>

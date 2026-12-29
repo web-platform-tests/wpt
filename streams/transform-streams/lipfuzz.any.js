@@ -5,25 +5,18 @@ class LipFuzzTransformer {
   constructor(substitutions) {
     this.substitutions = substitutions;
     this.partialChunk = '';
-    this.lastIndex = undefined;
   }
 
   transform(chunk, controller) {
     chunk = this.partialChunk + chunk;
     this.partialChunk = '';
-    // lastIndex is the index of the first character after the last substitution.
-    this.lastIndex = 0;
-    chunk = chunk.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, this.replaceTag.bind(this));
-    // Regular expression for an incomplete template at the end of a string.
-    const partialAtEndRegexp = /\{(\{([a-zA-Z0-9_-]+(\})?)?)?$/g;
-    // Avoid looking at any characters that have already been substituted.
-    partialAtEndRegexp.lastIndex = this.lastIndex;
-    this.lastIndex = undefined;
-    const match = partialAtEndRegexp.exec(chunk);
-    if (match) {
-      this.partialChunk = chunk.substring(match.index);
-      chunk = chunk.substring(0, match.index);
+    // Hold back an incomplete tag at the end of the chunk until the rest of it arrives.
+    const partialIndex = chunk.search(/\{(\{([a-zA-Z0-9_-]+\}?)?)?$/);
+    if (partialIndex !== -1) {
+      this.partialChunk = chunk.substring(partialIndex);
+      chunk = chunk.substring(0, partialIndex);
     }
+    chunk = chunk.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, this.replaceTag.bind(this));
     controller.enqueue(chunk);
   }
 
@@ -33,12 +26,11 @@ class LipFuzzTransformer {
     }
   }
 
-  replaceTag(match, p1, offset) {
+  replaceTag(match, p1) {
     let replacement = this.substitutions[p1];
     if (replacement === undefined) {
       replacement = '';
     }
-    this.lastIndex = offset + replacement.length;
     return replacement;
   }
 }
@@ -47,7 +39,8 @@ const substitutions = {
   in1: 'out1',
   in2: 'out2',
   quine: '{{quine}}',
-  bogusPartial: '{{incompleteResult}'
+  bogusPartial: '{{incompleteResult}',
+  brace: '{'
 };
 
 const cases = [
@@ -130,6 +123,14 @@ const cases = [
   {
     input: ['{{bogusPartial}}}'],
     output: ['{{incompleteResult}}']
+  },
+  {
+    input: ['{{in1}}{{in1}}{{in1', '}}'],
+    output: ['out1out1', 'out1']
+  },
+  {
+    input: ['{{bogusPartial}}{{brace}}'],
+    output: ['{{incompleteResult}{']
   }
 ];
 

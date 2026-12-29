@@ -10,9 +10,10 @@ promise_test(async t => {
   await new Promise(resolve => window.onload = resolve);
 
   const iWindow = i.contentWindow;
-  const iDOMException = iWindow.DOMException;
-  i.contentWindow.navigation.onnavigate = () => i.remove();
+  iWindow.navigation.onnavigateerror = t.unreached_func("navigateerror must not fire");
+  iWindow.navigation.onnavigate = () => i.remove();
 
-  await assertBothRejectDOM(t, i.contentWindow.navigation.navigate("#1"), "AbortError", iWindow, iDOMException);
-}, "navigate() promise rejections when detaching an iframe inside onnavigate");
+  assertNeverSettles(t, iWindow.navigation.navigate("#1"), iWindow);
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+}, "navigate() promises never settle when detaching an iframe inside onnavigate");
 </script>

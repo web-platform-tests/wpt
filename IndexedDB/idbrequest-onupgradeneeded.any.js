@@ -135,3 +135,42 @@ upgradeneeded_test(
     },
     null, 'transaction oncomplete ordering relative to open request onsuccess');
 }());
+
+(function() {
+let order = [];
+upgradeneeded_test(
+    function upgrade(t, request) {
+      order.push('Upgrade');
+      let db = request.result;
+      const secondOpenReq = indexedDB.open(request.result.name);
+      secondOpenReq.onsuccess = t.step_func(function () {
+        order.push('Second Open Success');
+        assert_array_equals(
+            order,
+            ['Upgrade', 'Upgrade transaction complete', 'Open Success', 'Second Open Success']);
+        secondOpenReq.result.close();
+        t.done();
+      });
+      secondOpenReq.onupgradeneeded = t.unreached_func('second open does not need an upgrade');
+      secondOpenReq.onerror = t.unreached_func('second open should not fail');
+      const store = db.createObjectStore('store');
+      // Non-trival number of puts to repro scheduling the second open in the middle of this request
+      let num = 10;
+      function step() {
+        if (--num === -1) {
+          return;
+        }
+        const putReq = store.put(num, num);
+        putReq.onsuccess = t.step_func(step);
+        putReq.onerror = t.unreached_func('put should not fail');
+      }
+      step();
+      request.transaction.oncomplete = t.step_func(function() {
+        order.push('Upgrade transaction complete');
+      });
+    },
+    function success(t, request) {
+      order.push('Open Success');
+    },
+    null, 'onupgradeneeded does not allow another open to run concurrently');
+}());

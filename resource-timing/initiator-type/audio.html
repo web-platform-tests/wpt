@@ -25,6 +25,12 @@
     type="audio/ogg" />
 </audio>
 <script>
+  // Start the buffered observer checks after load so their timeout does not
+  // include the time spent fetching the audio resources.
+  promise_setup(() => new Promise(resolve => {
+    window.addEventListener("load", resolve);
+  }));
+
   initiator_type_test("empty.py?id=src", "audio", "<audio src> without 'type' attribute");
   initiator_type_test("empty.py?id=source-wav", "audio", "<source src> with type 'audio/wav'");
   initiator_type_test("empty.py?id=source-mpeg", "audio", "<source src> with type 'audio/mpeg'");

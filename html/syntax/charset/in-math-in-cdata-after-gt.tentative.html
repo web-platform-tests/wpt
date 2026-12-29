@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <head>
-<link rel="mismatch" href="references/in-math-in-cdata-after-gt-tentative-ref.html">
+<title>meta charset in CDATA after &gt; in MathML</title>
 </head>
 <body>
-<math style="display:none"><![CDATA[><meta charset="windows-1251">]]></math>
-<p>In MathML in CDATA after <code>&gt;</code> (after head).</p>
-<p>Test: ж</p>
-<p>If &#x0436;, meta takes effect</p>
+<math><![CDATA[><meta charset="windows-1251">]]></math>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+test(() => {
+  assert_not_equals(document.characterSet, "windows-1251");
+}, "meta charset in CDATA after > in MathML must not take effect");
+</script>
 </body>

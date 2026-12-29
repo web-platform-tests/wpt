@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>WebMCP: Event Timing and Long Animation Frames during executeTool</title>
+<link rel="help" href="https://webmachinelearning.github.io/webmcp/">
+<link rel="help" href="https://w3c.github.io/event-timing/">
+<link rel="help" href="https://w3c.github.io/long-animation-frames/">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+
+<body>
+<output id="status">Waiting</output>
+<script>
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+function busyWait(ms) {
+  const start = performance.now();
+  while (performance.now() - start < ms) {}
+}
+
+function assertPreconditions() {
+  const context = document.modelContext;
+  assert_implements_optional(
+    context &&
+      typeof context.registerTool === 'function' &&
+      typeof context.getTools === 'function' &&
+      typeof context.executeTool === 'function',
+    'WebMCP imperative API is available');
+
+  const types = window.PerformanceObserver?.supportedEntryTypes || [];
+  assert_implements_optional(
+    'PerformanceLongAnimationFrameTiming' in window &&
+      types.includes('long-animation-frame'),
+    'Long Animation Frames are available');
+  assert_implements_optional(
+    types.includes('event') &&
+      'PerformanceEventTiming' in window &&
+      'interactionId' in PerformanceEventTiming.prototype,
+    'Event Timing with interactionId is available');
+  return context;
+}
+
+function observeTiming(t) {
+  const events = [];
+  const frames = [];
+  const observer = new PerformanceObserver(list => {
+    events.push(...list.getEntriesByType('event'));
+    frames.push(...list.getEntriesByType('long-animation-frame'));
+  });
+  observer.observe({ type: 'event', durationThreshold: 16 });
+  observer.observe({ type: 'long-animation-frame' });
+  t.add_cleanup(() => observer.disconnect());
+  return { events, frames, observer };
+}
+
+function containsMidpoint(entry, workStart, workEnd) {
+  const midpoint = (workStart + workEnd) / 2;
+  return entry.startTime <= midpoint &&
+    midpoint < entry.startTime + entry.duration;
+}
+
+promise_test(async t => {
+  const context = assertPreconditions();
+  const { events, frames, observer } = observeTiming(t);
+
+  const regController = new AbortController();
+  t.add_cleanup(() => regController.abort());
+
+  const output = document.getElementById('status');
+  const name = 'loaf_sync_render';
+  let workStart;
+  let workEnd;
+
+  await context.registerTool({
+    name,
+    description: 'Synchronously block the main thread and update the DOM',
+    inputSchema: { type: 'object', properties: {} },
+    execute() {
+      workStart = performance.now();
+      busyWait(110);
+      output.textContent = 'Sync rendered';
+      workEnd = performance.now();
+      return { rendered: true };
+    },
+  }, { signal: regController.signal });
+
+  const tool = (await context.getTools()).find(item => item.name === name);
+  assert_true(Boolean(tool), 'Registered tool is returned by getTools()');
+
+  await nextFrame();
+  const start = performance.now();
+  await context.executeTool(tool, {});
+  const end = performance.now();
+
+  const findFrame = () => frames.find(
+    entry => containsMidpoint(entry, workStart, workEnd));
+  await t.step_wait(() => Boolean(findFrame()), 'Wait for rendering LoAF');
+
+  const frame = findFrame();
+  assert_greater_than_equal(frame.duration, 100, 'LoAF covers the slow tool');
+  assert_greater_than(frame.blockingDuration, 0, 'LoAF reports blocking time');
+
+  const script = frame.scripts.find(
+    s => s.invokerType === 'user-callback' &&
+      containsMidpoint(s, workStart, workEnd));
+  assert_true(Boolean(script), 'Tool callback has script attribution');
+  assert_greater_than_equal(script.duration, 100, 'Script covers slow work');
+
+  await nextFrame();
+  await nextFrame();
+  events.push(...observer.takeRecords().filter(e => e.entryType === 'event'));
+
+  const interactions = events.filter(
+    e => e.startTime >= start && e.startTime <= end && e.interactionId !== 0);
+  assert_equals(interactions.length, 0,
+    'executeTool() emits no Event Timing interactions');
+}, 'Synchronous rendering executeTool reports a blocking LoAF and no Event Timing interaction');
+
+promise_test(async t => {
+  const context = assertPreconditions();
+  const { events, frames, observer } = observeTiming(t);
+
+  const regController = new AbortController();
+  t.add_cleanup(() => regController.abort());
+
+  const name = 'loaf_sync_compute_only';
+  let workStart;
+  let workEnd;
+
+  await context.registerTool({
+    name,
+    description: 'Synchronously block the main thread without touching the DOM',
+    inputSchema: { type: 'object', properties: {} },
+    execute() {
+      workStart = performance.now();
+      busyWait(110);
+      workEnd = performance.now();
+      return { ok: true };
+    },
+  }, { signal: regController.signal });
+
+  const tool = (await context.getTools()).find(item => item.name === name);
+  assert_true(Boolean(tool), 'Compute-only tool is returned by getTools()');
+
+  // Drain any pending frame from prior tests so this task stays non-rendering.
+  await nextFrame();
+  await nextFrame();
+
+  const start = performance.now();
+  await context.executeTool(tool, {});
+  const end = performance.now();
+
+  const findFrame = () => frames.find(
+    entry => containsMidpoint(entry, workStart, workEnd));
+  await t.step_wait(() => Boolean(findFrame()), 'Wait for non-rendering LoAF');
+
+  const frame = findFrame();
+  assert_greater_than_equal(frame.duration, 100, 'LoAF covers compute work');
+  assert_greater_than(frame.blockingDuration, 0, 'LoAF reports blocking time');
+
+  const script = frame.scripts.find(
+    s => s.invokerType === 'user-callback' &&
+      containsMidpoint(s, workStart, workEnd));
+  assert_true(Boolean(script), 'Compute-only callback has script attribution');
+  assert_greater_than_equal(script.duration, 100, 'Script covers compute work');
+
+  await nextFrame();
+  await nextFrame();
+  events.push(...observer.takeRecords().filter(e => e.entryType === 'event'));
+
+  const interactions = events.filter(
+    e => e.startTime >= start && e.startTime <= end && e.interactionId !== 0);
+  assert_equals(interactions.length, 0,
+    'Compute-only executeTool() emits no Event Timing interactions');
+}, 'Non-rendering executeTool reports a blocking LoAF and no Event Timing interaction');
+
+promise_test(async t => {
+  const context = assertPreconditions();
+  const { events, frames, observer } = observeTiming(t);
+
+  const regController = new AbortController();
+  t.add_cleanup(() => regController.abort());
+
+  const output = document.getElementById('status');
+  const name = 'loaf_async_continuation';
+  let activatedAt = null;
+  let workStart;
+  let workEnd;
+
+  const onActivated = event => {
+    if (event.toolName === name && activatedAt === null) {
+      activatedAt = performance.now();
+    }
+  };
+  context.addEventListener('toolactivated', onActivated);
+  t.add_cleanup(() => context.removeEventListener('toolactivated', onActivated));
+
+  await context.registerTool({
+    name,
+    description: 'Run slow work after an async timer boundary',
+    inputSchema: { type: 'object', properties: {} },
+    async execute() {
+      await new Promise(resolve => t.step_timeout(resolve, 80));
+      workStart = performance.now();
+      busyWait(110);
+      output.textContent = 'Async rendered';
+      workEnd = performance.now();
+      return { rendered: true };
+    },
+  }, { signal: regController.signal });
+
+  const tool = (await context.getTools()).find(item => item.name === name);
+  assert_true(Boolean(tool), 'Async tool is returned by getTools()');
+
+  await nextFrame();
+  const start = performance.now();
+  await context.executeTool(tool, {});
+  const end = performance.now();
+
+  assert_not_equals(activatedAt, null, 'toolactivated fired for async tool');
+  assert_greater_than(workEnd, activatedAt,
+    'toolactivated fired before async resolution');
+
+  const findFrame = () => frames.find(
+    entry => containsMidpoint(entry, workStart, workEnd));
+  await t.step_wait(() => Boolean(findFrame()), 'Wait for post-await LoAF');
+
+  const frame = findFrame();
+  assert_greater_than_equal(frame.duration, 100, 'LoAF covers async work');
+  assert_greater_than(frame.blockingDuration, 0, 'LoAF reports blocking time');
+
+  await nextFrame();
+  await nextFrame();
+  events.push(...observer.takeRecords().filter(e => e.entryType === 'event'));
+
+  const interactions = events.filter(
+    e => e.startTime >= start && e.startTime <= end && e.interactionId !== 0);
+  assert_equals(interactions.length, 0,
+    'Async executeTool() emits no Event Timing interactions');
+}, 'Async executeTool continuation fires toolactivated early and reports LoAF without Event Timing');
+</script>
+</body>

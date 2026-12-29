@@ -1,7 +1,4 @@
-// test data
-var testThreshold = 20;
-
-var expectedTimes = new Array();
+const expectedTimes = [];
 
 function match_entries(entries, index)
 {
@@ -31,9 +28,9 @@ function filter_entries_by_type(entryList, entryType)
 
 test(function () {
   // create first mark
+  expectedTimes[0] = {earliestStart: self.performance.now()};
   self.performance.mark("mark");
-
-  expectedTimes[0] = self.performance.now();
+  expectedTimes[0].latestStart = self.performance.now();
 
   const entries = self.performance.getEntriesByName("mark");
   assert_equals(entries.length, 1);
@@ -41,9 +38,9 @@ test(function () {
 
 test(function () {
     // create second, duplicate mark
+    expectedTimes[1] = {earliestStart: self.performance.now()};
     self.performance.mark("mark");
-
-    expectedTimes[1] = self.performance.now();
+    expectedTimes[1].latestStart = self.performance.now();
 
     const entries = self.performance.getEntriesByName("mark");
     assert_equals(entries.length, 2);
@@ -58,9 +55,9 @@ function test_mark(index) {
 
    test(function () {
        const entries = self.performance.getEntriesByName("mark");
-       assert_approx_equals(entries[index].startTime, expectedTimes[index], testThreshold);
-   }, "Entry " + index + " startTime is approximately correct (up to " + testThreshold +
-              "ms difference allowed)");
+       const {earliestStart, latestStart} = expectedTimes[index];
+       assert_between_inclusive(entries[index].startTime, earliestStart, latestStart);
+   }, "Entry " + index + " startTime uses the current time during mark()");
 
    test(function () {
        const entries = self.performance.getEntriesByName("mark");

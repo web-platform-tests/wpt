@@ -111,8 +111,10 @@
 
                 if (scenario.startMark != undefined && scenario.endMark == undefined)
                 {
-                    // only startMark is defined, provide startMark and don't provide endMark
+                    // With no end mark, measure() samples the current time during the call.
+                    scenario.earliestEnd = performance.now();
                     window.performance.measure(scenario.name, scenario.startMark);
+                    scenario.latestEnd = performance.now();
 
                     // when startMark is provided to the measure() call, the value of the mark or navigation
                     // timing attribute whose name is provided is used for the startMark
@@ -120,11 +122,6 @@
                                                   window.performance.timing[scenario.startMark] -
                                                   window.performance.timing.navigationStart :
                                                   startMarkValue);
-
-                    // when endMark isn't provided to the measure() call, a DOMHighResTimeStamp corresponding to
-                    // the current time with a timebase of the navigationStart attribute is used
-                    scenario.expectedDuration = ((new Date()) - window.performance.timing.navigationStart) -
-                                                scenario.expectedStartTime;
                 }
                 else if (scenario.startMark != undefined && scenario.endMark != undefined)
                 {
@@ -153,17 +150,17 @@
                 entries = window.performance.getEntriesByName(TEST_MEASURES[i].name);
                 test_measure(entries[0],
                             "window.performance.getEntriesByName(\"" + TEST_MEASURES[i].name + "\")[0]",
-                            TEST_MEASURES[i].name,
-                            TEST_MEASURES[i].expectedStartTime,
-                            TEST_MEASURES[i].expectedDuration);
+                            TEST_MEASURES[i]);
                 TEST_MEASURES[i].entryMatch = entries[0];
             }
 
             done();
         }
 
-        function test_measure(measureEntry, measureEntryCommand, expectedName, expectedStartTime, expectedDuration)
+        function test_measure(measureEntry, measureEntryCommand, scenario)
         {
+            const {name: expectedName, expectedStartTime, expectedDuration} = scenario;
+
             // test name
             test_true(measureEntry.name == expectedName, measureEntryCommand + ".name == \"" + expectedName + "\"");
 
@@ -175,10 +172,19 @@
             // test entryType
             test_true(measureEntry.entryType == "measure", measureEntryCommand + ".entryType == \"measure\"");
 
-            // test duration, allow for an acceptable threshold in the difference between the actual duration and the
-            // expected value for the duration
-            test_true(Math.abs(measureEntry.duration - expectedDuration) <= testThreshold, measureEntryCommand +
-                      ".duration is approximately correct (up to " + testThreshold + "ms difference allowed)");
+            if (scenario.endMark === undefined)
+            {
+                test(() => {
+                    assert_between_inclusive(measureEntry.duration,
+                                             scenario.earliestEnd - expectedStartTime,
+                                             scenario.latestEnd - expectedStartTime);
+                }, measureEntryCommand + ".duration uses the current time during measure()");
+            }
+            else
+            {
+                test_true(Math.abs(measureEntry.duration - expectedDuration) <= testThreshold, measureEntryCommand +
+                          ".duration is approximately correct (up to " + testThreshold + "ms difference allowed)");
+            }
         }
     </script>
     </head>

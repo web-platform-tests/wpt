@@ -19,8 +19,12 @@ function fire_success_event_test(func, description) {
         const store = tx.objectStore('s');
         const request = store.get(0);
         func(t, db, tx, request);
-        tx.addEventListener('abort', t.step_func_done(() => {
+        tx.addEventListener('abort', t.step_func(() => {
           assert_equals(tx.error.name, 'AbortError');
+          // Do a subsequent transaction so that if an abort _and_ a complete event fire,
+          // the oncomplete above would catch it (readwrite ordering guarantees this)
+          const tx2 = db.transaction('s', 'readwrite');
+          tx2.oncomplete = t.step_func_done();
         }));
       },
       description);

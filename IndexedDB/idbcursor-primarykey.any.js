@@ -23,24 +23,37 @@ function cursor_primarykey(key) {
                             .index('index')
                             .openCursor();
 
+      let first = true;
+      let firstCursor;
       cursor_rq.onsuccess = t.step_func(e => {
         const cursor = e.target.result;
 
-        assert_equals(cursor.value, 'data', 'prerequisite cursor.value');
-        assert_equals(cursor.key, 'data', 'prerequisite cursor.key');
+        if (first) {
+          first = false;
+          firstCursor = cursor;
 
-        assert_key_equals(cursor.primaryKey, key, 'primaryKey');
-        assert_readonly(cursor, 'primaryKey');
+          assert_equals(cursor.value, 'data', 'prerequisite cursor.value');
+          assert_equals(cursor.key, 'data', 'prerequisite cursor.key');
 
-        if (key instanceof Array) {
-          cursor.primaryKey.push('new');
-          key.push('new');
+          assert_key_equals(cursor.primaryKey, key, 'primaryKey');
+          assert_readonly(cursor, 'primaryKey');
 
-          assert_key_equals(
-              cursor.primaryKey, key, 'primaryKey after array push');
+          if (key instanceof Array) {
+            cursor.primaryKey.push('new');
+            key.push('new');
+
+            assert_key_equals(
+                cursor.primaryKey, key, 'primaryKey after array push');
+          }
+
+          cursor.continue();
+        } else {
+          assert_equals(cursor, null, 'cursor after finished');
+          assert_equals(firstCursor.key, undefined, 'old cursor.key after cursor is finished');
+          assert_equals(firstCursor.primaryKey, undefined, 'old cursor.primaryKey after cursor is finished');
+
+          t.done();
         }
-
-        t.done();
       });
     });
   });

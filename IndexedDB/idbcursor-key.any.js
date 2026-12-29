@@ -18,21 +18,34 @@ function cursor_key(key) {
       const cursor_rq =
           db.transaction('test', 'readonly').objectStore('test').openCursor();
 
+      let first = true;
+      let firstCursor;
       cursor_rq.onsuccess = t.step_func((e) => {
         const cursor = e.target.result;
-        assert_equals(cursor.value, 'data', 'prerequisite cursor.value');
 
-        assert_key_equals(cursor.key, key, 'key');
-        assert_readonly(cursor, 'key');
+        if (first) {
+          first = false;
+          firstCursor = cursor;
 
-        if (key instanceof Array) {
-          cursor.key.push('new');
-          key.push('new');
+          assert_equals(cursor.value, 'data', 'prerequisite cursor.value');
 
-          assert_key_equals(cursor.key, key, 'key after array push');
+          assert_key_equals(cursor.key, key, 'key');
+          assert_readonly(cursor, 'key');
+
+          if (key instanceof Array) {
+            cursor.key.push('new');
+            key.push('new');
+
+            assert_key_equals(cursor.key, key, 'key after array push');
+          }
+
+          cursor.continue();
+        } else {
+          assert_equals(cursor, null, 'cursor after finished');
+          assert_equals(firstCursor.key, undefined, 'old cursor.key after cursor is finished');
+
+          t.done();
         }
-
-        t.done();
       });
     });
   });

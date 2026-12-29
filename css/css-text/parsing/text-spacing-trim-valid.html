@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>CSS Text Module Test: parsing text-spacing-trim with valid values</title>
 <link rel="help" href="https://drafts.csswg.org/css-text-4/#text-spacing-trim-property">
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/13789#issuecomment-5344892684">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/css/support/parsing-testcommon.js"></script>
@@ -17,6 +18,9 @@ test_valid_value("text-spacing-trim", "trim-both");
 test_valid_value("text-spacing-trim", "trim-all");
 test_valid_value("text-spacing-trim", "trim-start");
 test_valid_value("text-spacing-trim", "space-first");
+test_valid_value("text-spacing-trim", "allow-end");
+test_valid_value("text-spacing-trim", "space-first allow-end");
+test_valid_value("text-spacing-trim", "allow-end space-first", "space-first allow-end");
 </script>
 </body>
 </html>

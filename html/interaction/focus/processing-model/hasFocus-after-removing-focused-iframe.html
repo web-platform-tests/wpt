@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>document.hasFocus() remains true after removing a focused iframe</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/interaction.html#has-focus-steps">
+<link rel="help" href="https://issues.chromium.org/issues/599112976">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<button id="outer">outer</button>
+<script>
+"use strict";
+
+promise_test(async t => {
+  await new Promise(resolve => {
+    if (document.readyState === "complete") {
+      resolve();
+    } else {
+      window.addEventListener("load", resolve, { once: true });
+    }
+  });
+
+  const iframe = document.createElement("iframe");
+  iframe.srcdoc = "<button>in iframe</button>";
+  document.body.appendChild(iframe);
+  t.add_cleanup(() => iframe.remove());
+
+  await new Promise(resolve => {
+    iframe.addEventListener("load", resolve, { once: true });
+  });
+
+  iframe.contentDocument.querySelector("button").focus();
+  assert_true(document.hasFocus(), "document has focus while iframe is focused");
+
+  let parentFocusEvents = 0;
+  const onParentFocus = () => parentFocusEvents++;
+  window.addEventListener("focus", onParentFocus);
+  t.add_cleanup(() => window.removeEventListener("focus", onParentFocus));
+
+  iframe.remove();
+  assert_true(document.hasFocus(),
+              "document.hasFocus() stays true after removing focused iframe");
+  assert_equals(parentFocusEvents, 0,
+                "removing focused iframe does not fire window.focus on parent");
+
+  document.getElementById("outer").focus();
+  assert_true(document.hasFocus(),
+              "document.hasFocus() remains true after focusing outer button");
+}, "document.hasFocus() returns true after removing a focused iframe");
+</script>
+</body>

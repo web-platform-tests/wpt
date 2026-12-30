@@ -47,9 +47,10 @@ promise_test(async (t) => {
 
     assert_greater_than(timingFromWorker.activateWorkerEnd, timingFromEntry.workerStart,
         'workerStart marking should not wait for worker activation to finish');
-    assert_greater_than(timingFromEntry.fetchStart, timingFromWorker.activateWorkerEnd,
-        'fetchStart should be marked once the worker is activated');
-    assert_greater_than(timingFromWorker.handleFetchEvent, timingFromEntry.fetchStart,
-        'fetchStart should be marked before the Fetch event handler is called');
+    // Adjacent steps can have equal timestamps after time coarsening.
+    assert_greater_than_equal(timingFromEntry.fetchStart, timingFromWorker.activateWorkerEnd,
+        'fetchStart should be no earlier than the end of activation');
+    assert_greater_than_equal(timingFromWorker.handleFetchEvent, timingFromEntry.fetchStart,
+        'fetchStart should be no later than the start of the fetch event handler');
 }, 'Service worker controlled navigation timing');
 </script>

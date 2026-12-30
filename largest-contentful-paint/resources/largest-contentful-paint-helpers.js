@@ -1,3 +1,7 @@
+// Shared helpers for the largest-contentful-paint tests: observing entries,
+// checking their properties as individual subtests, and the image-upscaling
+// test suite.
+
 const image_delay = 2000;
 const delay_pipe_value = image_delay / 1000;
 
@@ -117,115 +121,244 @@ const assertInvisibleImagesNotObservable = () => {
       name: 'Images with opacity: 0, visibility: hidden, or display: none are not observable by LargestContentfulPaint.'});
 };
 
-const await_with_timeout = async (delay, message, promise, cleanup = ()=>{}) => {
-  let timeout_id;
-  const timeout = new Promise((_, reject) => {
-    timeout_id = step_timeout(() =>
-      reject(new DOMException(message, "TimeoutError")), delay)
-  });
-  let result = null;
-  try {
-    result = await Promise.race([promise, timeout]);
-    clearTimeout(timeout_id);
-  } finally {
-    cleanup();
-  }
-  return result;
-};
+// ---------------------------------------------------------------------------
+// Checking entries
+// ---------------------------------------------------------------------------
 
-// Receives a LargestContentfulPaint |entry| and checks |entry|'s attribute values.
-//
-// The |expectedSize| and |timeLowerBound| parameters may be functions returning
-// the (previously computed or recorded) values.
-//
-// The |options| parameter may contain some string values specifying the
-// following:
-// * 'skip': the size and timing checks are skipped.
-// * 'sizeRange': the |expectedSize| is a lower bound on the size attribute
-//     value, or a [lowerBound, upperBound] pair.
-//     When not present, |expectedSize| must be exactly equal to the size attribute value.
-// * 'approximateSize': the |expectedSize| is only approximate to the size attribute value.
-//     This option is mutually exclusive to 'sizeRange'.
-// * 'skipLoadTime': the Text entry; the loadTime must be 0.
-// * 'animated': the entry describes an animated image; renderTime must be
-//     positive and smaller than the delay applied to the second frame.
-function checkEntry(entry, expectedUrl, expectedID, expectedSize, timeLowerBound, options = []) {
-  assert_equals(entry.name, '', "Entry name should be the empty string");
-  assert_equals(entry.entryType, 'largest-contentful-paint',
-    "Entry type should be largest-contentful-paint");
-  assert_equals(entry.duration, 0, "Entry duration should be 0");
-  // The entry's url can be truncated.
-  assert_equals(expectedUrl.substr(0, 100), entry.url.substr(0, 100),
-    `Expected URL ${expectedUrl} should at least start with the entry's URL ${entry.url}`);
-  assert_equals(entry.id, expectedID, "Entry ID matches expected one");
-  assert_equals(entry.element, document.getElementById(expectedID),
-    "Entry element is expected one");
-  if (options.includes('skip')) {
+// Checks the PaintTimingMixin relationships of |entry|:
+// https://w3c.github.io/paint-timing/#sec-performancepainttiming
+// |timeLowerBound| is a lower bound on the time the entry was painted.
+const checkPaintTiming = (entry, timeLowerBound) => {
+  if (!('paintTime' in entry) || entry.paintTime === null) {
+    // Implementations that do not expose paintTime cannot be checked for the
+    // mixin relationships; renderTime is still expected to be after the bound.
+    assert_greater_than_equal(entry.renderTime, timeLowerBound,
+        'renderTime should be after the lower bound');
     return;
   }
-
-  if (typeof expectedSize === 'function') {
-    expectedSize = expectedSize();
-  }
-  if (typeof timeLowerBound === 'function') {
-    timeLowerBound = timeLowerBound();
-  }
-
-  // Different coarsening of performance.now() and entry.renderTime may result in rounding errors
-  // which cause performance.now() to be < renderTime.
-  const epsilon = 0.00001;
-  assert_greater_than_equal(performance.now() + epsilon, entry.renderTime,
-    'renderTime should occur before the entry is dispatched to the observer.');
-  assert_approx_equals(entry.startTime, entry.renderTime, 0.001,
-    'startTime should be equal to renderTime to the precision of 1 millisecond.');
-
-  if (options.includes('sizeRange')) {
-    const [sizeLowerBound, sizeUpperBound] = Array.isArray(expectedSize) ?
-        expectedSize : [expectedSize, Infinity];
-    assert_greater_than(entry.size, sizeLowerBound);
-    assert_less_than_equal(entry.size, sizeUpperBound);
-  } else if (options.includes('approximateSize')) {
-    assert_approx_equals(entry.size, expectedSize, 1);
+  assert_greater_than_equal(entry.paintTime, timeLowerBound,
+      'paintTime should represent the time when the UA started painting');
+  if ('presentationTime' in entry && entry.presentationTime !== null) {
+    assert_greater_than(entry.presentationTime, entry.paintTime);
+    assert_equals(entry.presentationTime, entry.renderTime);
   } else {
-    assert_equals(entry.size, expectedSize);
+    assert_equals(entry.renderTime, entry.paintTime);
+  }
+};
+
+// Checks the properties of |entry|; a mismatch throws, failing the calling
+// test.
+//
+// |expectedUrl| is the entry's url ('' for text entries).
+// |expectedID| is the entry's id; unless 'skipElement' is passed, the entry's
+//     element is checked against document.getElementById(expectedID).
+// |expectedSize| is the entry's size, interpreted according to |options|; it
+//     may be a function returning the (previously computed) value.
+// |timeLowerBound| is a lower bound on the paint time of the entry, given as a
+//     number or a function returning the (previously recorded) number.
+//
+// |options| may contain:
+//   'text': the entry describes a text element (loadTime must be 0).
+//   'sizeLowerBound': |expectedSize| is a lower bound on the size (inclusive).
+//   'approximateSize': |expectedSize| is approximate.
+//   'sizeRange': |expectedSize| is a [min, max] array (both inclusive), or a
+//       lower bound (exclusive) when given as a scalar.
+//   'skip': the size and timing checks are skipped.
+//   'skipSize': the size is not checked.
+//   'skipElement': the element is not checked (e.g. entries serialized via
+//       toJSON() do not carry one).
+//   'skipTiming': the time-related properties are not checked.
+//   'skipLoadTime': the loadTime is not checked (e.g. CSS background images
+//       can report 0).
+//   'animated': the entry describes an animated image; renderTime must be
+//       positive and smaller than the delay applied to the second frame.
+const checkEntry = (entry, expectedUrl, expectedID, expectedSize,
+                    timeLowerBound, options = []) => {
+  const size = () => typeof expectedSize === 'function' ? expectedSize() : expectedSize;
+  const lowerBound = () => typeof timeLowerBound === 'function' ? timeLowerBound() : timeLowerBound;
+
+  assert_equals(entry.name, '', 'Entry name should be the empty string');
+  assert_equals(entry.entryType, 'largest-contentful-paint',
+      'Entry type should be largest-contentful-paint');
+  assert_equals(entry.duration, 0, 'Entry duration should be 0');
+  // The entry's url can be truncated.
+  assert_equals(expectedUrl.substr(0, 100), entry.url.substr(0, 100),
+      `Expected URL ${expectedUrl} should at least start with the entry's URL ${entry.url}`);
+  assert_equals(entry.id, expectedID, 'Entry ID matches expected one');
+  if (!options.includes('skipElement')) {
+    assert_equals(entry.element, document.getElementById(expectedID),
+        'Entry element is expected one');
   }
 
-  // PaintTimingMixin
-  if ('paintTime' in entry && entry.paintTime !== null) {
-    assert_greater_than_equal(entry.paintTime, timeLowerBound,
-        'paintTime should represent the time when the UA started painting');
-    if ('presentationTime' in entry && entry.presentationTime !== null) {
-      assert_greater_than(entry.presentationTime, entry.paintTime);
-      assert_equals(entry.presentationTime, entry.renderTime);
+  if (!options.includes('skipSize') && !options.includes('skip')) {
+    if (options.includes('sizeLowerBound')) {
+      assert_greater_than_equal(entry.size, size());
+    } else if (options.includes('approximateSize')) {
+      assert_approx_equals(entry.size, size(), 1);
+    } else if (options.includes('sizeRange')) {
+      const bounds = size();
+      if (Array.isArray(bounds)) {
+        assert_greater_than_equal(entry.size, bounds[0],
+            'Size should be within the expected range');
+        assert_less_than_equal(entry.size, bounds[1],
+            'Size should be within the expected range');
+      } else {
+        assert_greater_than(entry.size, bounds);
+      }
     } else {
-      assert_equals(entry.renderTime, entry.paintTime);
+      assert_equals(entry.size, size());
     }
   }
 
-  if (options.includes('animated')) {
-    assert_less_than(entry.renderTime, image_delay,
-      'renderTime should be smaller than the delay applied to the second frame');
-    assert_greater_than(entry.renderTime, 0,
-      'renderTime should be larger than 0');
-  } else if (options.includes('skipLoadTime')) {
-    assert_equals(entry.loadTime, 0, 'Entry loadTime should be 0');
-  } else {
-    assert_between_inclusive(entry.loadTime, timeLowerBound, entry.renderTime,
-      'loadTime should occur between the lower bound and the renderTime');
+  if (!options.includes('skipTiming') && !options.includes('skip')) {
+    // Different coarsening of performance.now() and entry.renderTime may result in
+    // rounding errors which cause performance.now() to be < renderTime.
+    const epsilon = 0.00001;
+    assert_greater_than_equal(performance.now() + epsilon, entry.renderTime,
+        'renderTime should occur before the entry is dispatched to the observer.');
+    assert_approx_equals(entry.startTime, entry.renderTime, 0.001,
+        'startTime should be equal to renderTime to the precision of 1 millisecond.');
+    checkPaintTiming(entry, lowerBound());
+    if (options.includes('animated')) {
+      assert_less_than(entry.renderTime, image_delay,
+          'renderTime should be smaller than the delay applied to the second frame');
+      assert_greater_than(entry.renderTime, 0,
+          'renderTime should be larger than 0');
+    } else if (options.includes('text')) {
+      assert_equals(entry.loadTime, 0, 'Entry loadTime should be 0');
+    } else if (!options.includes('skipLoadTime')) {
+      assert_between_inclusive(entry.loadTime, lowerBound(), entry.renderTime,
+          'loadTime should occur between the lower bound and the renderTime');
+    }
   }
-}
+};
 
 // Checks a LargestContentfulPaint |entry| of a text.
 function checkTextEntry(entry, expectedID, expectedSize,
                         timeLowerBound, options = []) {
   checkEntry(entry, '', expectedID, expectedSize, timeLowerBound,
-             options.concat(['skipLoadTime', 'sizeRange']));
+             options.concat(['text', 'sizeRange']));
 }
 
-// Checks a LargestContentfulPaint |entry| of an image element.
-function checkImage(entry, expectedUrl, expectedID, expectedSize, timeLowerBound, options = []) {
-  checkEntry(entry, expectedUrl, expectedID, expectedSize, timeLowerBound, options);
-}
+// Checks a LargestContentfulPaint |entry| of an image element; delegates to
+// checkEntry().
+const checkImage = (entry, expectedUrl, expectedID, expectedSize, timeLowerBound, options = []) =>
+    checkEntry(entry, expectedUrl, expectedID, expectedSize, timeLowerBound, options);
+
+// Registers one promise_test per property of the first entry produced by
+// |entriesPromise|. All subtests await the same entry, so a mismatch in one
+// property is reported by its own subtest and does not prevent the remaining
+// properties from being checked. |name| prefixes every subtest name; the other
+// parameters and |options| are the same as checkEntry()'s.
+const checkEntrySubtests = (entriesPromise, name, expectedUrl, expectedID,
+                            expectedSize, timeLowerBound, options = []) => {
+  const size = () => typeof expectedSize === 'function' ? expectedSize() : expectedSize;
+  const lowerBound = () => typeof timeLowerBound === 'function' ? timeLowerBound() : timeLowerBound;
+  const prefix = name.replace(/\.$/, '');
+  const checks = [];
+  const add = (description, check) => checks.push([description, check]);
+
+  // Shared by every subtest: the timeout comes from the first subtest that
+  // runs, so a missing entry makes the first subtest fail after |timeout| ms
+  // and the remaining ones fail immediately instead of hanging.
+  let entryWithTimeout = null;
+  const getEntry = t => entryWithTimeout ||
+      (entryWithTimeout = withTimeout(
+          t, entriesPromise.then(entries => entries[0]),
+          `No LCP entry observed for "${name}"`));
+
+  add('name is the empty string', entry =>
+    assert_equals(entry.name, '', 'Entry name should be the empty string'));
+  add('entryType', entry =>
+    assert_equals(entry.entryType, 'largest-contentful-paint',
+      'Entry type should be largest-contentful-paint'));
+  add('duration', entry =>
+    assert_equals(entry.duration, 0, 'Entry duration should be 0'));
+  add('url', entry =>
+    assert_equals(expectedUrl.substr(0, 100), entry.url.substr(0, 100),
+      `Expected URL ${expectedUrl} should at least start with the entry's URL ${entry.url}`));
+  add('id', entry =>
+    assert_equals(entry.id, expectedID, 'Entry ID matches expected one'));
+  if (!options.includes('skipElement')) {
+    add('element', entry =>
+      assert_equals(entry.element, document.getElementById(expectedID),
+        'Entry element is expected one'));
+  }
+  if (!options.includes('skipSize') && !options.includes('skip')) {
+    add('size', entry => {
+      if (options.includes('sizeLowerBound')) {
+        assert_greater_than_equal(entry.size, size());
+      } else if (options.includes('approximateSize')) {
+        assert_approx_equals(entry.size, size(), 1);
+      } else if (options.includes('sizeRange')) {
+        const bounds = size();
+        if (Array.isArray(bounds)) {
+          assert_greater_than_equal(entry.size, bounds[0],
+              'Size should be within the expected range');
+          assert_less_than_equal(entry.size, bounds[1],
+              'Size should be within the expected range');
+        } else {
+          assert_greater_than(entry.size, bounds);
+        }
+      } else {
+        assert_equals(entry.size, size());
+      }
+    });
+  }
+  if (!options.includes('skipTiming') && !options.includes('skip')) {
+    // Different coarsening of performance.now() and entry.renderTime may result
+    // in rounding errors which cause performance.now() to be < renderTime.
+    add('renderTime is not in the future', entry =>
+      assert_greater_than_equal(performance.now() + 0.00001, entry.renderTime,
+          'renderTime should occur before the entry is dispatched to the observer.'));
+    add('startTime matches renderTime', entry =>
+      assert_approx_equals(entry.startTime, entry.renderTime, 0.001,
+          'startTime should be equal to renderTime to the precision of 1 millisecond.'));
+    add('PaintTimingMixin', entry => checkPaintTiming(entry, lowerBound()));
+    if (options.includes('animated')) {
+      add('renderTime is before the second frame', entry =>
+        assert_less_than(entry.renderTime, image_delay,
+            'renderTime should be smaller than the delay applied to the second frame'));
+      add('renderTime is positive', entry =>
+        assert_greater_than(entry.renderTime, 0,
+            'renderTime should be larger than 0'));
+    } else if (options.includes('text')) {
+      add('loadTime is 0', entry =>
+        assert_equals(entry.loadTime, 0, 'Entry loadTime should be 0'));
+    } else if (!options.includes('skipLoadTime')) {
+      add('loadTime is within range', entry =>
+        assert_between_inclusive(entry.loadTime, lowerBound(), entry.renderTime,
+            'loadTime should occur between the lower bound and the renderTime'));
+    }
+  }
+
+  for (const [description, check] of checks) {
+    promise_test(async t => {
+      check(await getEntry(t));
+    }, `${prefix}: ${description}`);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Page helpers
+// ---------------------------------------------------------------------------
+
+// Creates an <img> for |src| with the given attributes, appends it to
+// |container| and returns it.
+const appendImage = (src, {id, width, height, style, container = document.body} = {}) => {
+  const img = document.createElement('img');
+  if (id !== undefined)
+    img.id = id;
+  img.src = src;
+  if (width !== undefined)
+    img.width = width;
+  if (height !== undefined)
+    img.height = height;
+  if (style !== undefined)
+    Object.assign(img.style, style);
+  container.appendChild(img);
+  return img;
+};
 
 const load_and_observe = url => {
   return new Promise(resolve => {
@@ -262,41 +395,156 @@ const load_video_and_observe = url => {
   });
 };
 
-const getLCPStartTime = (identifier) => {
-  return new Promise(resolve => {
-    new PerformanceObserver((entryList, observer) => {
-      entryList.getEntries().forEach(e => {
-        if (e.url.includes(identifier)) {
-          resolve(e);
-          observer.disconnect();
-        }
-      });
-    }).observe({ type: 'largest-contentful-paint', buffered: true });
-  });
-}
-
-const getFCPStartTime = () => {
-  return performance.getEntriesByName('first-contentful-paint')[0];
-}
-
-const add_text = (text) => {
-  const paragraph = document.createElement('p');
-  paragraph.innerHTML = text;
-  document.body.appendChild(paragraph);
-}
-
-const loadImage = (url, shouldBeIgnoredForLCP = false) => {
-  return new Promise(function (resolve, reject) {
-    let image = document.createElement('img');
-    image.addEventListener('load', () => { resolve(image); });
-    image.addEventListener('error', reject);
-    image.src = url;
-    if (shouldBeIgnoredForLCP)
-      image.style.opacity = 0;
-    document.body.appendChild(image);
-  });
-}
-
 const raf = () => {
   return new Promise(resolve => requestAnimationFrame(resolve));
 }
+
+// ---------------------------------------------------------------------------
+// Image upscaling tests
+// ---------------------------------------------------------------------------
+
+// Shared tests for image-upscaling.html and image-upscaling-empty-url.html:
+// the two files differ only in how the popup hosting the image is opened, so
+// all checks live here. Must be called after testharness.js, testdriver.js and
+// /common/utils.js (for token()) are loaded. |openPopup| opens the popup
+// window that hosts the tested image.
+const run_image_upscaling_tests = openPopup => {
+  const imageURL = `${window.location.origin}/images/blue.png`;
+
+  async function load_image_and_get_lcp_size(t, imageStyle = {}, containerStyle = {}) {
+    let popup;
+    await test_driver.bless('Open a popup', () => {
+      popup = openPopup();
+      t.add_cleanup(() => popup.close());
+    });
+
+    // Ensure the popup document is ready before manipulating it.
+    // Per spec, about:blank should load synchronously and should be
+    // immediately ready. In older Gecko versions this may not be the case,
+    // so we wait for pageshow if needed.
+    if (popup.document.readyState !== 'complete') {
+      await new Promise((resolve) =>
+        popup.addEventListener('pageshow', resolve, { once: true })
+      );
+    }
+
+    const image = popup.document.createElement('img');
+    image.src = imageURL;
+
+    // We decode the image to get the natural size (though it's a constant)
+    await image.decode();
+    const naturalWidth = image.width;
+    const naturalHeight = image.height;
+    const naturalSize = naturalWidth * naturalHeight;
+    const container = popup.document.createElement('div');
+    container.appendChild(image);
+
+    const applyStyle = (el, style = {}) =>
+      Object.entries(style).forEach(([k, v]) => el.style.setProperty(k, v));
+    applyStyle(image, imageStyle);
+    applyStyle(container, containerStyle);
+    image.id = token();
+    container.id = token();
+
+    const entryReported = new Promise(resolve =>
+      new popup.PerformanceObserver(entryList => {
+        entryList.getEntries().forEach(entry => {
+          if (entry.id === image.id || entry.id === container.id) {
+            resolve(entry.size);
+          }
+        });
+      }).observe({ type: 'largest-contentful-paint', buffered: true })
+    );
+
+    popup.document.body.appendChild(container);
+
+    return {
+      lcpSize: await entryReported,
+      naturalSize,
+      naturalWidth,
+      naturalHeight
+    };
+  }
+
+  /* We set the image to display: none when testing background,
+  so that only the background is reported
+  and not the image itself */
+  const load_background_image_and_get_lcp_size = (t, style) =>
+    load_image_and_get_lcp_size(t, { display: 'none' }, {
+      position: 'absolute',
+      'background-image': `url(${imageURL})`,
+      ...style,
+    });
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t);
+    assert_equals(lcpSize, naturalSize);
+  }, 'Non-scaled image should report the natural size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t,
+      { width: '50px', height: '50px' });
+    assert_equals(lcpSize, 50 * 50);
+  }, 'A downscaled image (width/height) should report the displayed size');
+
+  promise_test(async t => {
+    const { naturalWidth, naturalHeight, lcpSize } = await load_image_and_get_lcp_size(t,
+      { transform: 'scale(0.5)' });
+    // The effective visual size rounds each dimension up to the nearest integer.
+    assert_equals(lcpSize,
+                  Math.ceil(naturalWidth * 0.5) * Math.ceil(naturalHeight * 0.5));
+  }, 'A downscaled image (using scale) should report the displayed size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t,
+      { width: '500px', height: '500px' });
+    assert_equals(lcpSize, naturalSize);
+  }, 'An upscaled image (width/height) should report the natural size');
+
+  promise_test(async t => {
+    // Scale from the top left so the scaled image stays fully in the
+    // viewport; otherwise the viewport intersection reduces the effective
+    // visual size.
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t,
+      {
+        'transform-origin': 'top left',
+        transform: 'scale(2.0)'
+      });
+    assert_equals(lcpSize, naturalSize);
+  }, 'An upscaled image (using scale) should report the natural size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t,
+      { 'object-size': '300px 300px' });
+    assert_equals(Math.floor(lcpSize), Math.floor(naturalSize));
+  }, 'An upscaled image (using object-size) should report the natural size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_image_and_get_lcp_size(t,
+      { 'object-position': '-100px 0' });
+    assert_equals(lcpSize, 3498);
+  }, 'Intersecting element with partial-intersecting image to report image intersection');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_background_image_and_get_lcp_size(t,
+      { width: '50px', height: '50px' });
+    assert_equals(lcpSize, 50 * 50);
+  }, 'A background image larger than the container should report the container size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_background_image_and_get_lcp_size(t,
+      { width: '300px', height: '300px' });
+    assert_equals(lcpSize, naturalSize);
+  }, 'A background image smaller than the container should report the natural size');
+
+  promise_test(async t => {
+    const { naturalSize, lcpSize } = await load_background_image_and_get_lcp_size(t,
+      {
+        width: '300px',
+        height: '300px',
+        'background-size': '10px 10px',
+        'background-repeat': 'no-repeat'
+      });
+    assert_equals(lcpSize, 100);
+  }, 'A scaled-down background image should report the background size');
+};

@@ -211,46 +211,46 @@ test_serialization_length_percentage_computed_value_resolved(
 );
 
 
-// FIXME: What should happen for the all zero weight percentage case when the items have values of both <percentage> and <length> (allowed in a <length-percentage> property)?
-// NOTE: Currently matches the first item, but that seems arbitrary.
+// An all-zero mix of lengths and percentages retains both types.
+// https://github.com/w3c/csswg-drafts/issues/13839#issuecomment-5120811698
 test_serialization_length_percentage_computed_value_unresolved(
     'calc-mix(1% 0%, 3px 0%)',
-    'calc(0%)',
+    'calc(0% + 0px)',
     '0%',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc-mix(1% 0%, 3px 0%) ', // Extra-space at end to remove duplicate test name warning
-    'calc(0%)',
+    'calc(0% + 0px)',
     '0px',
 );
 test_serialization_length_percentage_computed_value_unresolved(
     'calc-mix(1px 0%, 3% 0%)',
-    'calc(0px)',
-    '0px',
+    'calc(0% + 0px)',
+    '0%',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc-mix(1px 0%, 3% 0%) ', // Extra-space at end to remove duplicate test name warning
-    'calc(0px)',
+    'calc(0% + 0px)',
     '0px',
 );
 test_serialization_length_percentage_computed_value_unresolved(
     'calc-mix(1% * sibling-index() 0%, 3px 0%)',
-    'calc(0%)',
+    'calc(0% + 0px)',
     '0%',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc-mix(1% * sibling-index() 0%, 3px 0%) ', // Extra-space at end to remove duplicate test name warning
-    'calc(0%)',
+    'calc(0% + 0px)',
     '0px',
 );
 test_serialization_length_percentage_computed_value_unresolved(
     'calc-mix(1px * sibling-index() 0%, 3% 0%)',
-    'calc(0px)',
-    '0px',
+    'calc(0% + 0px)',
+    '0%',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc-mix(1px * sibling-index() 0%, 3% 0%) ', // Extra-space at end to remove duplicate test name warning
-    'calc(0px)',
+    'calc(0% + 0px)',
     '0px',
 );
 
@@ -267,23 +267,23 @@ test_serialization_length_percentage_computed_value_resolved(
 
 test_serialization_length_percentage_computed_value_unresolved(
     'calc(10% + calc-mix(1% 0%, 3px 0%))',
-    'calc(10%)',
+    'calc(10% + 0px)',
     '10%',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc(10% + calc-mix(1% 0%, 3px 0%)) ', // Extra-space at end to remove duplicate test name warning
-    'calc(10%)',
+    'calc(10% + 0px)',
     '10px',
 );
 
 test_serialization_length_percentage_computed_value_unresolved(
     'calc(10px + calc-mix(1px 0%, 3% 0%))',
-    'calc(10px)',
-    '10px',
+    'calc(0% + 10px)',
+    'calc(0% + 10px)',
 );
 test_serialization_length_percentage_computed_value_resolved(
     'calc(10px + calc-mix(1px 0%, 3% 0%)) ', // Extra-space at end to remove duplicate test name warning
-    'calc(10px)',
+    'calc(0% + 10px)',
     '10px',
 );
 test_serialization_length_percentage_computed_value_unresolved(

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Performance Paint Timing Test: FCP for content below the initial viewport</title>
+<link rel="help" href="https://w3c.github.io/paint-timing/#paintable">
+<style>
+  html, body {
+    margin: 0;
+  }
+  #main {
+    position: absolute;
+    left: 0;
+    top: 2000px;
+    width: 100px;
+    height: 100px;
+    font-size: 20px;
+  }
+</style>
+<body>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="../resources/utils.js"></script>
+<div id="main">Hello</div>
+<script>
+  setup({"hide_test_state": true});
+
+  async function waitForFirstContentfulPaint(maxFrames) {
+    for (let i = 0; i < maxFrames; ++i) {
+      if (performance.getEntriesByName('first-contentful-paint').length > 0) {
+        return true;
+      }
+      await waitForAnimationFrames(1);
+    }
+    return performance.getEntriesByName('first-contentful-paint').length > 0;
+  }
+
+  promise_test(async () => {
+    assert_implements(window.PerformancePaintTiming, "Paint Timing isn't supported.");
+    if (document.readyState !== 'complete') {
+      await new Promise(r => window.addEventListener('load', r, {once: true}));
+    }
+
+    const main = document.getElementById('main');
+    assert_greater_than(main.getBoundingClientRect().top, window.innerHeight,
+        'Target must start below the initial viewport.');
+
+    await waitForAnimationFrames(5);
+    assert_equals(performance.getEntriesByName('first-contentful-paint').length, 0,
+        'FCP should not fire while content is below the initial viewport.');
+
+    main.scrollIntoView({behavior: 'instant', block: 'start'});
+    const rect = main.getBoundingClientRect();
+    assert_less_than(rect.top, window.innerHeight,
+        'Target should enter the viewport after scrolling.');
+    assert_greater_than(rect.bottom, 0,
+        'Target should intersect the viewport after scrolling.');
+
+    assert_true(await waitForFirstContentfulPaint(30),
+        'FCP should fire after scrolling below-viewport content into view.');
+  }, 'FCP fires only after content below the viewport (top: 2000px) is scrolled into view.');
+</script>
+</body>

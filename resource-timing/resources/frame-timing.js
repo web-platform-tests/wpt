@@ -14,12 +14,16 @@ function test_frame_timing_before_load_event(type) {
     const navigationEntry = frame.contentWindow.performance.getEntriesByType('navigation')[0];
     assert_equals(entries.length, 1);
     assert_equals(entries[0].initiatorType, type);
-    assert_greater_than(performance.now(), entries[0].responseEnd + delay);
+    // Coarsened timestamps can show exactly the requested delay and put
+    // responseEnd and DOMContentLoaded in the same clock tick.
+    assert_greater_than_equal(performance.now(), entries[0].responseEnd + delay,
+      'The frame load must wait for the delayed image');
     const domContentLoadedEventAbsoluteTime =
       navigationEntry.domContentLoadedEventStart +
       frame.contentWindow.performance.timeOrigin;
     const frameResponseEndAbsoluteTime = entries[0].responseEnd + performance.timeOrigin;
-    assert_greater_than(domContentLoadedEventAbsoluteTime, frameResponseEndAbsoluteTime);
+    assert_greater_than_equal(domContentLoadedEventAbsoluteTime, frameResponseEndAbsoluteTime,
+      'DOMContentLoaded must not precede the end of the frame response');
   }, `A ${type} should report its RT entry when the response is done and before it is completely loaded`);
 }
 

@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebSocket opening handshake response status</title>
+<link rel="help" href="https://websockets.spec.whatwg.org/#websocket-opening-handshake">
+<link rel="help" href="https://www.rfc-editor.org/rfc/rfc8441#section-5">
+<link rel="help" href="https://www.rfc-editor.org/rfc/rfc9220#section-3">
+<link rel="help" href="https://www.rfc-editor.org/rfc/rfc9110#section-9.3.6">
+<meta name="variant" content="?status=101">
+<meta name="variant" content="?status=200">
+<meta name="variant" content="?status=403">
+<meta name="variant" content="?wpt_flags=h2&amp;status=200">
+<meta name="variant" content="?wpt_flags=h2&amp;status=201">
+<meta name="variant" content="?wpt_flags=h2&amp;status=299">
+<meta name="variant" content="?wpt_flags=h2&amp;status=403">
+<meta name="variant" content="?wpt_flags=websocket-h3&amp;status=200">
+<meta name="variant" content="?wpt_flags=websocket-h3&amp;status=201">
+<meta name="variant" content="?wpt_flags=websocket-h3&amp;status=299">
+<meta name="variant" content="?wpt_flags=websocket-h3&amp;status=403">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="constants.sub.js"></script>
+<script>
+const transport = url_has_flag('h2') ? 'HTTP/2' :
+                  url_has_flag('websocket-h3') ? 'HTTP/3' : 'HTTP/1.1';
+const upgrade = transport === 'HTTP/1.1';
+const status = Number(new URLSearchParams(location.search).get('status'));
+const succeeds = upgrade ? status === 101 : status >= 200 && status <= 299;
+
+function connect(t, code) {
+  const socket = new WebSocket(`${SCHEME_DOMAIN_PORT}/handshake-status?${code}`, 'echo');
+  socket.onopen = () => socket.send('transport');
+  const events = new EventWatcher(t, socket, ['open', 'message', 'error', 'close']);
+  t.add_cleanup(() => socket.close());
+  return events;
+}
+
+promise_test(async t => {
+  // Check a successful handshake on this transport before expecting a failure.
+  // Otherwise an unavailable transport could make a rejection test pass.
+  const events = connect(t, succeeds ? status : (upgrade ? 101 : 200));
+  const message = await events.wait_for(['open', 'message']);
+  assert_equals(message.data, transport, 'Transport seen by the server');
+  assert_equals(message.target.protocol, 'echo');
+
+  if (!succeeds) {
+    const close = await connect(t, status).wait_for(['error', 'close']);
+    assert_equals(close.code, 1006);
+  }
+}, `${transport} ${upgrade ? 'Upgrade' : 'Extended CONNECT'} ` +
+   `${succeeds ? 'accepts' : 'rejects'} status ${status}`);
+</script>

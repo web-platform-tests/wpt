@@ -12,13 +12,16 @@ from ..ws_h3_handshake import WsH3Handshaker
 
 
 class _FakeDispatcher:
-    def __init__(self, protocol=None, extra_headers=()):
+    def __init__(self, protocol=None, extra_headers=(), status=None):
+        self.status = status
         self.protocol = protocol
         self.extra_headers = extra_headers
         self.called = False
 
     def do_extra_handshake(self, request):
         self.called = True
+        if self.status is not None:
+            request.status = self.status
         if self.protocol is not None:
             request.ws_protocol = self.protocol
         request.extra_headers.extend(self.extra_headers)
@@ -74,6 +77,15 @@ def test_do_handshake_prepares_h3_response_headers():
     assert 'sec-websocket-accept' not in request.headers_out
     assert request.ws_resource == '/echo'
     assert request.ws_version == common.VERSION_HYBI_LATEST
+
+
+@pytest.mark.parametrize('status', [201, 299])
+def test_do_handshake_preserves_handler_status(status):
+    request = _make_request()
+
+    WsH3Handshaker(request, _FakeDispatcher(status=status)).do_handshake()
+
+    assert request.status == status
 
 
 # H3 WebSocket handshakes require the CONNECT method.

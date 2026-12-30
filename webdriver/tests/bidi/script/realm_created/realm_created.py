@@ -110,7 +110,7 @@ async def test_navigate_cross_origin(bidi_session, subscribe_events, inline, new
 
 @pytest.mark.parametrize("domain", ["", "alt"], ids=["same_origin", "cross_origin"])
 async def test_navigate_without_script(
-    bidi_session, subscribe_events, wait_for_event, wait_for_future_safe, inline, new_tab, domain
+    bidi_session, subscribe_events, inline, new_tab, domain
 ):
     await bidi_session.browsing_context.navigate(
         context=new_tab["context"], url=inline("<div>foo</div><script>0</script>"), wait="complete"
@@ -118,7 +118,13 @@ async def test_navigate_without_script(
 
     await subscribe_events(events=[REALM_CREATED_EVENT], contexts=[new_tab["context"]])
 
-    on_realm_created = wait_for_event(REALM_CREATED_EVENT)
+    events = []
+
+    async def on_event(method, data):
+        events.append(data)
+
+    remove_listener = bidi_session.add_event_listener(
+        REALM_CREATED_EVENT, on_event)
 
     # The new document has a realm even though it doesn't run script, and the
     # event comes without anything asking for the realm.
@@ -126,11 +132,11 @@ async def test_navigate_without_script(
         context=new_tab["context"], url=inline("<div>bar</div>", domain=domain), wait="complete"
     )
 
-    event = await wait_for_future_safe(on_realm_created)
-
     result = await bidi_session.script.get_realms(context=new_tab["context"])
 
-    assert event == result[0]
+    assert events[-1] == result[0]
+
+    remove_listener()
 
 
 async def test_reload(bidi_session, subscribe_events, new_tab, inline):
@@ -249,7 +255,7 @@ async def test_iframe_without_script(
 
 @pytest.mark.parametrize("domain", ["", "alt"], ids=["same_origin", "cross_origin"])
 async def test_iframe_navigate(
-    bidi_session, subscribe_events, wait_for_event, wait_for_future_safe, new_tab, inline, iframe, domain
+    bidi_session, subscribe_events, new_tab, inline, iframe, domain
 ):
     await bidi_session.browsing_context.navigate(
         context=new_tab["context"], url=inline(iframe("<div>foo</div><script>0</script>")), wait="complete"
@@ -260,17 +266,25 @@ async def test_iframe_navigate(
 
     await subscribe_events(events=[REALM_CREATED_EVENT], contexts=[new_tab["context"]])
 
-    on_realm_created = wait_for_event(REALM_CREATED_EVENT)
+    events = []
+
+    async def on_event(method, data):
+        events.append(data)
+
+    remove_listener = bidi_session.add_event_listener(
+        REALM_CREATED_EVENT, on_event)
 
     await bidi_session.browsing_context.navigate(
         context=frame_context, url=inline("<div>bar</div>", domain=domain), wait="complete"
     )
 
-    event = await wait_for_future_safe(on_realm_created)
-
     result = await bidi_session.script.get_realms(context=frame_context)
 
-    assert event == result[0]
+    # Firefox sends additionally an event for an intermediate realm,
+    # so assert the last event received after the navigation.
+    assert events[-1] == result[0]
+
+    remove_listener()
 
 
 async def test_subscribe_to_one_context(
@@ -305,6 +319,8 @@ async def test_subscribe_to_one_context(
 
     result = await bidi_session.script.get_realms(context=new_tab["context"])
 
+    # Firefox sends additionally an event for an intermediate realm,
+    # so assert the last event received after the navigation.
     assert events[-1] == result[0]
 
     remove_listener()
@@ -542,10 +558,11 @@ async def test_service_worker(
 
 
 async def test_existing_realms_after_traverse_history(
-    bidi_session, configuration, subscribe_events, wait_for_bidi_events, new_tab, inline
+    bidi_session, configuration, subscribe_events, wait_for_bidi_events, new_tab, inline, iframe
 ):
-    frame_url = inline("<script>1</script>", domain="alt")
-    url = inline(f"<div>first</div><script>0</script><iframe src='{frame_url}'></iframe>")
+    frame_content = "<script>1</script>"
+    frame_url = inline(frame_content, domain="alt")
+    url = inline(f"<div>first</div><script>0</script>{iframe(frame_content, domain='alt')}")
     await bidi_session.browsing_context.navigate(
         context=new_tab["context"], url=url, wait="complete"
     )

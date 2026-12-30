@@ -25,7 +25,7 @@ test_promise_script(async (t, busy_wait) => {
 }, "resolve", "ReadableStreamBYOBReader.read.then");
 
 test_promise_script(async (t, busy_wait) => {
-    const response = await fetch("/common/dummy.xml");
+    const response = await fetch("data:text/plain,hello");
     const {readable, writable} = new TransformStream({
       start() {},
       transform() {
@@ -34,6 +34,6 @@ test_promise_script(async (t, busy_wait) => {
     });
     response.body.pipeTo(writable);
     await readable.getReader().read();
-}, "resolve", "StreamPromise.resolve");
+}, "resolve", "Promise.resolve");
 </script>
 </body>

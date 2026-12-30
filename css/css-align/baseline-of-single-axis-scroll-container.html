@@ -3,7 +3,7 @@
 <title>CSS Align: baseline of single-axis scroll containers</title>
 <link rel="help" href="https://drafts.csswg.org/css-align-3/#baseline-rules">
 <link rel="author" title="Free Debreuil" href="mailto:freedebreuil@google.com">
-<meta name="assert" content="baseline-source:auto only forces the legacy synthesized baseline for block-axis scroll containers.">
+<meta name="assert" content="With baseline-source: auto, only a block-axis scroll container gets the legacy baseline set at its block-end margin edge; an inline-axis-only scroll container uses its content baseline.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -73,9 +73,10 @@ promise_test(async () => {
   assert_approx_equals(
       rect("h-inline").top, rect("h-content-ref").top, 1,
       "The horizontal inline-axis scroller uses its content baseline.");
+  // An alphabetic baseline synthesized from the margin box is at its block-end margin edge too.
   assert_approx_equals(
       rect("h-block").top, rect("h-synth-ref").top, 1,
-      "The horizontal block-axis scroller uses the synthesized baseline.");
+      "The horizontal block-axis scroller has its baselines at its block-end margin edge.");
 }, "horizontal writing mode");
 
 promise_test(async () => {
@@ -84,8 +85,11 @@ promise_test(async () => {
   assert_approx_equals(
       rect("v-inline").left, rect("v-content-ref").left, 1,
       "The vertical inline-axis scroller uses its content baseline.");
+  // The line aligns central baselines. The central baseline of the empty inline-block is synthesized halfway between
+  // its margin edges, but the block-axis scroller's is at its block-end (right) margin edge, like its other baselines.
+  const synthRef = rect("v-synth-ref");
   assert_approx_equals(
-      rect("v-block").left, rect("v-synth-ref").left, 1,
-      "The vertical block-axis scroller uses the synthesized baseline.");
+      rect("v-block").right, (synthRef.left + synthRef.right) / 2, 1,
+      "The vertical block-axis scroller has its baselines at its block-end margin edge.");
 }, "vertical writing mode");
 </script>

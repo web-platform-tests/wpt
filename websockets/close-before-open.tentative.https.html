@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Closing a WebSocket before the opening task runs</title>
+<link rel="help" href="https://websockets.spec.whatwg.org/#feedback-from-the-protocol">
+<link rel="help" href="https://websockets.spec.whatwg.org/#dom-websocket-close">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/common/utils.js"></script>
+<script src="constants.sub.js"></script>
+<script>
+promise_test(async t => {
+  const id = token();
+  const cookie = `ws_test_${id}`;
+  t.add_cleanup(() => {
+    document.cookie = `${cookie}=; Max-Age=0; Secure; Path=/`;
+  });
+
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker('resources/close-before-open.js');
+  t.add_cleanup(() => worker.terminate());
+  const result = new Promise((resolve, reject) => {
+    worker.onmessage = e => resolve(e.data);
+    worker.onerror = e => reject(new Error(e.message));
+  });
+  worker.postMessage({url: `${SCHEME_DOMAIN_PORT}/set-cookie-secure?${id}`, gate});
+
+  // Observe the handshake response independently of the worker's event loop.
+  await Promise.race([
+    t.step_wait(() => document.cookie.split('; ').includes(`${cookie}=test`),
+                'The browser processed Set-Cookie from the handshake'),
+    result,
+  ]);
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+
+  const {before, after, opened, finalState} = await result;
+  assert_equals(before, WebSocket.CONNECTING, 'Before close()');
+  assert_equals(after, WebSocket.CLOSING, 'When close() returns');
+  assert_false(opened, 'The pending task must not fire open');
+  assert_equals(finalState, WebSocket.CLOSED, 'In the close handler');
+}, 'close() before the opening task runs prevents a late open event');
+</script>

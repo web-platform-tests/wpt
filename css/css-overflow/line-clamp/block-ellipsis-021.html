@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
-<title>CSS Overflow: block-ellipsis and ::first-line</title>
+<title>CSS Overflow: block-ellipsis and ::first-letter</title>
 <link rel="author" title="Andreu Botella" href="mailto:abotella@igalia.com">
 <link rel="help" href="https://drafts.csswg.org/css-overflow-4/#line-clamp">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <link rel="match" href="/css/reference/ref-filled-green-100px-square.xht">
-<meta name="assert" content="The block overflow ellipsis must not be included in the ::first-line pseudoelement of a child of the line-clamp container.">
+<meta name="assert" content="The block overflow ellipsis must not be included in the ::first-letter pseudoelement of a child of the line-clamp container.">
 <style>
 .relative {
   position: relative;
@@ -26,6 +26,10 @@
   line-clamp: 3;
   color: green;
   max-width: 100px;
+}
+.child {
+  /* Leave room only for the ellipsis, even with character-level fallback. */
+  max-width: 25px;
 }
 .child::first-letter, .red {
   color: red;

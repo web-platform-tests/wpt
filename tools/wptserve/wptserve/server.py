@@ -11,6 +11,7 @@ import socket
 import socketserver
 import ssl
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -386,6 +387,9 @@ class BaseWebTestRequestHandler(socketserver.StreamRequestHandler):
 
 
 class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
+    # Window updates are small, and the client may be waiting for them.
+    disable_nagle_algorithm = True
+
     def handle(self):
         """
         This is the main HTTP/2 Handler.
@@ -447,6 +451,12 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
                         if not stream.closed
                     }
 
+                    # Every stream shares the connection's flow control window, so hand it back straight
+                    # away. A stream that is slow to read, or never does, is held back by its own window.
+                    for frame in frames:
+                        if isinstance(frame, DataReceived) and frame.flow_controlled_length:
+                            connection.increment_flow_control_window(frame.flow_controlled_length)
+
                 self.logger.debug('(%s) Frames Received: ' % self.uid + str(frames))
 
                 for frame in frames:
@@ -466,6 +476,12 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
                             stream_queues[frame.stream_id] = (self.start_stream_thread(frame, queue), queue)
                         stream_queues[frame.stream_id][1].put(frame)
 
+                # Send window updates, and anything else h2 wants to reply with, such as a PING ack.
+                with self.conn as connection:
+                    data = connection.data_to_send()
+                    if data:
+                        self.request.sendall(data)
+
                 for closed_id in set(stream_queues.keys()) - non_closed_streams:
                     self.logger.debug(f'({self.uid}) Stream {closed_id} is closed, removing queue')
                     del stream_queues[closed_id]
@@ -484,6 +500,18 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
             for stream_id, (thread, queue) in stream_queues.items():
                 queue.put(None)
                 thread.join()
+
+    def _open_stream_window(self, stream_id, size):
+        """Let the client send `size` more bytes of data on a stream."""
+        if not size:
+            return
+        with self.conn as connection:
+            try:
+                connection.increment_flow_control_window(size, stream_id)
+                self.request.sendall(connection.data_to_send())
+            except (OSError, ProtocolError):
+                # The stream or connection was already closed.
+                pass
 
     def _is_extended_connect_frame(self, frame):
         if not isinstance(frame, RequestReceived):
@@ -541,7 +569,9 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
                 h2response.write()
                 return
 
-            request_wrapper = _WebSocketRequest(stream_handler, h2response)
+            request_wrapper = _WebSocketRequest(
+                stream_handler, h2response,
+                lambda size: self._open_stream_window(stream_id, size))
 
             handshaker = WsH2Handshaker(request_wrapper, dispatcher)
             try:
@@ -587,13 +617,19 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
 
                 if isinstance(frame, DataReceived):
                     wfile.write(frame.data)
+                    # The data itself is acknowledged when the handler reads it, so that a slow
+                    # handler causes backpressure. Padding is never read.
+                    self._open_stream_window(stream_id, frame.flow_controlled_length - len(frame.data))
                     if frame.stream_ended:
-                        raise NotImplementedError("frame.stream_ended")
+                        break
                 elif frame is None or isinstance(frame, (StreamReset, StreamEnded, ConnectionTerminated)):
                     self.logger.error(f'({self.uid} - {stream_id}) Stream Reset, Thread Closing')
                     break
 
-        t.join()
+            # The handler may not have read everything yet, such as a Close frame that came with
+            # the end of the stream. Let it finish before closing the reading end.
+            wfile.close()
+            t.join()
 
     def _stream_ws_sub_thread(self, request, stream_handler, queue):
         dispatcher = request._dispatcher
@@ -623,24 +659,18 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
         can detect invalid requests before needing to read the rest of the frames.
         """
 
-        # The file-like pipe object that will be used to share data to request object if data is received
-        wfile = None
-        rfile = None
+        # The file-like object that will be used to share data to request object if data is received
+        body = None
         request = None
         response = None
         req_handler = None
 
         def cleanup():
-            # Try to close the files
+            # Try to close the file
             # Ignore any exception (e.g. if the file handle was already closed for some reason).
-            if rfile:
+            if body:
                 try:
-                    rfile.close()
-                except OSError:
-                    pass
-            if wfile:
-                try:
-                    wfile.close()
+                    body.close()
                 except OSError:
                     pass
 
@@ -655,10 +685,9 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
             if isinstance(frame, RequestReceived):
                 cleanup()
 
-                pipe_rfile, pipe_wfile = os.pipe()
-                (rfile, wfile) = os.fdopen(pipe_rfile, 'rb'), os.fdopen(pipe_wfile, 'wb')
+                body = _H2RequestBody()
 
-                stream_handler = H2HandlerCopy(self, frame, rfile)
+                stream_handler = H2HandlerCopy(self, frame, body)
 
                 stream_handler.server.rewriter.rewrite(stream_handler)
                 request = H2Request(stream_handler)
@@ -674,7 +703,9 @@ class Http2WebTestRequestHandler(BaseWebTestRequestHandler):
                     req_handler.handle_headers(frame, request, response)
 
             elif isinstance(frame, DataReceived):
-                wfile.write(frame.data)
+                body.write(frame.data)
+                if not frame.stream_ended:
+                    self._open_stream_window(stream_id, frame.flow_controlled_length)
 
                 if hasattr(req_handler, 'handle_data'):
                     req_handler.handle_data(frame, request, response)
@@ -744,6 +775,38 @@ class H2Headers(Dict[bytes, bytes]):
     # TODO This does not seem relevant for H2 headers, so using a dummy function for now
     def getallmatchingheaders(self, header):
         return ['dummy function']
+
+
+class _H2RequestBody:
+    """File-like object holding the body of an HTTP/2 request.
+
+    One thread both writes and reads it, so unlike a pipe it must never block.
+    """
+    # Bodies larger than this are moved from memory to disk.
+    max_buffer_size = 1024*1024
+
+    def __init__(self):
+        self._file = tempfile.SpooledTemporaryFile(max_size=self.max_buffer_size)
+        self._read_position = 0
+
+    def write(self, data):
+        self._file.seek(0, os.SEEK_END)
+        self._file.write(data)
+
+    def read(self, size=-1):
+        self._file.seek(self._read_position)
+        data = self._file.read(size)
+        self._read_position = self._file.tell()
+        return data
+
+    def readline(self, size=-1):
+        self._file.seek(self._read_position)
+        data = self._file.readline(size)
+        self._read_position = self._file.tell()
+        return data
+
+    def close(self):
+        self._file.close()
 
 
 class H2HandlerCopy:
@@ -1038,16 +1101,24 @@ class WebTestHttpd:
 
 
 class _WebSocketConnection:
-    def __init__(self, request_handler, response):
+    # How much a handler reads before the client is told that it can send more. Handlers read a few
+    # bytes at a time, and the stream's window is 65,535 bytes.
+    _window_update_size = 16384
+
+    def __init__(self, request_handler, response, open_window):
         """Mimic mod_python mp_conn.
 
         :param request_handler: A H2HandlerCopy instance.
 
         :param response: A H2Response instance.
+
+        :param open_window: Called with the number of bytes that the client can send again.
         """
 
         self._request_handler = request_handler
         self._response = response
+        self._open_window = open_window
+        self._unacknowledged = 0
 
         self.remote_addr = self._request_handler.client_address
 
@@ -1055,19 +1126,32 @@ class _WebSocketConnection:
         self._response.writer.write_data(data, False)
 
     def read(self, length):
-        return self._request_handler.rfile.read(length)
+        # A message can be larger than the window, so acknowledge it in parts.
+        data = bytearray()
+        while len(data) < length:
+            chunk = self._request_handler.rfile.read(min(length - len(data), self._window_update_size))
+            if not chunk:
+                break
+            data += chunk
+            self._unacknowledged += len(chunk)
+            if self._unacknowledged >= self._window_update_size:
+                self._open_window(self._unacknowledged)
+                self._unacknowledged = 0
+        return bytes(data)
 
 
 class _WebSocketRequest:
-    def __init__(self, request_handler, response):
+    def __init__(self, request_handler, response, open_window):
         """Mimic mod_python request.
 
         :param request_handler: A H2HandlerCopy instance.
 
         :param response: A H2Response instance.
+
+        :param open_window: See _WebSocketConnection.
         """
 
-        self.connection = _WebSocketConnection(request_handler, response)
+        self.connection = _WebSocketConnection(request_handler, response, open_window)
         self.protocol = "HTTP/2"
         self._response = response
 

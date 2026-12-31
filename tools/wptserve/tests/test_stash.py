@@ -154,3 +154,36 @@ def test_delayed_dict(add_cleanup):
 
     assert [queue.get(), queue.get()] == [False, False], (
         "both instances had valid locks")
+
+
+def test_take_removes_only_the_value_it_returns():
+    """A value stored while another take of its key is under way is not lost."""
+
+    class RacingDict(dict):
+        """Runs `after_read` once, right after the first call that reads."""
+        after_read = None
+
+        def _raced(self, value):
+            action, self.after_read = self.after_read, None
+            if action:
+                action()
+            return value
+
+        def get(self, *args):
+            return self._raced(super().get(*args))
+
+        def pop(self, *args):
+            return self._raced(super().pop(*args))
+
+    stash = Stash("/")
+    stash.data = RacingDict()
+    key = "7b4b4f2e-6d5c-4b0e-9d6e-0f7c3a5d2b10"
+    stash.put(key, "open")
+
+    def replace():
+        stash.take(key)
+        stash.put(key, "closed")
+
+    stash.data.after_read = replace
+    assert stash.take(key) == "open"
+    assert stash.take(key) == "closed"

@@ -20,10 +20,13 @@ promise_test(async t => {
   const wavURL = new URL(get_host_info().HTTP_REMOTE_ORIGIN +
                          '/fetch/range/resources/long-wav.py');
   await rc1.executeScript(
-      (wavURL) => {// Register pagehide handler to create a fetch request.
-                   addEventListener('pagehide', (wavURL) => {
-                     fetch(wavURL, {keepalive: true});
-                   })});
+      (wavURL) => {
+        // Register pagehide handler to create a fetch request.
+        addEventListener('pagehide', () => {
+          fetch(wavURL, {keepalive: true});
+        });
+      },
+      [wavURL.href]);
 
   // Check the BFCache result and the reported reasons.
   await assertBFCacheEligibility(rc1, /*shouldRestoreFromBFCache=*/ false);

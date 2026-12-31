@@ -2,8 +2,10 @@
 <meta charset="utf-8">
 <title>HTML Test: labelable elements</title>
 <link rel="author" title="Intel" href="http://www.intel.com/">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/forms.html#dom-lfe-labels">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/html/resources/common.js"></script>
 <div id="log"></div>
 <form style="display:none">
   <output id="testoutput"></output>
@@ -146,7 +148,7 @@ test(function() {
 }, "Check if the fieldset element can access 'labels'");
 
 test(function() {
-  assert_not_equals(document.getElementById("lbl9").control, document.getElementById("testlabel"));
+  assert_not_equals(document.getElementById("lbl10").control, document.getElementById("testlabel"));
   assert_equals(document.getElementById("lbl10").control, null, "A label element should not be labelable.");
 }, "Check if the label element is not a labelable element");
 
@@ -155,7 +157,7 @@ test(function() {
 }, "Check if the label element can access 'labels'");
 
 test(function() {
-  assert_not_equals(document.getElementById("lbl9").control, document.getElementById("testobject"));
+  assert_not_equals(document.getElementById("lbl11").control, document.getElementById("testobject"));
   assert_equals(document.getElementById("lbl11").control, null, "An object element should not be labelable.");
 }, "Check if the object element is not a labelable element");
 
@@ -164,11 +166,39 @@ test(function() {
 }, "Check if the object element can access 'labels'");
 
 test(function() {
-  assert_not_equals(document.getElementById("lbl9").control, document.getElementById("testimg"));
+  assert_not_equals(document.getElementById("lbl12").control, document.getElementById("testimg"));
   assert_equals(document.getElementById("lbl12").control, null, "An img element should not be labelable.");
 }, "Check if the img element is not a labelable element");
 
 test(function() {
-  assert_equals(document.getElementById("lbl9").labels, undefined);
+  assert_equals(document.getElementById("testimg").labels, undefined);
 }, "Check if the img element can access 'labels'");
+
+for (const tagName of HTML5_LABELABLE_ELEMENTS) {
+  test(t => {
+    const control = document.createElement(tagName);
+    control.id = `control-${tagName}`;
+    const implicitLabel = document.createElement("label");
+    const explicitLabel = document.createElement("label");
+    explicitLabel.htmlFor = control.id;
+    const container = document.createElement("div");
+    container.append(implicitLabel, explicitLabel);
+    document.body.append(container);
+    t.add_cleanup(() => container.remove());
+
+    const labels = control.labels;
+    assert_true(labels instanceof NodeList);
+    assert_array_equals(labels, [], "The control is in a separate tree");
+
+    implicitLabel.append(control);
+    assert_array_equals(labels, [implicitLabel, explicitLabel], "Both labels are associated");
+    assert_equals(control.labels, labels, "The getter returns the same NodeList");
+
+    container.prepend(explicitLabel);
+    assert_array_equals(labels, [explicitLabel, implicitLabel], "Labels follow tree order");
+
+    control.remove();
+    assert_array_equals(labels, [], "Removing the control breaks both associations");
+  }, `<${tagName}>.labels returns the same live NodeList as label associations change`);
+}
 </script>

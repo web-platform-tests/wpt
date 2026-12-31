@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Legacy -webkit- text-align values align inline and block children</title>
+<link rel="help" href="https://github.com/w3c/csswg-drafts/issues/10388">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  #container { width: 100px; }
+  #wrapper { position: relative; }
+  #block, #inline { width: 20px; height: 10px; }
+  #inline { display: inline-block; }
+</style>
+<div id="container">
+  <div id="wrapper">
+    <div id="block"></div>
+    <span id="inline"></span>
+  </div>
+</div>
+<script>
+const container = document.getElementById("container");
+const wrapper = document.getElementById("wrapper");
+const block = document.getElementById("block");
+const inline = document.getElementById("inline");
+
+function checkAlignment(blockOffset, inlineOffset = blockOffset) {
+  assert_equals(block.offsetLeft, blockOffset, "block child");
+  assert_equals(inline.offsetLeft, inlineOffset, "inline child");
+}
+
+for (const [align, offset] of [["left", 0], ["center", 40], ["right", 80]]) {
+  const value = "-webkit-" + align;
+  test(() => {
+    container.style.textAlign = value;
+    assert_equals(container.style.textAlign, value);
+    assert_equals(getComputedStyle(wrapper).textAlign, value);
+  }, `text-align: ${value} serializes and inherits as specified`);
+
+  for (const dir of ["ltr", "rtl"]) {
+    test(() => {
+      container.dir = dir;
+      container.style.textAlign = value;
+      checkAlignment(offset);
+    }, `Inherited text-align: ${value} aligns both children in ${dir}`);
+
+    test(t => {
+      t.add_cleanup(() => container.removeAttribute("align"));
+      container.dir = dir;
+      container.style.textAlign = "";
+      container.setAttribute("align", align);
+      checkAlignment(offset);
+    }, `div align="${align}" aligns both children in ${dir}`);
+  }
+}
+
+test(() => {
+  container.dir = "ltr";
+  container.style.textAlign = "-webkit-center";
+  wrapper.style.textAlign = "right";
+  checkAlignment(0, 80);
+}, "Overriding inherited -webkit-center with right only aligns inline content");
+</script>

@@ -1,0 +1,57 @@
+<!doctype html>
+<title>Node.compareDocumentPosition() and Attr nodes</title>
+<link rel=help href="https://dom.spec.whatwg.org/#dom-node-comparedocumentposition">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<script>
+"use strict";
+
+const IMPLEMENTATION_SPECIFIC_PRECEDING =
+  Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC |
+  Node.DOCUMENT_POSITION_PRECEDING;
+const IMPLEMENTATION_SPECIFIC_FOLLOWING =
+  Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC |
+  Node.DOCUMENT_POSITION_FOLLOWING;
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("id", "a");
+  element.setAttribute("class", "b");
+  const first = element.getAttributeNode("id");
+  const second = element.getAttributeNode("class");
+  assert_equals(first.compareDocumentPosition(second),
+                IMPLEMENTATION_SPECIFIC_PRECEDING);
+  assert_equals(second.compareDocumentPosition(first),
+                IMPLEMENTATION_SPECIFIC_FOLLOWING);
+}, "Attributes on the same element follow attribute list order");
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("id", "a");
+  const attribute = element.getAttributeNode("id");
+  const child = document.createTextNode("text");
+  element.appendChild(child);
+  assert_equals(attribute.compareDocumentPosition(child),
+                Node.DOCUMENT_POSITION_PRECEDING);
+  assert_equals(child.compareDocumentPosition(attribute),
+                Node.DOCUMENT_POSITION_FOLLOWING);
+}, "An element's attributes are preceding its children");
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("id", "a");
+  const attribute = element.getAttributeNode("id");
+  assert_equals(attribute.compareDocumentPosition(attribute), 0);
+}, "An attribute compared to itself");
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("id", "a");
+  const attribute = element.getAttributeNode("id");
+  assert_equals(attribute.compareDocumentPosition(element),
+                Node.DOCUMENT_POSITION_CONTAINS |
+                Node.DOCUMENT_POSITION_PRECEDING);
+  assert_equals(element.compareDocumentPosition(attribute),
+                IMPLEMENTATION_SPECIFIC_PRECEDING);
+}, "An attribute and its element");
+</script>

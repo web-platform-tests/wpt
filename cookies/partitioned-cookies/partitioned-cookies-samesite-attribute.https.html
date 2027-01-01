@@ -16,16 +16,7 @@
 </head>
 <body>
   <script>
-    document.body.onload = async () => {
-      const iframe = document.createElement("iframe");
-      iframe.src = new URL(
-        "resources/partitioned-cookies-samesite-attributes-embed.html",
-        get_host_info().HTTPS_NOTSAMESITE_ORIGIN + self.location.pathname,
-      );
-      document.body.appendChild(iframe);
-      await new Promise(r => iframe.onload = r);
-      await fetch_tests_from_window(iframe.contentWindow);
-    };
+    setup({ explicit_done: true });
 
     promise_test(async (t) => {
       t.add_cleanup(test_driver.delete_all_cookies);
@@ -55,5 +46,17 @@
       cookie = await test_driver.get_named_cookie("testNone");
       assert_equals(cookie["sameSite"], "None");
     }, "In top-level contexts, partitioned cookies can be set with all SameSite attributes.");
+
+    (async () => {
+      const iframe = document.createElement("iframe");
+      iframe.src = new URL(
+        "resources/partitioned-cookies-samesite-attributes-embed.html",
+        get_host_info().HTTPS_NOTSAMESITE_ORIGIN + self.location.pathname,
+      );
+      document.body.appendChild(iframe);
+      await new Promise(r => iframe.onload = r);
+      await fetch_tests_from_window(iframe.contentWindow);
+      done();
+    })();
   </script>
 </body>

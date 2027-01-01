@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>setAttribute() should do its Trusted Types check for the existing attribute it changes</title>
+<link rel="help" href="https://dom.spec.whatwg.org/#dom-element-setattribute">
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="support/namespaces.js"></script>
+<script src="support/passthroughpolicy.js"></script>
+<script>
+function createScriptWithXLinkHref() {
+  const script = document.createElementNS(NSURI_SVG, "script");
+  script.setAttributeNS(NSURI_XLINK, "xlink:href", passthroughpolicy.createScriptURL("trusted.js"));
+  return script;
+}
+
+test(() => {
+  const script = createScriptWithXLinkHref();
+  assert_throws_js(TypeError, () => script.setAttribute("xlink:href", "untrusted.js"));
+  assert_equals(script.attributes.length, 1);
+  assert_equals(script.getAttributeNS(NSURI_XLINK, "href"), "trusted.js");
+}, 'setAttribute("xlink:href", string) on an SVG script element with an XLink href attribute should throw');
+
+test(() => {
+  const script = createScriptWithXLinkHref();
+  script.setAttribute("xlink:href", passthroughpolicy.createScriptURL("other.js"));
+  assert_equals(script.attributes.length, 1);
+  assert_equals(script.getAttributeNS(NSURI_XLINK, "href"), "other.js");
+}, 'setAttribute("xlink:href", TrustedScriptURL) on an SVG script element with an XLink href attribute should change that attribute');
+
+test(() => {
+  // setAttribute() changes the first attribute whose qualified name matches, regardless of its
+  // namespace. As that attribute is not in the null namespace, it is not an event handler content
+  // attribute and does not require a TrustedScript.
+  const div = document.createElement("div");
+  div.setAttributeNS(NSURI_FOO, "onclick", "a");
+  div.setAttribute("onclick", "b");
+  assert_equals(div.attributes.length, 1);
+  assert_equals(div.getAttributeNS(NSURI_FOO, "onclick"), "b");
+}, 'setAttribute("onclick", string) on an element with an onclick attribute in a namespace should not require TrustedScript and change that attribute');
+</script>

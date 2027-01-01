@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>Node.compareDocumentPosition() with Attr nodes</title>
+<link rel=author title="Keith Cirkel" href="mailto:wpt@keithcirkel.co.uk">
+<link rel=help href="https://dom.spec.whatwg.org/#dom-node-comparedocumentposition">
+<script src=/resources/testharness.js></script>
+<script src=/resources/testharnessreport.js></script>
+<div id=parent a=1 b=2><span id=child c=3></span></div>
+<div id=sibling d=4></div>
+<script>
+"use strict";
+
+const {
+  DOCUMENT_POSITION_DISCONNECTED: DISCONNECTED,
+  DOCUMENT_POSITION_PRECEDING: PRECEDING,
+  DOCUMENT_POSITION_FOLLOWING: FOLLOWING,
+  DOCUMENT_POSITION_CONTAINS: CONTAINS,
+  DOCUMENT_POSITION_CONTAINED_BY: CONTAINED_BY,
+  DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC: IMPLEMENTATION_SPECIFIC,
+} = Node;
+
+const parent = document.getElementById("parent");
+const child = document.getElementById("child");
+const sibling = document.getElementById("sibling");
+const a = parent.getAttributeNode("a");
+const b = parent.getAttributeNode("b");
+const c = child.getAttributeNode("c");
+const d = sibling.getAttributeNode("d");
+
+function assertDisconnected(reference, other) {
+  const result = reference.compareDocumentPosition(other);
+  const reverse = other.compareDocumentPosition(reference);
+  for (const [r, label] of [[result, "result"], [reverse, "reverse result"]]) {
+    assert_equals(r & ~(PRECEDING | FOLLOWING), DISCONNECTED | IMPLEMENTATION_SPECIFIC,
+                  `${label} is disconnected and implementation-specific`);
+    assert_not_equals(Boolean(r & PRECEDING), Boolean(r & FOLLOWING),
+                      `${label} is exactly one of preceding or following`);
+  }
+  assert_not_equals(result & (PRECEDING | FOLLOWING), reverse & (PRECEDING | FOLLOWING),
+                    "results are consistent");
+}
+
+test(() => {
+  assert_equals(a.compareDocumentPosition(a), 0);
+}, "An attribute compared with itself returns zero");
+
+test(() => {
+  assert_equals(a.compareDocumentPosition(b), IMPLEMENTATION_SPECIFIC | FOLLOWING);
+  assert_equals(b.compareDocumentPosition(a), IMPLEMENTATION_SPECIFIC | PRECEDING);
+}, "Attributes of the same element are ordered by the element's attribute list");
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("x", "");
+  element.setAttribute("y", "");
+  const x = element.getAttributeNode("x");
+  const y = element.getAttributeNode("y");
+  assert_equals(x.compareDocumentPosition(y), IMPLEMENTATION_SPECIFIC | FOLLOWING, "before");
+  element.removeAttributeNode(x);
+  element.setAttributeNode(x);
+  assert_equals(x.compareDocumentPosition(y), IMPLEMENTATION_SPECIFIC | PRECEDING, "after re-adding x");
+  assert_equals(y.compareDocumentPosition(x), IMPLEMENTATION_SPECIFIC | FOLLOWING, "after re-adding x, reversed");
+}, "Attributes of the same element follow the attribute list order after it changes");
+
+test(() => {
+  assert_equals(parent.compareDocumentPosition(a), CONTAINED_BY | FOLLOWING);
+}, "An element contains its attribute");
+
+test(() => {
+  assert_equals(a.compareDocumentPosition(parent), CONTAINS | PRECEDING);
+}, "An attribute is contained by its element");
+
+test(() => {
+  assert_equals(document.compareDocumentPosition(a), CONTAINED_BY | FOLLOWING, "document");
+  assert_equals(document.body.compareDocumentPosition(c), CONTAINED_BY | FOLLOWING, "body");
+  assert_equals(parent.compareDocumentPosition(c), CONTAINED_BY | FOLLOWING, "parent");
+}, "An ancestor of an attribute's element contains the attribute");
+
+test(() => {
+  assert_equals(a.compareDocumentPosition(document), CONTAINS | PRECEDING, "document");
+  assert_equals(c.compareDocumentPosition(document.body), CONTAINS | PRECEDING, "body");
+  assert_equals(c.compareDocumentPosition(parent), CONTAINS | PRECEDING, "parent");
+}, "An attribute is contained by the ancestors of its element");
+
+test(() => {
+  assert_equals(child.compareDocumentPosition(a), PRECEDING);
+  assert_equals(a.compareDocumentPosition(child), FOLLOWING);
+}, "An attribute precedes the children of its element, without containing them");
+
+test(() => {
+  assert_equals(c.compareDocumentPosition(a), PRECEDING);
+  assert_equals(a.compareDocumentPosition(c), FOLLOWING);
+}, "An attribute precedes attributes of descendants of its element");
+
+test(() => {
+  assert_equals(d.compareDocumentPosition(c), PRECEDING, "attribute vs attribute");
+  assert_equals(c.compareDocumentPosition(d), FOLLOWING, "attribute vs attribute, reversed");
+  assert_equals(sibling.compareDocumentPosition(a), PRECEDING, "element vs attribute");
+  assert_equals(a.compareDocumentPosition(sibling), FOLLOWING, "attribute vs element");
+}, "Attributes of different elements are ordered by their elements' tree order");
+
+test(() => {
+  assert_equals(document.head.compareDocumentPosition(a), FOLLOWING);
+  assert_equals(a.compareDocumentPosition(document.head), PRECEDING);
+}, "An attribute follows elements preceding its element");
+
+test(() => {
+  const attr = document.createAttribute("x");
+  assertDisconnected(attr, parent);
+  assertDisconnected(attr, a);
+}, "An attribute without an element is disconnected from a connected node");
+
+test(() => {
+  assertDisconnected(document.createAttribute("x"), document.createAttribute("y"));
+}, "Attributes without an element are disconnected from each other");
+
+test(() => {
+  const element = document.createElement("div");
+  element.setAttribute("x", "");
+  const x = element.getAttributeNode("x");
+  assertDisconnected(x, a);
+  assertDisconnected(x, parent);
+}, "An attribute of an element in a different tree is disconnected");
+</script>

@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clipping a side wall that spans the perspective eye plane</title>
+<link rel="help" href="https://drafts.csswg.org/css-transforms-2/#processing-of-perspective-transformed-boxes">
+<link rel="match" href="perspective-side-wall-ref.html">
+<meta name="assert" content="Only the portion in front of the eye projects onto the rightmost 60 pixels.">
+<style>
+  body { margin: 0; background: white; }
+  #viewport {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    overflow: hidden;
+    perspective: 100px;
+  }
+  #world, #motion {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+  }
+  #world { transform: translateZ(100px); }
+  #wall {
+    position: absolute;
+    left: 0;
+    top: -150px;
+    width: 200px;
+    height: 500px;
+    background: green;
+    transform: translateX(40px) rotateY(90deg);
+  }
+</style>
+<div id="viewport">
+  <div id="world">
+    <div id="motion">
+      <div id="wall"></div>
+    </div>
+  </div>
+</div>

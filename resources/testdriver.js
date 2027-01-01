@@ -1003,6 +1003,36 @@
              */
             emulation: {
                 /**
+                 * Emulates forced colors mode with the given theme for the
+                 * specified browsing contexts.
+                 * Matches the `emulation.setForcedColorsModeThemeOverride
+                 * <https://w3c.github.io/webdriver-bidi/#command-emulation-setForcedColorsModeThemeOverride>`_
+                 * WebDriver BiDi command.
+                 *
+                 * @example
+                 * await test_driver.bidi.emulation.set_forced_colors_mode_theme_override({
+                 *     theme: "dark"
+                 * });
+                 *
+                 * @param {object} params - Parameters for the command.
+                 * @param {null|string} [params.theme] - The forced colors
+                 * mode theme to emulate, either "light" or "dark". If null or
+                 * omitted, the override will be removed.
+                 * @param {null|Array.<(Context)>} [params.contexts] The
+                 * optional contexts parameter specifies which browsing contexts
+                 * to set the forced colors mode theme override on. It should
+                 * be either an array of Context objects (window or browsing
+                 * context id), or null. If null or omitted, the override will
+                 * be set on the current browsing context.
+                 * @returns {Promise<void>} Resolves when the forced colors
+                 * mode theme override is successfully set.
+                 */
+                set_forced_colors_mode_theme_override: function (params) {
+                    assertBidiIsEnabled();
+                    return window.test_driver_internal.bidi.emulation.set_forced_colors_mode_theme_override(
+                        params);
+                },
+                /**
                  * Overrides the geolocation coordinates for the specified
                  * browsing contexts.
                  * Matches the `emulation.setGeolocationOverride
@@ -2882,6 +2912,10 @@
                 },
             },
             emulation: {
+                set_forced_colors_mode_theme_override: function (params) {
+                    throw new Error(
+                        "bidi.emulation.set_forced_colors_mode_theme_override is not implemented by testdriver-vendor.js");
+                },
                 set_geolocation_override: function (params) {
                     throw new Error(
                         "bidi.emulation.set_geolocation_override is not implemented by testdriver-vendor.js");

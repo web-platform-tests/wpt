@@ -353,6 +353,7 @@ The module provides access to [Web Bluetooth](https://webbluetoothcg.github.io/w
 Emulation of browser APIs via [WebDriver BiDi Emulation](https://www.w3.org/TR/webdriver-bidi/#module-emulation).
 
 ```eval_rst
+.. js:autofunction:: test_driver.bidi.emulation.set_forced_colors_mode_theme_override
 .. js:autofunction:: test_driver.bidi.emulation.set_geolocation_override
 .. js:autofunction:: test_driver.bidi.emulation.set_locale_override
 .. js:autofunction:: test_driver.bidi.emulation.set_media_features_override

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Row flex item accounts for space lost to a column break</title>
+<link rel="help" href="https://drafts.csswg.org/css-flexbox-1/#pagination">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  .multicol { columns: 2; column-fill: auto; height: 100px; }
+  #item { width: 100px; line-height: 20px; }
+  .atomic { contain: size; }
+</style>
+<div class="multicol">
+  <div style="display: flex">
+    <div id="item">
+      <div style="min-height: 100%">
+        <div class="atomic" style="height: 61px"></div>
+        <div class="atomic" style="height: 40px"></div>
+        x
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+test(() => {
+  const fragments = document.getElementById('item').getClientRects();
+  assert_equals(fragments.length, 2);
+  assert_equals(fragments[1].height, 60, '40px block and 20px line');
+}, 'Auto-height row flex item with a percentage min-height descendant');
+</script>

@@ -405,6 +405,12 @@ class NonTestFileInWebFeaturesFile(Rule):
     """)
 
 
+class InvalidTest262WebFeaturesManifest(Rule):
+    name = "INVALID-TEST262-WEB-FEATURES-MANIFEST"
+    description = "The Test262 web-features manifest is invalid: %s"
+    to_fix = "Rerun the Test262 sync rather than editing the manifest by hand"
+
+
 EXTENSIONS = {
     "html": [".html", ".htm"],
     "xhtml": [".xht", ".xhtml"],

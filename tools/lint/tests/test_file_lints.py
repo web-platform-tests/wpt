@@ -1595,3 +1595,38 @@ def test_python_metadata(input, error):
         ]
     else:
         assert errors == []
+
+
+@pytest.mark.parametrize("contents,expected_errors", [
+    (b'{"version": 1, "data": {"array": ["test/a.js"]}}', []),
+    (b'{"version": 1, "data": {"array": ["test/missing.js"]}}', [
+        ("INVALID-TEST262-WEB-FEATURES-MANIFEST",
+         "The Test262 web-features manifest is invalid: array lists a missing test: test/missing.js",
+         os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json"),
+         None),
+    ]),
+    (b'{"version": 2, "data": {}}', [
+        ("INVALID-TEST262-WEB-FEATURES-MANIFEST",
+         "The Test262 web-features manifest is invalid: Expected a manifest object with version 1",
+         os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json"),
+         None),
+    ]),
+])
+def test_test262_web_features_manifest(tmp_path, contents, expected_errors):
+    test262_root = tmp_path / "third_party" / "test262"
+    (test262_root / "test").mkdir(parents=True)
+    (test262_root / "test" / "a.js").write_text("")
+    path = os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json")
+
+    errors = check_file_contents(str(tmp_path), path, io.BytesIO(contents))
+    check_errors(errors)
+
+    assert errors == expected_errors
+
+
+def test_test262_web_features_manifest_not_json(tmp_path):
+    path = os.path.join("third_party", "test262", "WEB_FEATURES_MANIFEST.json")
+    errors = check_file_contents(str(tmp_path), path, io.BytesIO(b"not json"))
+    check_errors(errors)
+
+    assert [error[0] for error in errors] == ["INVALID-TEST262-WEB-FEATURES-MANIFEST"]

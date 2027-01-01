@@ -31,6 +31,7 @@ from ..metadata.yaml.load import load_data_to_dict
 from ..metadata.meta.schema import META_YML_FILENAME, MetaFile
 from ..metadata.webfeatures.schema import (WEB_FEATURES_YML_FILENAME, WebFeaturesFile,
                                           FeatureFile)
+from ..web_features.test262 import TEST262_DIR, TEST262_WEB_FEATURES_MANIFEST, validate_manifest
 
 # The Ignorelist is a two level dictionary. The top level is indexed by
 # error names (e.g. 'TRAILING WHITESPACE'). Each of those then has a map of
@@ -836,6 +837,17 @@ def check_web_features_file(repo_root: Text, path: Text, f: IO[bytes]) -> List[r
     return errors
 
 
+def check_test262_web_features_manifest(repo_root: Text, path: Text, f: IO[bytes]) -> List[rules.Error]:
+    if os.path.normpath(path) != TEST262_WEB_FEATURES_MANIFEST:
+        return []
+    try:
+        manifest = json.load(f)
+    except ValueError as e:
+        return [rules.InvalidTest262WebFeaturesManifest.error(path, (str(e),))]
+    return [rules.InvalidTest262WebFeaturesManifest.error(path, (error,))
+            for error in validate_manifest(manifest, os.path.join(repo_root, TEST262_DIR))]
+
+
 def check_path(repo_root: Text, path: Text) -> List[rules.Error]:
     """
     Runs lints that check the file path.
@@ -1067,8 +1079,14 @@ def lint(repo_root: Text,
     with open(os.path.join(repo_root, "lint.ignore")) as f:
         ignorelist, skipped_files = parse_ignorelist(f)
 
+    # The Test262 web-features manifest is linted even when lint.ignore skips it (it
+    # skips all of third_party/), because the web-features manifest build depends on
+    # it. An explicit --ignore-glob still applies.
+    skipped_manifest_files = {file_match for file_match in skipped_files
+                              if not fnmatch.fnmatch(TEST262_WEB_FEATURES_MANIFEST, file_match)}
     if ignore_glob:
         skipped_files |= set(ignore_glob)
+        skipped_manifest_files |= set(ignore_glob)
 
     output_errors = {"json": output_errors_json,
                      "markdown": output_errors_markdown,
@@ -1108,7 +1126,11 @@ def lint(repo_root: Text,
             skip.add(path)
             continue
 
-        if any(fnmatch.fnmatch(path, file_match) for file_match in skipped_files):
+        if os.path.normpath(path) == TEST262_WEB_FEATURES_MANIFEST:
+            file_matches = skipped_manifest_files
+        else:
+            file_matches = skipped_files
+        if any(fnmatch.fnmatch(path, file_match) for file_match in file_matches):
             skip.add(path)
             continue
 
@@ -1159,7 +1181,8 @@ path_lints = [check_file_type, check_path_length, check_worker_collision, check_
               check_mojom_js, check_tentative_directories, check_gitignore_file,
               check_web_features_file_path]
 file_lints = [check_regexp_line, check_parsed, check_python_ast, check_script_metadata,
-              check_ahem_system_font, check_meta_file, check_web_features_file]
+              check_ahem_system_font, check_meta_file, check_web_features_file,
+              check_test262_web_features_manifest]
 
 
 def all_paths_lints() -> Any:

@@ -14,12 +14,25 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: wpt
+      - name: Find the latest Test262 commit with a published web-features manifest
+        id: test262
+        run: wpt/tools/ci/find-test262-commit.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Checkout Test262 repo
+        if: steps.test262.outputs.skip != 'true'
         uses: actions/checkout@v7
         with:
           repository: tc39/test262
+          ref: ${{ steps.test262.outputs.sha }}
           path: test262-spec
+      - name: Set up Python
+        if: steps.test262.outputs.skip != 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - name: Copy Test262 tests to WPT and Create PR
+        if: steps.test262.outputs.skip != 'true'
         run: wpt/tools/ci/update-test262.sh --push $(pwd)/test262-spec
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

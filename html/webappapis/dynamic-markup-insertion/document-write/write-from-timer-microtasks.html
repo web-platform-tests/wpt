@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>document.write() called from a timer does not perform a microtask checkpoint</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/#scriptEndTag">
+<link rel=help href="https://html.spec.whatwg.org/multipage/#create-an-element-for-the-token">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script>
+function loadFrame(t) {
+  return new Promise(resolve => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    t.add_cleanup(() => frame.remove());
+    frame.addEventListener("load", () => resolve(frame), { once: true });
+    frame.src = "/common/blank.html";
+  });
+}
+
+// Runs callback from a timer task rather than from a microtask, as a microtask checkpoint is a
+// no-op while a microtask is running.
+function fromTimer(t, callback) {
+  return new Promise(resolve => t.step_timeout(() => resolve(callback()), 0));
+}
+
+promise_test(async t => {
+  const frame = await loadFrame(t);
+  const log = [];
+  window.log = log;
+  await fromTimer(t, () => {
+    const doc = frame.contentDocument;
+    doc.open();
+    Promise.resolve().then(() => log.push("microtask"));
+    log.push("before write");
+    doc.write("<script>parent.log.push('script');<\/script>");
+    log.push("after write");
+    doc.close();
+  });
+  assert_array_equals(log, ["before write", "script", "after write", "microtask"]);
+}, "Writing an inline script");
+
+promise_test(async t => {
+  const frame = await loadFrame(t);
+  const log = [];
+  window.log = log;
+  await fromTimer(t, () => {
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write("<script>customElements.define('x-element', class extends HTMLElement { " +
+              "constructor() { super(); parent.log.push('constructor'); } });<\/script>");
+    Promise.resolve().then(() => log.push("microtask"));
+    log.push("before write");
+    doc.write("<x-element></x-element>");
+    log.push("after write");
+    doc.close();
+  });
+  assert_array_equals(log, ["before write", "constructor", "after write", "microtask"]);
+}, "Writing a custom element");
+</script>

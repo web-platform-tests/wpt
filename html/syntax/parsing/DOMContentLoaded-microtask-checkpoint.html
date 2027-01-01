@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset=utf-8>
+<title>The end: microtasks queued during parsing run before DOMContentLoaded</title>
+<link rel=help href="https://html.spec.whatwg.org/multipage/#the-end">
+<link rel=help href="https://github.com/whatwg/html/pull/13361">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<div id="log"></div>
+<script>
+const t = async_test("A mutation record for an element parsed after the last script is " +
+                     "delivered before DOMContentLoaded is dispatched");
+let observedParagraph = false;
+new MutationObserver(records => {
+  for (const record of records) {
+    for (const node of record.addedNodes) {
+      if (node.localName === "p") {
+        observedParagraph = true;
+      }
+    }
+  }
+}).observe(document.body, { childList: true });
+document.addEventListener("DOMContentLoaded", t.step_func_done(() => {
+  assert_true(observedParagraph);
+}));
+</script>
+<p>Parsed after the last script.</p>

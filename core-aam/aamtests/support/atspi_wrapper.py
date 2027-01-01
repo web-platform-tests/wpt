@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Any, Callable, Optional, List, Dict
+from __future__ import annotations
+from typing import Any, Callable, Optional, List, Dict, TypedDict
 
 import gi
 
@@ -7,6 +8,11 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
 from .api_wrapper import ApiWrapper
+
+
+class HeaderCellIds(TypedDict):
+    row: List[str]
+    column: List[str]
 
 # The roles browsers use for the root of a web document.
 DOCUMENT_ROLES = [Atspi.Role.DOCUMENT_WEB, Atspi.Role.DOCUMENT_FRAME]
@@ -25,6 +31,14 @@ class AtspiWrapper(ApiWrapper[Atspi.Accessible, Atspi.Event]):
     def __getattr__(self, name: str) -> Any:
         return getattr(Atspi, name)
 
+    def get_attribute(self, node: Atspi.Accessible, name: str) -> Optional[str]:
+        """Return the given attribute of the node, or None if it has none."""
+        return Atspi.Accessible.get_attributes(node).get(name)
+
+    def get_dom_id(self, node: Atspi.Accessible) -> Optional[str]:
+        """Return the DOM id of the given node, or None if it has none."""
+        return self.get_attribute(node, "id")
+
     def get_relations_dictionary_helper(
         self, node: Atspi.Accessible
     ) -> Dict[str, List[str]]:
@@ -40,10 +54,66 @@ class AtspiWrapper(ApiWrapper[Atspi.Accessible, Atspi.Event]):
 
             for i in range(num_targets):
                 target = relation.get_target(i)
-                attributes = Atspi.Accessible.get_attributes(target)
-                relations_dict[name].append(attributes.get("id", "[unknown id]"))
+                relations_dict[name].append(self.get_dom_id(target) or "[unknown id]")
 
         return relations_dict
+
+    def assert_aria_details_relations(
+        self,
+        source_nodes: List[Atspi.Accessible],
+        details_node: Atspi.Accessible,
+    ) -> None:
+        """Assert the complete aria-details relation mapping between the source and details nodes.
+
+        This helper asserts a many-to-one mapping i.e, every source node must
+        expose RELATION_DETAILS pointing to only the details node. The details node
+        must expose RELATION_DETAILS_FOR pointing exactly to all source nodes.
+
+        Spec: https://w3c.github.io/aria/core-aam/#ariaDetails
+        Relation: RELATION_DETAILS: points to accessible nodes matching IDREFs,
+        if the referenced objects are in the accessibility tree.
+        Reverse Relation: RELATION_DETAILS_FOR: points to element.
+
+        :param source_nodes: Nodes expected to expose the forward relation.
+        :param details_node: Node expected to be the endpoint of the forward
+            relations and to expose the reverse relation.
+        """
+        details_id = self.get_dom_id(details_node)
+        source_ids = [self.get_dom_id(node) for node in source_nodes]
+
+        for source_node in source_nodes:
+            relations = self.get_relations_dictionary_helper(source_node)
+            assert "RELATION_DETAILS" in relations
+            assert relations["RELATION_DETAILS"] == [details_id]
+
+        reverse_relations = self.get_relations_dictionary_helper(details_node)
+        assert "RELATION_DETAILS_FOR" in reverse_relations
+        assert sorted(reverse_relations["RELATION_DETAILS_FOR"]) == sorted(source_ids)
+
+    def assert_no_aria_details_relation(self, node: Atspi.Accessible) -> None:
+        """Assert that the given node has no aria-details relation mapping.
+
+        Spec: https://w3c.github.io/aria/core-aam/#ariaDetails
+        Relation: RELATION_DETAILS: points to accessible nodes matching IDREFs,
+        if the referenced objects are in the accessibility tree.
+        """
+        relations = self.get_relations_dictionary_helper(node)
+        assert "RELATION_DETAILS" not in relations
+
+    def get_header_cell_ids(self, cell: Atspi.Accessible) -> HeaderCellIds:
+        """Return the DOM ids of the header cells of the given cell."""
+        cell_iface = self.Accessible.get_table_cell(cell)
+        assert cell_iface is not None
+        header_ids: HeaderCellIds = {"row": [], "column": []}
+        for header in self.TableCell.get_row_header_cells(cell_iface) or []:
+            header_id = self.get_dom_id(header)
+            if header_id:
+                header_ids["row"].append(header_id)
+        for header in self.TableCell.get_column_header_cells(cell_iface) or []:
+            header_id = self.get_dom_id(header)
+            if header_id:
+                header_ids["column"].append(header_id)
+        return header_ids
 
     def get_interface(self, node, interface_name):
         """ Retrieves an interface object based on the provided name.
@@ -73,6 +143,38 @@ class AtspiWrapper(ApiWrapper[Atspi.Accessible, Atspi.Event]):
         """
         state_list = Atspi.Accessible.get_state_set(node).get_states()
         return [state.value_name.removeprefix("ATSPI_") for state in state_list]
+
+    def assert_aria_expanded_true(self, node: Atspi.Accessible) -> None:
+        """Assert that the given node has the aria-expanded=true mapping.
+
+        Spec: https://w3c.github.io/aria/core-aam/#ariaExpandedTrue
+        State: STATE_EXPANDABLE
+        State: STATE_EXPANDED
+        """
+        states = self.get_state_list_helper(node)
+        assert "STATE_EXPANDABLE" in states
+        assert "STATE_EXPANDED" in states
+
+    def assert_aria_expanded_false(self, node: Atspi.Accessible) -> None:
+        """Assert that the given node has the aria-expanded=false mapping.
+
+        Spec: https://w3c.github.io/aria/core-aam/#ariaExpandedFalse
+        State: STATE_EXPANDABLE
+        State: STATE_EXPANDED not exposed
+        """
+        states = self.get_state_list_helper(node)
+        assert "STATE_EXPANDABLE" in states
+        assert "STATE_EXPANDED" not in states
+
+    def assert_aria_expanded_undefined(self, node: Atspi.Accessible) -> None:
+        """Assert that the given node has the aria-expanded=undefined mapping.
+
+        Spec: https://w3c.github.io/aria/core-aam/#ariaExpandedUndefined
+        ATK / AT-SPI: Not mapped
+        """
+        states = self.get_state_list_helper(node)
+        assert "STATE_EXPANDABLE" not in states
+        assert "STATE_EXPANDED" not in states
 
     def _find_browser(self) -> Optional[Atspi.Accessible]:
         if self.pid and self.pid != 0:
@@ -252,8 +354,7 @@ class AtspiWrapper(ApiWrapper[Atspi.Accessible, Atspi.Event]):
         matched: List[Atspi.Event] = []
 
         def callback(event: Atspi.Event) -> None:
-            attributes = Atspi.Accessible.get_attributes(event.source)
-            if attributes.get("id") != dom_id:
+            if self.get_dom_id(event.source) != dom_id:
                 return
             matched.append(event)
 
@@ -278,3 +379,38 @@ class AtspiWrapper(ApiWrapper[Atspi.Accessible, Atspi.Event]):
             )
         finally:
             listener.deregister(event_name)
+
+    def expect_events(
+        self, event_names: List[str], minimum: int, action: Callable[[], None]
+    ) -> List[Atspi.Event]:
+        """See `ApiWrapper.expect_events()`."""
+        events: List[Atspi.Event] = []
+
+        def callback(event: Atspi.Event) -> None:
+            events.append(event)
+
+        listener = Atspi.EventListener.new(callback)
+
+        for event_name in event_names:
+            listener.register(event_name)
+
+        try:
+            # Main loop context.
+            context = GLib.MainContext.default()
+
+            def get_events() -> Optional[List[Atspi.Event]]:
+                # Check if events are ready to be processed.
+                while context.iteration(False):
+                    pass
+
+                return events if len(events) >= minimum else None
+
+            action()
+
+            return self._poll_for(
+                get_events,
+                f"Timed out waiting for at least {minimum} AT-SPI event(s)'"
+            )
+        finally:
+            for event_name in event_names:
+                listener.deregister(event_name)

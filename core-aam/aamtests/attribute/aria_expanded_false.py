@@ -5,13 +5,8 @@ TEST_HTML = "<div role='button' id='test' aria-expanded='false'>content</div>"
 def test_atspi(atspi, session, inline):
     session.url = inline(TEST_HTML)
 
-    # Spec:
-    # State: STATE_EXPANDABLE
-    # State: STATE_EXPANDED: not exposed
-
     node = atspi.find_node("test", session.url)
-    assert "STATE_EXPANDABLE" in atspi.get_state_list_helper(node)
-    assert "STATE_EXPANDED" not in atspi.get_state_list_helper(node)
+    atspi.assert_aria_expanded_false(node)
 
 # def test_axapi(axapi, session, inline):
 #     session.url = inline(TEST_HTML)

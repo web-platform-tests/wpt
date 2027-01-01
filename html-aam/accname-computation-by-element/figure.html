@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <title>Accname computation tests for &lt;figure&gt;</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#figure-element-accessible-name-computation">
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
   <script src="/resources/testdriver.js"></script>
@@ -14,6 +15,25 @@
 </head>
 
 <body>
+  <p>Tests the accName for elements defined in <a href="https://w3c.github.io/html-aam/#accessible-name-and-description-computation">HTML-AAM: Accessible Name Computations By HTML Element</a>.
+    These tests are meant to show whether an element returns a name per the naming mechanism used. See <a href="https://wpt.fyi/results/accname">wpt: accname</a> for expanded accName testing.</p>
+
+  <h2>figure element</h2>
+  <figure data-testname="figure no name" data-expectedlabel="" class="ex">x</figure>
+
+  <figure data-testname="figure aria-label" aria-label="label" data-expectedlabel="label" class="ex">x</figure>
+  <figure data-testname="figure aria-labelledby" aria-labelledby="labelledby" data-expectedlabel="labelledby" class="ex">x</figure>
+  <figure data-testname="figure title" title="title" data-expectedlabel="title" class="ex">x</figure>
+
+  <figure data-testname="figure aria-labelledby vs aria-label vs title" aria-labelledby="labelledby" aria-label="label" title="title" data-expectedlabel="labelledby" class="ex">x</figure>
+  <figure data-testname="figure aria-labelledby vs aria-label" aria-labelledby="labelledby" aria-label="label" data-expectedlabel="labelledby" class="ex">x</figure>
+
+  <figure data-testname="figure aria-labelledby vs title" aria-labelledby="labelledby" title="title" data-expectedlabel="labelledby" class="ex">x</figure>
+  <figure data-testname="figure aria-label vs title" aria-label="label" title="title" data-expectedlabel="label" class="ex">x</figure>
+
+  <!-- element to reference for aria-labelledby tests -->
+  <div id="labelledby">labelledby</div>
+
   <script>
     const testConfig = {
       urlSpec: 'https://www.w3.org/TR/html-aam-1.0/#figure-element-accessible-name-computation',
@@ -30,6 +50,7 @@
     }
     HtmlAamAccnameUtils.buildNameComputationTests(testConfig);
     AriaUtils.verifyLabelsBySelector(".ex-label");
+    AriaUtils.verifyLabelsBySelector(".ex");
   </script>
 </body>
 

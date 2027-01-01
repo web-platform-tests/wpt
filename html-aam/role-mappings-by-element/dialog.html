@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <title>HTML-AAM Role Verification Tests: dialog</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-dialog">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tests the computedrole mappings defined in <a href="https://w3c.github.io/html-aam/">HTML-AAM</a>. Most test names correspond to a unique ID defined in the spec.</p>
+
+<!-- todo: dialog(modal) -> needs to be tested in a separate file so background inertness won't break the other tests  -->
+<dialog open data-testname="el-dialog-non-modal" data-expectedrole="dialog" class="ex">x</dialog>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

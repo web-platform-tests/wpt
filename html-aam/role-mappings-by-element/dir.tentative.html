@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+  <title>Tentative: HTML-AAM Role Verification Tests: dir (obsolete)</title>
+  <link rel="help" href="https://w3c.github.io/html-aam/#el-dir">
+  <script src="/resources/testharness.js"></script>
+  <script src="/resources/testharnessreport.js"></script>
+  <script src="/resources/testdriver.js"></script>
+  <script src="/resources/testdriver-vendor.js"></script>
+  <script src="/resources/testdriver-actions.js"></script>
+  <script src="/wai-aria/scripts/aria-utils.js"></script>
+</head>
+<body>
+
+<p>Tentative test for the expected role mappings of the obsolete <code>dir</code> element.
+  The computedrole mappings are defined in <a href="https://w3c.github.io/html-aam/">HTML-AAM</a>.</p>
+
+<p>When this test is no longer considered tentative, rename this file to dir.html.</p>
+
+<dir data-testname="el-dir" data-expectedrole="list" class="ex"><li>x</li><li>x</li></dir>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<meta charset="utf-8">
+<title>COLRv1 foreground palette paints with the text color</title>
+<link rel="author" title="Sergey Rubanov" href="mailto:chi187@gmail.com">
+<link rel="help" href="https://drafts.csswg.org/css-fonts-4/#glyph-color">
+<link rel="match" href="colrv1-foreground-color-ref.html">
+<meta name="fuzzy" content="maxDifference=0-32;totalPixels=0-800">
+<meta name="assert" content="A COLRv1 glyph that uses the foreground color palette entry paints with the element's used color.">
+<style>
+@font-face {
+  font-family: "COLRv1ClipTest";
+  src: url("resources/colrv1-clip-test.ttf");
+}
+html {
+  background: white;
+}
+body {
+  margin: 0;
+}
+.box {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 100px;
+  height: 100px;
+  font-family: "COLRv1ClipTest";
+  font-size: 100px;
+  line-height: 100px;
+  color: rgb(0, 128, 0);
+}
+</style>
+<div class="box">B</div>
+<script>
+document.fonts.ready.then(() => {
+  document.documentElement.classList.remove("reftest-wait");
+});
+</script>
+</html>

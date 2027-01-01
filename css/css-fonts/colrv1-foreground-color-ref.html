@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<meta charset="utf-8">
+<title>COLRv1 foreground palette paints with the text color (reference)</title>
+<link rel="author" title="Sergey Rubanov" href="mailto:chi187@gmail.com">
+<link rel="help" href="https://drafts.csswg.org/css-fonts-4/#glyph-color">
+<meta name="assert" content="Reference: the same L outline in the text color, drawn with CSS boxes.">
+<style>
+html {
+  background: white;
+}
+body {
+  margin: 0;
+}
+.box {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: 100px;
+  height: 100px;
+}
+.vbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 80px;
+  background: rgb(0, 128, 0);
+}
+.hbar {
+  position: absolute;
+  left: 30px;
+  top: 50px;
+  width: 70px;
+  height: 30px;
+  background: rgb(0, 128, 0);
+}
+</style>
+<div class="box"><div class="vbar"></div><div class="hbar"></div></div>
+</html>

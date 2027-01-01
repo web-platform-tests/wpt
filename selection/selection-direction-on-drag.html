@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Selection direction follows the order of a pointer drag</title>
+<link rel="help" href="https://w3c.github.io/selection-api/#dfn-direction">
+<link rel="help" href="https://w3c.github.io/selection-api/#user-interactions">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<style>
+  .sample {
+    font: 40px/1.5 monospace;
+    width: max-content;
+  }
+</style>
+<div id="backward" class="sample">abcd</div>
+<div id="forward" class="sample">abcd</div>
+<script>
+"use strict";
+
+for (const [direction, anchor, focus] of [["backward", 3, 1], ["forward", 1, 3]]) {
+  promise_test(async t => {
+    const sample = document.getElementById(direction);
+    const selection = getSelection();
+    t.add_cleanup(() => selection.removeAllRanges());
+
+    const rect = sample.getBoundingClientRect();
+    const x = offset => Math.round(rect.left + rect.width * offset / 4);
+    const y = Math.round(rect.top + rect.height / 2);
+    await new test_driver.Actions()
+      .pointerMove(x(anchor), y)
+      .pointerDown()
+      .pointerMove(x(focus), y)
+      .pointerUp()
+      .send();
+
+    assert_equals(selection.toString(), "bc");
+    const range = selection.getRangeAt(0);
+    assert_equals(range.startOffset, 1, "Range start");
+    assert_equals(range.endOffset, 3, "Range end");
+    assert_equals(selection.direction, direction);
+    assert_equals(selection.anchorNode, sample.firstChild);
+    assert_equals(selection.anchorOffset, anchor);
+    assert_equals(selection.focusNode, sample.firstChild);
+    assert_equals(selection.focusOffset, focus);
+  }, `Dragging from offset ${anchor} to ${focus} selects bc with direction ${direction}`);
+}
+</script>

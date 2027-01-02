@@ -5,7 +5,7 @@
 <link rel="help" href="https://drafts.csswg.org/css-overflow-4/#line-clamp">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <link rel="match" href="/css/reference/ref-filled-green-100px-square.xht">
-<meta name="assert" content="The block overflow ellipsis must not be included in the ::first-line pseudoelement of a child of the line-clamp container.">
+<meta name="assert" content="The block overflow ellipsis must not be included in the ::first-letter pseudoelement of a child of the line-clamp container.">
 <style>
 .relative {
   position: relative;
@@ -25,7 +25,7 @@
 .clamp {
   line-clamp: 3;
   color: green;
-  max-width: 100px;
+  max-width: 40px;
 }
 .child::first-letter, .red {
   color: red;
@@ -42,8 +42,8 @@
     XXXX
     <div class="child">
       <span class="red">
-        XXXXXXXXXXXXX<br>
-        XXXXXXXXXXXXX
+        X<br>
+        XX
       </span>
     </div>
   </div>

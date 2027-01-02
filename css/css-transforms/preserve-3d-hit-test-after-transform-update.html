@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hit testing after independent updates to nested 3D transforms</title>
+<link rel="help" href="https://drafts.csswg.org/cssom-view/#dom-document-elementfrompoint">
+<link rel="help" href="https://drafts.csswg.org/css-transforms-2/#3d-rendering-contexts">
+<link rel="help" href="https://drafts.csswg.org/css-ui-4/#pointer-events-control">
+<meta name="assert" content="The same viewport point hits different boxes after a translation, a parent rotation and restoration.">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { margin: 0; }
+  #viewport {
+    position: relative;
+    width: 400px;
+    height: 320px;
+    perspective: 200px;
+    overflow: hidden;
+  }
+  #world, #rotation, #scene, #translation {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    pointer-events: none;
+  }
+  #world { transform: translateZ(200px); }
+  #north, #east {
+    position: absolute;
+    left: 160px;
+    top: 120px;
+    width: 80px;
+    height: 80px;
+    pointer-events: auto;
+  }
+  #north { transform: translateZ(-200px); }
+  #east { transform: translateX(200px) rotateY(-90deg); }
+</style>
+<div id="viewport">
+  <div id="world">
+    <div id="rotation">
+      <div id="scene">
+        <div id="translation">
+          <div id="north"></div>
+          <div id="east"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+promise_test(async () => {
+  const turn = document.getElementById("rotation");
+  const shift = document.getElementById("translation");
+  async function check(id, pose) {
+    const expected = document.getElementById(id);
+    assert_equals(document.elementFromPoint(200, 160), expected, pose + " immediately");
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    assert_equals(document.elementFromPoint(200, 160), expected, pose + " after rendering");
+  }
+
+  await check("north", "Initial");
+  // North now spans x = 100..180. East is still off the center ray.
+  shift.style.transform = "translateX(-60px)";
+  await check("viewport", "Translated");
+  // The outer turn maps east's center from (140, 0, 0) to (0, 0, -140).
+  turn.style.transform = "rotateY(90deg)";
+  await check("east", "Translated and turned");
+  turn.style.transform = "none";
+  shift.style.transform = "none";
+  await check("north", "Restored");
+}, "A fixed point follows the accumulated 3D transform after each pose update");
+</script>

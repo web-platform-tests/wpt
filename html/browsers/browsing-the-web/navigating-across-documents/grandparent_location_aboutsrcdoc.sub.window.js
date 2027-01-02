@@ -40,12 +40,10 @@ function run_test(cross_origin, same_doc, sandbox, name) {
             // The result for same_doc is the same whether cross_origin is set
             // or not.
             assert_equals(e.data, "about:srcdoc#the_anchor");
-          } else if (cross_origin) {
+          } else {
             assert_true(e.data instanceof DOMException,
                         "should get an exception");
             assert_equals(e.data.name, "SecurityError");
-          } else {
-            assert_equals(e.data, "about:srcdoc");
           }
           resolve();
         }

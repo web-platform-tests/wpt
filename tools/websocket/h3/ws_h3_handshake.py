@@ -48,7 +48,9 @@ class WsH3Handshaker(HandshakerBase):
     def _send_handshake(self):
         # The caller sends the HTTP/3 HEADERS frame after do_handshake()
         # returns.
-        self._request.status = 200
+        # Preserve a status selected by web_socket_do_extra_handshake.
+        if not self._request.status:
+            self._request.status = 200
 
         self._request.headers_out['upgrade'] = common.WEBSOCKET_UPGRADE_TYPE
         self._request.headers_out[

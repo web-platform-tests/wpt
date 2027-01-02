@@ -3465,6 +3465,53 @@
     @assert ctx.isPointInPath(NaN, NaN) === false;
 
 
+- name: 2d.path.isPointInStroke.dashed-subpaths
+  desc: Every subpath is dashed even if the preceding subpath ends in a gap
+  test_type: sync
+  code: |
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 10]);
+    for (const firstLength of [15, 25]) {
+      // The first subpath ends in a gap at 15 and in a dash at 25.
+      ctx.clearRect(0, 0, 100, 50);
+      ctx.beginPath();
+      ctx.moveTo(0, 10);
+      ctx.lineTo(firstLength, 10);
+      ctx.moveTo(0, 30);
+      ctx.lineTo(15, 30);
+
+      @assert ctx.isPointInStroke(5, 10) === true;
+      @assert ctx.isPointInStroke(12, 10) === false;
+      @assert ctx.isPointInStroke(5, 30) === true;
+      @assert ctx.isPointInStroke(12, 30) === false;
+
+      ctx.stroke();
+      @assert pixel 5,10 == 0,0,0,255;
+      @assert pixel 12,10 == 0,0,0,0;
+      @assert pixel 5,30 == 0,0,0,255;
+      @assert pixel 12,30 == 0,0,0,0;
+    }
+
+- name: 2d.path.isPointInStroke.zero-dash-pattern
+  desc: An all-zero dash list produces a solid stroke and remains observable
+  test_type: sync
+  code: |
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 10]);
+    ctx.setLineDash([0, 0]);
+    ctx.moveTo(0, 10);
+    ctx.lineTo(30, 10);
+    for (const offset of [0, 3, -3]) {
+      ctx.clearRect(0, 0, 100, 50);
+      ctx.lineDashOffset = offset;
+      @assert ctx.isPointInStroke(5, 10) === true;
+      @assert ctx.isPointInStroke(15, 10) === true;
+      ctx.stroke();
+      @assert pixel 5,10 == 0,0,0,255;
+      @assert pixel 15,10 == 0,0,0,255;
+      assert_array_equals(ctx.getLineDash(), [0, 0]);
+    }
+
 - name: 2d.path.isPointInStroke.scaleddashes
   desc: isPointInStroke() should return correct results on dashed paths at high scale
     factors

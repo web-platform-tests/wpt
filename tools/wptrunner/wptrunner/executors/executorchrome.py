@@ -7,7 +7,7 @@ import os
 import re
 import time
 import uuid
-from typing import Any, Mapping, MutableMapping, Optional
+from typing import Any, Mapping, MutableMapping, Optional, Tuple
 
 from webdriver import error
 
@@ -123,6 +123,18 @@ class ChromeDriverLeakProtocolPart(LeakProtocolPart):
         # since they are persisted through page navigation.
         counters["live_resources"] -= counters.pop("live_ua_css_resources", 0)
         return counters
+
+    def check(self) -> Optional[Mapping[str, Tuple[int, int]]]:
+        try:
+            return super().check()
+        except error.UnknownErrorException as e:
+            # Blink can't count objects while a worker thread is still running
+            # (e.g., a service worker kept alive by a DevTools session). Treat
+            # this as inconclusive, like `content_shell`'s leak detector does.
+            if "Failed to run leak detection" not in str(e):
+                raise
+            self.logger.warning(f"Leak detection skipped: {e}")
+            return None
 
 
 class ChromeDriverTestDriverProtocolPart(WebDriverTestDriverProtocolPart):

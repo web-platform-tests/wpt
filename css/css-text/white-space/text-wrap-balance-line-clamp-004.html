@@ -5,7 +5,7 @@
 <link rel='author' title='Andreu Botella' href='mailto:abotella@igalia.com'>
 <link rel='help' href='https://drafts.csswg.org/css-overflow-4/#line-clamp'>
 <link rel='help' href='https://drafts.csswg.org/css-text-4/#text-wrap-style'>
-<meta name="assert" content="If the element is affected by line-clamp, the clamping effect is applied first, then the remaining lines are balanced. If the last line is displaced by the line-clamp ellipsis, the content of the previous lines should be balanced into the displaced line if possible, but in this case it isn't.">
+<meta name="assert" content="If the element is affected by line-clamp, the clamping effect is applied first, then the remaining lines are balanced. The last word is truncated by character to fit the ellipsis. Balancing cannot move the remaining content to a different line.">
 <link rel="match" href="reference/text-wrap-balance-line-clamp-004-ref.html">
 <style>
 div {
@@ -37,7 +37,7 @@ div {
 
 <div class=test>12345678 123456 123456789012 123</div>
 
-<div class=ref>12345678<br>123456<br>…</div>
+<div class=ref>12345678<br>123456<br>12345678…</div>
 
 <!--
 unbalanced layout without clamping:
@@ -52,7 +52,7 @@ unbalanced layout after clamping:
     |---------|
     |12345678 |
     |123456   |
-    |…        |
+    |12345678…|
     |---------|
 
 There is no way to balance this without changing the number of lines.

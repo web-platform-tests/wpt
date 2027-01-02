@@ -11,6 +11,14 @@ promise_test(async t => {
 }, "Setup");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };
@@ -33,12 +41,20 @@ promise_test(async t => {
 }, " precommitHandler with window.stop() before navigation commit");
 
 promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
   navigation.onnavigate = e => {
     e.intercept({ precommitHandler: async () => {} });
   };
 
-  navigation.onnavigateerror = t.unreached_func("onnavigateerror must not fire");
   navigation.onnavigatesuccess = t.unreached_func("onnavigatesuccess must not fire");
+  let navigateerror_called = false;
   navigation.onnavigateerror = t.step_func(() => {
     navigateerror_called = true;
   });
@@ -52,5 +68,61 @@ promise_test(async t => {
   assert_equals(location.hash, "");
   assert_true(navigateerror_called);
 }, " precommitHandler with window.stop() before fragment navigation commit");
+
+promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
+  navigation.onnavigate = e => {
+    e.intercept({ precommitHandler: async () => {} });
+  };
+
+  navigation.onnavigatesuccess = t.unreached_func("onnavigatesuccess must not fire");
+  let navigateerror_called = false;
+  navigation.onnavigateerror = t.step_func(() => {
+    navigateerror_called = true;
+  });
+
+  history.pushState(null, "", "#PushShouldNotCommit");
+  assert_equals(location.hash, "");
+
+  window.stop();
+  await new Promise(resolve => t.step_timeout(resolve, 0));
+
+  assert_equals(location.hash, "");
+  assert_true(navigateerror_called);
+}, " precommitHandler with window.stop() before history.pushState() commit");
+
+promise_test(async t => {
+  t.add_cleanup(() => {
+    navigation.onnavigate = null;
+    navigation.onnavigatesuccess = null;
+    navigation.onnavigateerror = null;
+    if (location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  });
+  navigation.onnavigate = e => {
+    e.intercept({ precommitHandler: async () => {} });
+  };
+
+  navigation.onnavigatesuccess = t.unreached_func("onnavigatesuccess must not fire");
+  let navigateerror_called = false;
+  navigation.onnavigateerror = t.step_func(() => {
+    navigateerror_called = true;
+  });
+
+  let promises = navigation.reload();
+
+  window.stop();
+  await assertBothRejectDOM(t, promises, "AbortError");
+
+  assert_true(navigateerror_called);
+}, " precommitHandler with window.stop() before reload commit");
 </script>
 </body>

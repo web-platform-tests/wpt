@@ -645,6 +645,12 @@ class WebDriverAccessibilityProtocolPart(AccessibilityProtocolPart):
     def get_computed_role(self, element):
         return element.get_computed_role()
 
+    def get_accessibility_properties_for_element(self, element):
+        return element.send_element_command("GET", "accessibilityproperties")
+
+    def get_accessibility_properties_for_accessibility_node(self, id):
+        return self.webdriver.send_session_command("GET", f"accessibility/node/{id}/properties")
+
 
 class WebDriverClickProtocolPart(ClickProtocolPart):
     def setup(self):

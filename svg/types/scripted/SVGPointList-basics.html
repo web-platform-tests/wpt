@@ -128,4 +128,16 @@
     assert_point_equals(poly1.points.appendItem(point2), point2);
     assert_points(poly1, [[0, 100], [200, 100]]);
   });
+
+  test(() => {
+    const source = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    const target = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    source.setAttribute('points', '12,7');
+    const original = source.points[0];
+    const copy = target.points.appendItem(original);
+    assert_point_equals(copy, {x: 12, y: 7});
+    original.x = 19;
+    assert_points(source, [[19, 7]]);
+    assert_points(target, [[12, 7]]);
+  }, 'appendItem() copies a point that belongs to a different list');
 </script>

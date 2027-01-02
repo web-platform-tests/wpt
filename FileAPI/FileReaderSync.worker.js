@@ -59,4 +59,9 @@ test(() => {
     assert_equals(data.byteLength, 0);
 }, "readAsArrayBuffer with empty blob");
 
+test(() => {
+    const blob = new Blob([new Uint8Array([0xC3, 0xA9])], {type: "text/plain"});
+    assert_equals(readerSync.readAsText(blob, "invalid-label"), "é");
+}, "FileReaderSync.readAsText() defaults to UTF-8 with an invalid label and no charset");
+
 done();

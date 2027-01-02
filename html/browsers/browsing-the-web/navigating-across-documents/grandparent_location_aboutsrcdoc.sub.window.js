@@ -1,6 +1,3 @@
-// META: script=./resources/testharness.js
-// META: script=./resources/testharnessreport.js
-
 function run_test(cross_origin, same_doc, sandbox, name) {
   promise_test(async t => {
     const child_frame = document.createElement('iframe');
@@ -21,7 +18,7 @@ function run_test(cross_origin, same_doc, sandbox, name) {
 
     let load_count = 0;
     const test_finished = new Promise(resolve => {
-      window.onmessage = (e) => {
+      window.onmessage = t.step_func((e) => {
         load_count++;
         if (load_count == 1) {
           assert_equals(e.data, "about:srcdoc");
@@ -49,7 +46,7 @@ function run_test(cross_origin, same_doc, sandbox, name) {
           }
           resolve();
         }
-      }
+      });
     });
     let cmd_str = "load grandchild";
     if (sandbox) {

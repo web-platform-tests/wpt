@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>HTML parser: maximum element nesting depth</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/parsing.html#limit-the-nesting-depth">
+<link rel="help" href="https://github.com/whatwg/html/issues/3732">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+"use strict";
+
+// The parser nests elements at most MAX_DEPTH levels deep, counting the html
+// element. An element that would be deeper is inserted into the deepest open
+// element that is still within the limit, next to the element that would have
+// been its parent. It is still pushed onto the stack of open elements, so its
+// end tag matches as usual. Text and comments are not limited.
+const MAX_DEPTH = 513;
+
+// Markup that puts <div id="parent"> at |depth| (html is 1, body is 2),
+// followed by |inner|.
+function at(depth, inner) {
+  return "<div>".repeat(depth - 3) + `<div id="parent">` + inner;
+}
+
+function parse(t, srcdoc) {
+  const iframe = document.createElement("iframe");
+  iframe.srcdoc = srcdoc;
+  return new Promise(resolve => {
+    iframe.onload = t.step_func(() => resolve(iframe.contentDocument));
+    document.body.appendChild(iframe);
+  });
+}
+
+// Depth of the deepest element under |root|, counting |root| as 1. Walks the
+// tree one level at a time rather than recursing, so a tree deeper than the
+// limit cannot overflow the stack.
+function maxDepth(root) {
+  let depth = 0;
+  let elements = [root];
+  while (elements.length) {
+    depth++;
+    const nextLevel = [];
+    for (const element of elements)
+      nextLevel.push(...element.children);
+    elements = nextLevel;
+  }
+  return depth;
+}
+
+promise_test(async t => {
+  const doc = await parse(t, "<div>".repeat(600));
+  assert_equals(doc.querySelectorAll("div").length, 600, "no element is dropped");
+  assert_equals(maxDepth(doc.documentElement), MAX_DEPTH, "maximum depth");
+
+  // body is at depth 2, so the element at MAX_DEPTH - 1 is this many steps down.
+  let deepestAllowed = doc.body;
+  for (let depth = 2; depth < MAX_DEPTH - 1; depth++)
+    deepestAllowed = deepestAllowed.firstElementChild;
+  const nested = MAX_DEPTH - 3;  // divs at depths 3 through MAX_DEPTH - 1
+  assert_equals(deepestAllowed.childElementCount, 600 - nested,
+    "the element at MAX_DEPTH - 1 holds the one nested div and all overflow divs");
+  for (const child of deepestAllowed.children)
+    assert_equals(child.childElementCount, 0, "nothing nests below MAX_DEPTH");
+}, "Elements nest at most MAX_DEPTH levels deep; deeper ones become siblings");
+
+// Each case parses |input| with <div id="parent"> at |depth| and compares the
+// innerHTML of |root| ("parent", or "grandparent" when the overflow elements
+// land next to #parent itself).
+const cases = [
+  {
+    name: "An overflow element stays on the stack, so its end tag still matches",
+    depth: MAX_DEPTH - 2,
+    input: "<span><span><a></a></span><b></b></span>",
+    root: "parent",
+    // <a> cannot go inside the inner span; </span> still closes the inner span.
+    expected: "<span><span></span><a></a><b></b></span>",
+  },
+  {
+    name: "Text goes into the element it is written in, even an overflow element",
+    depth: MAX_DEPTH,
+    input: "<i><b>x</b>y</i>",
+    root: "grandparent",
+    expected: `<div id="parent"></div><i>y</i><b>x</b>`,
+  },
+  {
+    name: "Implied tbody and tr are limited like explicit elements",
+    depth: MAX_DEPTH - 1,
+    input: "<table><td></td></table>",
+    root: "parent",
+    expected: "<table></table><tbody></tbody><tr></tr><td></td>",
+  },
+  {
+    name: "A second cell after the limit is a sibling too",
+    depth: MAX_DEPTH - 2,
+    input: "<table><tbody><td>a</td><td>b</td></tbody></table>",
+    root: "parent",
+    expected: "<table><tbody></tbody><tr></tr><td>a</td><td>b</td></table>",
+  },
+  {
+    name: "A comment inside the element at MAX_DEPTH is not limited",
+    depth: MAX_DEPTH - 1,
+    input: "<b><!--c--></b>",
+    root: "parent",
+    expected: "<b><!--c--></b>",
+  },
+  {
+    name: "A comment inside an overflow element is not limited",
+    depth: MAX_DEPTH,
+    input: "<b><!--c--></b>",
+    root: "grandparent",
+    expected: `<div id="parent"></div><b><!--c--></b>`,
+  },
+  {
+    name: "Adoption agency: the common ancestor is below the limit",
+    depth: MAX_DEPTH,
+    input: "<b><p>x</b>y</p>",
+    root: "grandparent",
+    // The common ancestor is #parent, but the furthest block <p> goes next to it.
+    expected: `<div id="parent"></div><b></b><p><b>x</b>y</p>`,
+  },
+  {
+    name: "Adoption agency: the inner loop appends to an element below the limit",
+    depth: MAX_DEPTH - 1,
+    input: "<b><i><p>x</b>y</p>",
+    root: "parent",
+    // The <p> cannot go inside the clone of <i>; both end up in #parent.
+    expected: "<b></b><i></i><p><b>x</b>y</p><i></i>",
+  },
+];
+
+for (const {name, depth, input, root, expected} of cases) {
+  promise_test(async t => {
+    const doc = await parse(t, at(depth, input));
+    const parent = doc.getElementById("parent");
+    let element;
+    if (root === "parent")
+      element = parent;
+    else if (root === "grandparent")
+      element = parent.parentNode;
+    else
+      assert_unreached(`unknown root "${root}"`);
+    assert_equals(element.innerHTML, expected);
+  }, name);
+}
+</script>

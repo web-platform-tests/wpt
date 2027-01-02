@@ -1,16 +1,16 @@
 import time
 import json
-import re
 import uuid
 
 from wptserve.utils import isomorphic_decode
 
 
-def retrieve_from_stash(request, key, timeout, default_value, min_count=None, retain=False):
+def retrieve_from_stash(request, key, timeout, default_value, min_count=None,
+                        retain=False, path=None):
   """Retrieve the set of reports for a given report ID.
 
   This will extract either the set of reports, credentials, or request count
-  from the stash (depending on the key passed in) and return it encoded as JSON.
+  from the stash (depending on the path) and return it encoded as JSON.
 
   When retrieving reports, this will not return any reports until min_count
   reports have been received.
@@ -22,12 +22,12 @@ def retrieve_from_stash(request, key, timeout, default_value, min_count=None, re
   while time.time() - t0 < timeout:
     time.sleep(0.5)
     with request.server.stash.lock:
-      value = request.server.stash.take(key=key)
+      value = request.server.stash.take(key=key, path=path)
       if value is not None:
         have_sufficient_reports = (
           min_count is None or len(value) >= min_count)
         if retain or not have_sufficient_reports:
-          request.server.stash.put(key=key, value=value)
+          request.server.stash.put(key=key, value=value, path=path)
         if have_sufficient_reports:
           return json.dumps(value)
 
@@ -68,9 +68,9 @@ def main(request, response):
     response.status = 400
     return "Either reportID or endpoint parameter is required."
 
-  # Cookie and count keys are derived from the report ID.
-  cookie_key = re.sub(b'^....', b'cccc', key)
-  count_key = re.sub(b'^....', b'dddd', key)
+  # Use separate stash paths so all three values can use the full report ID.
+  cookie_path = request.url_parts.path + "#cookies"
+  count_path = request.url_parts.path + "#count"
 
   if request.method == u'GET':
     try:
@@ -88,10 +88,12 @@ def main(request, response):
       return [(b"Content-Type", b"application/json")], retrieve_from_stash(request, key, timeout, u'[]', min_count, retain)
 
     if op == b"retrieve_cookies":
-      return [(b"Content-Type", b"application/json")], u"{ \"reportCookies\" : " + str(retrieve_from_stash(request, cookie_key, timeout, u"\"None\"")) + u"}"
+      cookies = retrieve_from_stash(request, key, timeout, '"None"', path=cookie_path)
+      return [(b"Content-Type", b"application/json")], '{ "reportCookies" : %s }' % cookies
 
     if op == b"retrieve_count":
-      return [(b"Content-Type", b"application/json")], u"{ \"report_count\": %s }" % retrieve_from_stash(request, count_key, timeout, 0)
+      count = retrieve_from_stash(request, key, timeout, 0, path=count_path)
+      return [(b"Content-Type", b"application/json")], '{ "report_count": %s }' % count
 
     response.status = 400
     return "op parameter value not recognized."
@@ -105,8 +107,8 @@ def main(request, response):
         request.cookies.get_list(dict_key))
     with request.server.stash.lock:
       # Clear any existing cookie data for this request before storing new data.
-      request.server.stash.take(key=cookie_key)
-      request.server.stash.put(key=cookie_key, value=temp_cookies_dict)
+      request.server.stash.take(key=key, path=cookie_path)
+      request.server.stash.put(key=key, path=cookie_path, value=temp_cookies_dict)
 
   # Append new report(s).
   new_reports = json.loads(request.body)
@@ -135,11 +137,11 @@ def main(request, response):
   # reporting endpoint was contacted, rather than the total number of reports
   # submitted, which can be seen from the length of the report list.
   with request.server.stash.lock:
-    count = request.server.stash.take(key=count_key)
+    count = request.server.stash.take(key=key, path=count_path)
     if count is None:
       count = 0
     count += 1
-    request.server.stash.put(key=count_key, value=count)
+    request.server.stash.put(key=key, path=count_path, value=count)
 
   # Return acknowledgement report.
   response_headers = [(b"Content-Type", b"text/plain")]

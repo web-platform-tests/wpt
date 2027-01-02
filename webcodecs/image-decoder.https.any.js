@@ -581,3 +581,25 @@ promise_test(async t => {
     return decoder.completed;
   });
 }, 'Test ReadableStream resolves completed');
+
+for (const size of [0, 3]) {
+  promise_test(async t => {
+    const type = 'image/png';
+    assert_implements_optional(
+        await ImageDecoder.isTypeSupported(type), 'PNG decoding is optional');
+    const data = new ReadableStream({
+      start(controller) {
+        if (size) controller.enqueue(new Uint8Array([0x89, 0x50, 0x4e]));
+        controller.close();
+      }
+    });
+    const decoder = new ImageDecoder({data, type});
+    t.add_cleanup(() => decoder.close());
+    await Promise.all([
+      decoder.completed,
+      promise_rejects_dom(t, 'InvalidStateError', decoder.tracks.ready)
+    ]);
+    assert_true(decoder.complete);
+    assert_equals(decoder.tracks.length, 0);
+  }, `ImageDecoder rejects tracks.ready at EOF with ${size} bytes of a PNG`);
+}

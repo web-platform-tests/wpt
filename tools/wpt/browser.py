@@ -2464,6 +2464,34 @@ class Ladybird(Browser):
                 return match.group(1)
         return None
 
+
+class Tab(Browser):
+    """Tab.-specific interface.
+
+    The kingmaker binary is both the browser and its WebDriver server."""
+
+    product = "tab"
+    requirements = None
+
+    def install(self, dest=None, channel=None, url=None):
+        raise NotImplementedError("Installing Tab. is not supported; install it "
+                                  "from https://gettab.dev and pass --binary")
+
+    def find_binary(self, venv_path=None, channel=None):
+        return which("kingmaker")
+
+    def version(self, binary=None, webdriver_binary=None):
+        if not binary:
+            self.logger.warning("No browser binary provided.")
+            return None
+        output = call(binary, "--version")
+        # The output looks like "kingmaker 0.1.3202 (commit 436f420822e8)".
+        m = re.match(r"kingmaker (\S+)", output.strip())
+        if m:
+            return m.group(1)
+        return None
+
+
 class WebKitTestRunner(Browser):
     """Interface for WebKitTestRunner.
     """

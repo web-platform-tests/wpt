@@ -788,6 +788,19 @@ class Ladybird(BrowserSetup):
     browser_cls = browser.Ladybird
 
 
+class Tab(BrowserSetup):
+    name = "tab"
+    browser_cls = browser.Tab
+
+    def setup_kwargs(self, kwargs):
+        if kwargs["binary"] is None:
+            binary = self.browser.find_binary(self.venv.path, None)
+
+            if binary is None:
+                raise WptrunError("Unable to find kingmaker binary in PATH")
+            kwargs["binary"] = binary
+
+
 class WebKitTestRunner(BrowserSetup):
     name = "wktr"
     browser_cls = browser.WebKitTestRunner
@@ -889,6 +902,7 @@ BUILTIN_PRODUCT_SETUP = {
     "wpewebkit_minibrowser": WPEWebKitMiniBrowser,
     "epiphany": Epiphany,
     "ladybird": Ladybird,
+    "tab": Tab,
 }
 
 

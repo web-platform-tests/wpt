@@ -10,7 +10,7 @@ let matrix_tests_name = "XRRay matrix works";
 
 let matrix_tests = function() {
   // Matrix tests for XRRay.
-  // Spec: https://immersive-web.github.io/webxr/#xrray-interface
+  // Spec: https://immersive-web.github.io/hit-test/#xrray-interface
 
   const initialOrigin = {x : 0, y : 0, z : 0, w : 1};
   const initialDirection = {x : 0, y : 0, z : -1, w : 0};
@@ -97,5 +97,37 @@ let matrix_tests = function() {
 };
 
 test(matrix_tests, matrix_tests_name);
+
+test(() => {
+  const ray = new XRRay({x: 1, y: -2, z: 3}, {x: 1, y: 0, z: 0});
+  // Rotate -Z to +X, then translate to the ray's origin (column-major).
+  const expected = [
+     0,  0, 1, 0,
+     0,  1, 0, 0,
+    -1,  0, 0, 0,
+     1, -2, 3, 1,
+  ];
+
+  const matrix = ray.matrix;
+  assert_class_string(matrix, "Float32Array");
+  assert_equals(matrix.length, 16, "Initial matrix length");
+  assert_array_approx_equals(matrix, expected, FLOAT_EPSILON, "Initial matrix");
+  assert_equals(ray.matrix, matrix, "Reuse the matrix before detachment");
+
+  // Changes to the exposed array must not affect the recomputed transform.
+  matrix[12] = 42;
+  structuredClone(matrix.buffer, {transfer: [matrix.buffer]});
+  assert_equals(matrix.buffer.byteLength, 0, "The old buffer is detached");
+  assert_equals(matrix.length, 0, "The old view is empty");
+
+  const replacement = ray.matrix;
+  assert_not_equals(replacement, matrix, "Replace the detached view");
+  assert_not_equals(replacement.buffer, matrix.buffer, "Use a new buffer");
+  assert_class_string(replacement, "Float32Array");
+  assert_equals(replacement.length, 16, "Replacement matrix length");
+  assert_array_approx_equals(replacement, expected, FLOAT_EPSILON,
+                             "Recompute the matrix from the ray");
+  assert_equals(ray.matrix, replacement, "Reuse the replacement matrix");
+}, "XRRay.matrix reuses its array until the backing buffer is detached");
 
 </script>

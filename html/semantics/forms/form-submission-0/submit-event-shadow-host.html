@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>SubmitEvent with a shadow-internal submitter can target its host</title>
+<title>A script-constructed SubmitEvent with a shadow-internal submitter can target its host</title>
 <link rel="help" href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#the-submitevent-interface">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -12,6 +12,9 @@
 </div>
 
 <script>
+// This dispatches a script-constructed event. A submit event fired by the user
+// agent can't have its submitter in its target's shadow tree, as a form can't
+// be a shadow host.
 test(t => {
   const host = document.getElementById("host");
   const submitter = host.shadowRoot.getElementById("submitter");
@@ -41,5 +44,5 @@ test(t => {
       "The submitter should remain the shadow-internal button");
   assert_equals(documentEvent, event,
       "The submit event should reach the document during capture");
-}, "A composed SubmitEvent can target the submitter's own shadow host");
+}, "A script-constructed composed SubmitEvent can target the submitter's own shadow host");
 </script>

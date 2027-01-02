@@ -177,6 +177,8 @@ test(t => {
       "The command event target");
   assert_equals(innerHostEventSource, innerHost,
       "The shadow button should be retargeted to the inner host");
+  assert_equals(innerHostEvent.source, null,
+      "The source should be null after dispatch, as the inner host is in a shadow tree");
   assert_array_equals(innerHostEventPath, [innerHost, outerRoot],
       "The event path should stop at the outer shadow root");
   assert_equals(outerRootEvent, innerHostEvent,

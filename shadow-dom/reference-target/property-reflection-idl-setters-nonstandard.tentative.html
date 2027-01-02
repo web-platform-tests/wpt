@@ -4,10 +4,6 @@
   <script src="/html/resources/common.js"></script>
   <script src="/resources/testharness.js"></script>
   <script src="/resources/testharnessreport.js"></script>
-  <script src="/resources/testdriver.js"></script>
-  <script src="/resources/testdriver-vendor.js"></script>
-  <script src="/resources/testdriver-actions.js"></script>
-  <script src="/wai-aria/scripts/aria-utils.js"></script>
   <script src="resources/property-reflection-helper.js"></script>
 </head>
 <body>
@@ -27,7 +23,13 @@
       return host;
     }
 
-    run_test_for_all_reflecting_properties(append_test_declaratively_with_invalid_ref_target, test_idl_setter, "");
+    test(() => {
+      assert_true("anchorElement" in HTMLElement.prototype ||
+                  "interestForElement" in HTMLButtonElement.prototype,
+                  "anchorElement or interestForElement is supported");
+    }, "A nonstandard reflecting property with an IDL setter is supported");
+
+    run_test_for_nonstandard_reflecting_properties(append_test_declaratively_with_invalid_ref_target, test_idl_setter, "");
   </script>
 </body>
 </html>

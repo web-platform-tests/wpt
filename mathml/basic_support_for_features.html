@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/mathml/support/feature-detection.js"></script>
+<body>
+  <script>
+    // MathMLFeatureDetection provides basic feature detection for different
+    // aspect of MathML via has_* methods. This is used by other tests to
+    // prevent false positives, but here we just rely on it to check all these
+    // features are indeed considered supported by the browser. This gives us
+    // a rudimentary testing of MathML support and a quick way to check
+    // MathMLFeatureDetection is behaving as expected.
+    // FIXME: Improve feature-detection.js as feature detection is sometimes
+    // very rough and, consequently, so are the corresponding tests below.
+    for (const key in MathMLFeatureDetection) {
+      const feature = key.match(/has_(.*)/);
+      if (feature) {
+        test(() => {
+          assert_true(MathMLFeatureDetection[key]());
+        }, `Basic support for ${feature[1].replace('_', ' ')}.`);
+      }
+    }
+  </script>
+</body>

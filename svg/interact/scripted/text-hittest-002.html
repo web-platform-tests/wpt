@@ -15,7 +15,8 @@ body, html {
   </text>
 </svg>
 <script>
-test(function() {
+promise_test(async () => {
+  await document.fonts.load('50px Ahem', 'M');
   let root = document.querySelector('svg');
   let tspan = document.querySelector('tspan');
   let x = 75;

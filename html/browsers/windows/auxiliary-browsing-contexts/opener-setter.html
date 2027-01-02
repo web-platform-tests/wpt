@@ -10,9 +10,8 @@
   <body>
     <div id="log"></div>
     <script>
-    var prefixedLocalStorage;
-    setup(() => prefixedLocalStorage = new PrefixedLocalStorageTest());
     async_test(t => {
+      const prefixedLocalStorage = new PrefixedLocalStorageTest();
       t.add_cleanup(() => prefixedLocalStorage.cleanup());
       prefixedLocalStorage.onSet('openerIsNull', t.step_func_done(e => {
         assert_equals(e.newValue, 'true');
@@ -21,6 +20,7 @@
         'iShouldSetOpenerToNull');
     }, 'Auxiliary browsing context created via `window.open` and setting `window.opener` to `null` should report `window.opener` `null`');
     async_test(t => {
+      const prefixedLocalStorage = new PrefixedLocalStorageTest();
       t.add_cleanup(() => prefixedLocalStorage.cleanup());
       prefixedLocalStorage.onSet('openerIsTest', t.step_func_done(e => {
         assert_equals(e.newValue, 'true');

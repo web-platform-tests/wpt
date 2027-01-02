@@ -13,7 +13,7 @@ PerformanceObserverInit.buffered should retrieve previously buffered entries
 <script>
   async_test(function (t) {
     function initTest() {
-      new PerformanceObserver(function (entryList, observer) {
+      new PerformanceObserver(t.step_func(function (entryList, observer) {
         entryList.getEntries().forEach(function(entry) {
           if (shouldExclude(entry)) {
             return;
@@ -25,15 +25,21 @@ PerformanceObserverInit.buffered should retrieve previously buffered entries
             runTest();
           }
         });
-      }).observe({entryTypes});
+      })).observe({entryTypes});
 
-      // creates a `resource` entry
-      var img = document.createElement("img");
-      img.src = "./resources/square.png";
-      document.body.appendChild(img);
+      if (entryTypes.includes("resource")) {
+        // creates a `resource` entry
+        var img = document.createElement("img");
+        img.src = "./resources/square.png";
+        document.body.appendChild(img);
+      }
 
-      performance.mark("markName"); // creates a `mark` entry
-      performance.measure("measureName"); // creates a `measure` entry
+      if (entryTypes.includes("mark")) {
+        performance.mark("markName"); // creates a `mark` entry
+      }
+      if (entryTypes.includes("measure")) {
+        performance.measure("measureName"); // creates a `measure` entry
+      }
     }
     function shouldExclude(entry) {
       // exclude all `resource` entries that aren't for "square.png"
@@ -42,21 +48,21 @@ PerformanceObserverInit.buffered should retrieve previously buffered entries
     }
     function runTest() {
       // this PerformanceObserver is a nop because we've already been notified about all of our `entryTypes`
-      var po_nop = new PerformanceObserver(function (entryList, observer) {
+      var po_nop = new PerformanceObserver(t.step_func(function (entryList, observer) {
         if (entryList.getEntries().find(function(entry) {
           return !shouldExclude(entry);
         })) {
           assert_unreached("this PerformanceObserver callback should never be called");
         }
-      });
+      }));
       po_nop.observe({
         entryTypes,
       });
 
       // this PerformanceObserver should be notified about the previously
-      // buffered mark entry only
+      // buffered entry for `bufferedType` only
       const bufferedEntries = [];
-      new PerformanceObserver(function (entryList, observer) {
+      new PerformanceObserver(t.step_func(function (entryList, observer) {
         entryList.getEntries().forEach(function(entry) {
           if (shouldExclude(entry)) {
             return;
@@ -66,19 +72,30 @@ PerformanceObserverInit.buffered should retrieve previously buffered entries
           if (bufferedEntries.length === 1) {
             observer.disconnect();
             po_nop.disconnect();
-            for (i = 0; i < bufferedEntries.length; i++) {
-              assert_equals(bufferedEntries[i].entryType, "mark")
+            for (let i = 0; i < bufferedEntries.length; i++) {
+              assert_equals(bufferedEntries[i].entryType, bufferedType);
             }
             t.done();
           }
         });
-      }).observe({
-        type: "mark",
+      })).observe({
+        type: bufferedType,
         buffered: true
       });
     }
 
-    const entryTypes = ["navigation", "resource", "mark", "measure"];
+    assert_implements(
+      Array.isArray(PerformanceObserver.supportedEntryTypes),
+      "PerformanceObserver.supportedEntryTypes is not implemented"
+    );
+    const entryTypes = ["navigation", "resource", "mark", "measure"].filter(
+      type => PerformanceObserver.supportedEntryTypes.includes(type)
+    );
+    assert_implements(
+      entryTypes.length > 0,
+      "At least one of navigation, resource, mark, or measure must be supported"
+    );
+    const bufferedType = entryTypes.includes("mark") ? "mark" : entryTypes[0];
     const observedEntries = [];
     initTest();
   }, "PerformanceObserverInit.buffered should retrieve previously buffered entries");

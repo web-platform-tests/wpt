@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SVG rect with one zero corner radius retains its full width and height</title>
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/shapes.html#RectElement">
+<link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/types.html#InterfaceSVGGeometryElement">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<svg width="100" height="60">
+  <rect id="zero-ry" width="100" height="60" rx="10" ry="0"/>
+  <rect id="zero-rx" width="100" height="60" rx="0" ry="10"/>
+</svg>
+<script>
+"use strict";
+
+for (const [id, x, y] of [["zero-ry", 1, 30], ["zero-rx", 50, 59]]) {
+  test(() => {
+    const rect = document.getElementById(id);
+    assert_approx_equals(rect.getTotalLength(), 320, 0.01, "Perimeter");
+    assert_true(rect.isPointInFill({x, y}), "Point just inside the edge");
+  }, "The full rectangle is preserved: " + id);
+}
+</script>

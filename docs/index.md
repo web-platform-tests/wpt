@@ -70,6 +70,7 @@ free to add yourself to the META.yml file!
 
    test-suite-design
    intro-video-transcript
+   community-contributions
    running-tests/index
    writing-tests/index
    reviewing-tests/index

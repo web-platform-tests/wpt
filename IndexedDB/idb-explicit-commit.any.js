@@ -307,7 +307,7 @@ promise_test(async testCase => {
   addRequest.onerror = () => {
     txn2.commit();
   };
-  
+
   // Wait for the transaction to complete. We have to explicitly wait for the
   // error signal on the transaction because of the nature of the test tooling.
   await Promise.all([

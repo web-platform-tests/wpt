@@ -224,15 +224,9 @@ class Stash:
         :param path: The path that has access to read the data (by default
                      the current request path)"""
         internal_key = self._wrap_key(key, path)
-        value = self.data.get(internal_key, None)
-        if value is not None:
-            try:
-                self.data.pop(internal_key)
-            except KeyError:
-                # Silently continue when pop error occurs.
-                pass
-
-        return value
+        # One call, so one atomic step in the process that holds the data. A get
+        # followed by a pop can remove a value stored between the two.
+        return self.data.pop(internal_key, None)
 
 
 class StashError(Exception):

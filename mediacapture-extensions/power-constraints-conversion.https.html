@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Power efficiency constraints in MediaTrackConstraintSet</title>
+<link rel="help" href="https://w3c.github.io/mediacapture-extensions/#def-constraint-powerEfficient">
+<link rel="help" href="https://w3c.github.io/mediacapture-extensions/#def-constraint-powerEfficientPixelFormat">
+<link rel="help" href="https://w3c.github.io/mediacapture-main/#dom-mediastreamtrack-applyconstraints">
+<link rel="help" href="https://webidl.spec.whatwg.org/#es-dictionary">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+"use strict";
+
+for (const name of ["powerEfficient", "powerEfficientPixelFormat"]) {
+  for (const kind of ["basic", "advanced"]) {
+    promise_test(async t => {
+      assert_implements_optional(navigator.mediaDevices.getSupportedConstraints()[name],
+                                 `Support for ${name}`);
+      // Web IDL converts the argument before considering the track's source.
+      // A canvas provides a video track without needing a camera or permission.
+      const canvas = document.createElement("canvas");
+      const [track] = canvas.captureStream().getVideoTracks();
+      t.add_cleanup(() => track.stop());
+
+      const sentinel = new Error("ideal was read");
+      const constraints = {
+        [name]: {
+          get ideal() { throw sentinel; }
+        }
+      };
+      const input = kind === "advanced" ? {advanced: [constraints]} : constraints;
+      await promise_rejects_exactly(t, sentinel, track.applyConstraints(input));
+    }, `applyConstraints() converts ${name} in the ${kind} constraint set`);
+  }
+}
+</script>

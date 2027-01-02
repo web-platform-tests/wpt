@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>DOMMatrix preMultiplySelf with noncommuting 3D rotations</title>
+<link rel="help" href="https://www.w3.org/TR/geometry-1/#dom-dommatrix-premultiplyself">
+<link rel="help" href="https://www.w3.org/TR/geometry-1/#dom-dommatrixreadonly-transformpoint">
+<link rel="help" href="https://www.w3.org/TR/geometry-1/#dom-dommatrixreadonly-inverse">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script>
+test(() => {
+  // Columns encode A(x,y,z) = (x,-z,y) and B(x,y,z) = (z,y,-x).
+  const a = new DOMMatrix([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
+  const b = new DOMMatrix([0,0,-1,0, 0,1,0,0, 1,0,0,0, 0,0,0,1]);
+  const before = b.toFloat64Array();
+  assert_equals(a.preMultiplySelf(b), a, "Returns the receiver");
+  assert_array_equals(b.toFloat64Array(), before, "Other operand is unchanged");
+
+  // BA(x,y,z) = (y,-z,-x). AB would send +Y to +Z instead of +X.
+  function check(matrix, input, expected, label) {
+    const p = matrix.transformPoint(new DOMPoint(...input, 0));
+    assert_array_approx_equals([p.x, p.y, p.z, p.w], [...expected, 0], 1e-12, label);
+  }
+  check(a, [1,0,0], [0,0,-1], "X");
+  check(a, [0,1,0], [1,0,0], "Y");
+  check(a, [0,0,1], [0,-1,0], "Z");
+  check(a.inverse(), [1,0,0], [0,1,0], "Inverse maps X to Y");
+}, "preMultiplySelf applies the receiver first, then the supplied rotation");
+</script>

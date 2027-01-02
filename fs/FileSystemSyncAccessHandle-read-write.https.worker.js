@@ -194,6 +194,28 @@ sync_access_handle_test((t, handle) => {
 }, 'Test read at an offset');
 
 sync_access_handle_test((t, handle) => {
+  assert_equals(handle.write(new Uint8Array([1, 2, 3, 4])), 4);
+  const bytes = new Uint8Array(5).fill(99);
+  const view = new DataView(bytes.buffer, 1, 2);
+
+  assert_equals(handle.read(view, {at: 0}), 2);
+  assert_array_equals(bytes, [99, 1, 2, 99, 99]);
+}, 'read() respects the byte offset and length of a DataView');
+
+sync_access_handle_test((t, handle) => {
+  assert_equals(handle.write(new Uint8Array([1, 2, 3, 4])), 4);
+  assert_equals(handle.write(new Uint8Array([1, 2]), {at: 0}), 2);
+  const bytes = new Uint8Array(8).fill(99);
+  const view = new Uint16Array(bytes.buffer, 2, 2);
+
+  assert_equals(handle.read(view, {at: 1}), 3);
+  assert_array_equals(bytes, [99, 99, 2, 3, 4, 99, 99, 99]);
+
+  assert_equals(handle.read(view), 0, 'The cursor is at EOF');
+  assert_array_equals(bytes, [99, 99, 2, 3, 4, 99, 99, 99]);
+}, 'read() can fill part of a Uint16Array element and stops at EOF');
+
+sync_access_handle_test((t, handle) => {
   if (!('TextEncoder' in self)) {
     return;
   }

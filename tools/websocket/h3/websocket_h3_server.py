@@ -34,6 +34,9 @@ from aioquic.quic.events import (
     QuicEvent,
     StreamReset,
 )
+from aioquic.quic.packet_builder import QuicPacketBuilder
+from aioquic.quic.recovery import QuicPacketSpace
+from aioquic.quic.stream import QuicStream
 from aioquic.tls import SessionTicket
 from pywebsocket3 import dispatch
 from pywebsocket3.handshake.base import AbortedByUserException
@@ -118,6 +121,66 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
         self._h3_request_cls = h3_request_cls
         self._h3_response_cls = h3_response_cls
         self._logger = logger if logger is not None else _logger
+        self._paused_receive_credit: Set[int] = set()
+        self._stream_limit_writer_installed = False
+        self._write_waiters: Dict[int, Tuple[int, asyncio.Future[None]]] = {}
+
+    def pause_receive_credit(self, stream_id: int) -> None:
+        if not self._stream_limit_writer_installed:
+            # aioquic 1.2.0 has no public API to pause receive credit updates for a stream.
+            # Leave connection credit and all other streams unchanged.
+            write_stream_limits = self._quic._write_stream_limits
+
+            def write_unless_paused(
+                builder: QuicPacketBuilder, space: QuicPacketSpace, stream: QuicStream,
+            ) -> None:
+                if stream.stream_id not in self._paused_receive_credit:
+                    write_stream_limits(builder, space, stream)
+
+            self._quic._write_stream_limits = write_unless_paused  # type: ignore[method-assign]
+            self._stream_limit_writer_installed = True
+        self._paused_receive_credit.add(stream_id)
+
+    def resume_receive_credit(self, stream_id: int) -> None:
+        if stream_id in self._paused_receive_credit:
+            self._paused_receive_credit.remove(stream_id)
+            # The peer may already be blocked and have no more data to send.
+            self.transmit()
+
+    async def send_data_and_wait_for_packetization(self, stream_id: int, data: bytes) -> None:
+        if stream_id in self._write_waiters:
+            raise OSError("Previous WebSocket/H3 write is still pending")
+        assert self._http is not None
+        self._http.send_data(stream_id=stream_id, data=data, end_stream=False)
+        # aioquic's send_data only queues bytes. Capture the end offset of
+        # this write, including HTTP/3 framing. Packetization, not ACKs,
+        # advances highest_offset.
+        sender = self._quic._streams[stream_id].sender
+        waiter: asyncio.Future[None] = self._loop.create_future()
+        self._write_waiters[stream_id] = (sender._buffer_stop, waiter)
+        try:
+            self.transmit()
+            await waiter
+        finally:
+            del self._write_waiters[stream_id]
+
+    def transmit(self) -> None:
+        super().transmit()
+        for stream_id, (end_offset, waiter) in self._write_waiters.items():
+            if waiter.done():
+                continue
+            stream = self._quic._streams.get(stream_id)
+            if (stream_id not in self._sessions or stream is None or
+                    stream.sender._reset_error_code is not None):
+                waiter.set_exception(OSError("WebSocket/H3 stream closed during write"))
+            elif stream.sender.highest_offset >= end_offset:
+                waiter.set_result(None)
+
+    def clear_flow_control(self, stream_id: int) -> None:
+        self._paused_receive_credit.discard(stream_id)
+        pending = self._write_waiters.get(stream_id)
+        if pending is not None and not pending[1].done():
+            pending[1].set_exception(OSError("WebSocket/H3 stream closed during write"))
 
     def quic_event_received(self, event: QuicEvent) -> None:
         """Receives raw QUIC events from aioquic and handles related sessions."""
@@ -131,6 +194,7 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
         if isinstance(event, ConnectionTerminated):
             self._close_all_sessions()
         elif isinstance(event, StreamReset):
+            self.clear_flow_control(event.stream_id)
             queued = self._queued_workers.pop(event.stream_id, None)
             if queued is not None:
                 queued.cancel()
@@ -270,6 +334,7 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
         if self._sessions.get(stream_id) is not session:
             session.abort()
             return
+        session.apply_flow_control()
         request._dispatcher = ws_dispatcher
         self._send_websocket_response(stream_id, request, end_stream=False)
         request.connection.finish_handshake()
@@ -376,6 +441,7 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
             if session.feed_data(event.data) is False:
                 self._sessions.pop(event.stream_id, None)
                 session.abort()
+                self.clear_flow_control(event.stream_id)
                 self._quic.stop_stream(event.stream_id, 0x101)
                 self._quic.reset_stream(event.stream_id, 0x101)
                 self.transmit()
@@ -434,6 +500,8 @@ class WebSocketH3Protocol(QuicConnectionProtocol):
         self._queued_workers.clear()
         for session in list(self._sessions.values()):
             session.abort()
+        for stream_id in self._paused_receive_credit | self._write_waiters.keys():
+            self.clear_flow_control(stream_id)
         self._sessions.clear()
 
 

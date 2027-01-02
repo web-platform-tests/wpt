@@ -20,6 +20,8 @@ def web_socket_do_extra_handshake(request):
     # Turn off permessage-deflate, otherwise it shrinks our big message to a
     # tiny message.
     request.ws_extension_processors = []
+    if hasattr(request, "configure_h3_flow_control"):
+        request.configure_h3_flow_control(wait_for_write_packetization=True)
 
 
 def web_socket_transfer_data(request):

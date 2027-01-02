@@ -30,10 +30,8 @@
                 endMark:                undefined,
                 startTime:              undefined,
                 duration:               undefined,
-                entryType:              "measure",
-                entryMatch:             undefined,
-                order:                  undefined,
-                found:                  false
+                index:                  0,
+                entryMatch:             undefined
             },
             {
                 name:                   "measure_start_no_end",
@@ -41,10 +39,8 @@
                 endMark:                undefined,
                 startTime:              undefined,
                 duration:               undefined,
-                entryType:              "measure",
-                entryMatch:             undefined,
-                order:                  undefined,
-                found:                  false
+                index:                  0,
+                entryMatch:             undefined
             },
             {
                 name:                   "measure_start_end",
@@ -52,10 +48,8 @@
                 endMark:                "mark_end",
                 startTime:              undefined,
                 duration:               undefined,
-                entryType:              "measure",
-                entryMatch:             undefined,
-                order:                  undefined,
-                found:                  false
+                index:                  0,
+                entryMatch:             undefined
             },
             {
                 name:                   "measure_no_start_end",
@@ -63,10 +57,8 @@
                 endMark:                "mark_end",
                 startTime:              undefined,
                 duration:               undefined,
-                entryType:              "measure",
-                entryMatch:             undefined,
-                order:                  undefined,
-                found:                  false
+                index:                  0,
+                entryMatch:             undefined
             },
             // intentional duplicate of the first measure, used to confirm names can be re-used
             {
@@ -75,14 +67,10 @@
                 endMark:                undefined,
                 startTime:              undefined,
                 duration:               undefined,
-                entryType:              "measure",
-                entryMatch:             undefined,
-                order:                  undefined,
-                found:                  false
+                index:                  1,
+                entryMatch:             undefined
             }
         ];
-        // the index of the duplicate "measure_no_start_no_end"
-        const duplicate_index = TEST_MEASURES.map(m=>m.name).lastIndexOf('measure_no_start_no_end');
 
         setup({explicit_done: true});
 
@@ -126,33 +114,20 @@
             {
                 var scenario = TEST_MEASURES[i];
 
-                if (scenario.startMark == undefined && scenario.endMark == undefined)
+                if (scenario.endMark === undefined)
                 {
-                    // both startMark and endMark are undefined, don't provide either parameters
-                    window.performance.measure(scenario.name);
-
-                    // when startMark isn't provided to the measure() call, a DOMHighResTimeStamp corresponding
-                    // to the navigationStart attribute with a timebase of the same attribute is used; this is
-                    // equivalent to 0
-                    scenario.startTime = 0;
-
-                    // when endMark isn't provided to the measure() call, a DOMHighResTimeStamp corresponding to
-                    // the current time with a timebase of the navigationStart attribute is used
-                    scenario.duration = (new Date()) - window.performance.timing.navigationStart;
-                }
-                else if (scenario.startMark != undefined && scenario.endMark == undefined)
-                {
-                    // only startMark is defined, provide startMark and don't provide endMark
-                    window.performance.measure(scenario.name, scenario.startMark);
-
-                    // when startMark is provided to the measure() call, the value of the mark whose name is
-                    // provided is used for the startMark
-                    scenario.startTime = startMarkValue;
-
-                    // when endMark isn't provided to the measure() call, a DOMHighResTimeStamp corresponding to
-                    // the current time with a timebase of the navigationStart attribute is used
-                    scenario.duration = window.performance.now() -
-                                                startMarkValue;
+                    // With no end mark, measure() samples the current time during the call.
+                    scenario.earliestEnd = performance.now();
+                    if (scenario.startMark === undefined)
+                    {
+                        window.performance.measure(scenario.name);
+                    }
+                    else
+                    {
+                        window.performance.measure(scenario.name, scenario.startMark);
+                    }
+                    scenario.latestEnd = performance.now();
+                    scenario.startTime = scenario.startMark === undefined ? 0 : startMarkValue;
                 }
                 else if (scenario.startMark != undefined && scenario.endMark != undefined)
                 {
@@ -187,36 +162,30 @@
             }
 
             // test that expected measures are returned by getEntriesByName
-            for (var i in TEST_MEASURES)
+            for (const scenario of TEST_MEASURES)
             {
-                entries = window.performance.getEntriesByName(TEST_MEASURES[i].name);
-                // for all test measures, the test will be validate the test measure against the first entry returned
-                // by getEntriesByName(), except for the last measure, where since it is a duplicate measure, the test
-                // will validate it against the second entry returned by getEntriesByName()
-                test_measure(entries[(i == duplicate_index ? 1 : 0)],
-                            "window.performance.getEntriesByName(\"" + TEST_MEASURES[i].name + "\")[" +
-                            (i == duplicate_index ? 1 : 0) + "]",
-                            TEST_MEASURES[i].name,
-                            TEST_MEASURES[i].startTime,
-                            TEST_MEASURES[i].duration);
-                TEST_MEASURES[i].entryMatch = entries[(i == duplicate_index ? 1 : 0)];
+                const entries = window.performance.getEntriesByName(scenario.name);
+                scenario.entryMatch = entries[scenario.index];
+                test_measure(scenario.entryMatch,
+                             "window.performance.getEntriesByName(\"" + scenario.name + "\")[" + scenario.index + "]",
+                             scenario);
             }
 
             // test that expected measures are returned by getEntriesByName with the entryType parameter provided
-            for (var i in TEST_MEASURES)
+            for (const scenario of TEST_MEASURES)
             {
-                entries = window.performance.getEntriesByName(TEST_MEASURES[i].name, "measure");
+                const entries = window.performance.getEntriesByName(scenario.name, "measure");
 
-                test_true(match_entries(entries[(i == duplicate_index ? 1 : 0)], TEST_MEASURES[i].entryMatch),
-                          "window.performance.getEntriesByName(\"" + TEST_MEASURES[i].name + "\", \"measure\")[" +
-                          (i == duplicate_index ? 1 : 0) + "] returns an object containing the \"" + TEST_MEASURES[i].name +
-                          "\" measure in the correct order, and its value matches the \"" + TEST_MEASURES[i].name +
-                          "\" measure returned by window.performance.getEntriesByName(\"" + TEST_MEASURES[i].name +
+                test_true(match_entries(entries[scenario.index], scenario.entryMatch),
+                          "window.performance.getEntriesByName(\"" + scenario.name + "\", \"measure\")[" +
+                          scenario.index + "] returns an object containing the \"" + scenario.name +
+                          "\" measure in the correct order, and its value matches the \"" + scenario.name +
+                          "\" measure returned by window.performance.getEntriesByName(\"" + scenario.name +
                           "\")");
             }
 
             // test that expected measures are returned by getEntries
-            entries = get_test_entries(window.performance.getEntries(), "measure");
+            let entries = get_test_entries(window.performance.getEntries(), "measure");
 
             test_measure_list(entries, "window.performance.getEntries()", TEST_MEASURES);
 
@@ -228,32 +197,19 @@
             done();
         }
 
-        function match_entries(entry1, entry2, threshold)
+        function match_entries(entry, expected)
         {
-            if (threshold == undefined)
-            {
-                threshold = 0;
-            }
-
-            var pass = true;
-
-            // match name
-            pass = pass && (entry1.name == entry2.name);
-
-            // match startTime
-            pass = pass && (Math.abs(entry1.startTime - entry2.startTime) <= testThreshold);
-
-            // match entryType
-            pass = pass && (entry1.entryType == entry2.entryType);
-
-            // match duration
-            pass = pass && (Math.abs(entry1.duration - entry2.duration) <= testThreshold);
-
-            return pass;
+            return entry !== undefined &&
+                   entry.name === expected.name &&
+                   entry.startTime === expected.startTime &&
+                   entry.entryType === expected.entryType &&
+                   entry.duration === expected.duration;
         }
 
-        function test_measure(measureEntry, measureEntryCommand, expectedName, expectedStartTime, expectedDuration)
+        function test_measure(measureEntry, measureEntryCommand, scenario)
         {
+            const {name: expectedName, startTime: expectedStartTime, duration: expectedDuration} = scenario;
+
             // test name
             test_true(measureEntry.name == expectedName, measureEntryCommand + ".name == \"" + expectedName + "\"");
 
@@ -265,62 +221,41 @@
             // test entryType
             test_true(measureEntry.entryType == "measure", measureEntryCommand + ".entryType == \"measure\"");
 
-            // test duration, allow for an acceptable threshold in the difference between the actual duration and the
-            // expected value for the duration
-            test_true(Math.abs(measureEntry.duration - expectedDuration) <= testThreshold, measureEntryCommand +
-                      ".duration is approximately correct (up to " + testThreshold + "ms difference allowed)");
+            if (scenario.endMark === undefined)
+            {
+                test(() => {
+                    assert_between_inclusive(measureEntry.duration,
+                                             scenario.earliestEnd - expectedStartTime,
+                                             scenario.latestEnd - expectedStartTime);
+                }, measureEntryCommand + ".duration uses the current time during measure()");
+            }
+            else
+            {
+                test_true(Math.abs(measureEntry.duration - expectedDuration) <= testThreshold, measureEntryCommand +
+                          ".duration is approximately correct (up to " + testThreshold + "ms difference allowed)");
+            }
         }
 
         function test_measure_list(measureEntryList, measureEntryListCommand, measureScenarios)
         {
-            // give all entries a "found" property that can be set to ensure it isn't tested twice
-            for (var i in measureEntryList)
+            for (const scenario of measureScenarios)
             {
-                measureEntryList[i].found = false;
+                const entries = measureEntryList.filter(entry => entry.name === scenario.name);
+                test_true(match_entries(entries[scenario.index], scenario.entryMatch),
+                          measureEntryListCommand + " returns an object containing the \"" +
+                          scenario.name + "\" measure, and it's value matches the measure " +
+                          "returned by window.performance.getEntriesByName(\"" + scenario.name +
+                          "\")[" + scenario.index + "].");
             }
 
-            for (var i in measureScenarios)
-            {
-                measureScenarios[i].found = false;
-
-                for (var j in measureEntryList)
+            test(() => {
+                assert_equals(measureEntryList.length, measureScenarios.length);
+                assert_equals(new Set(measureEntryList).size, measureScenarios.length);
+                for (let i = 1; i < measureEntryList.length; ++i)
                 {
-                    if (match_entries(measureEntryList[j], measureScenarios[i]) && !measureEntryList[j].found)
-                    {
-                        test_true(match_entries(measureEntryList[j], measureScenarios[i].entryMatch),
-                                  measureEntryListCommand + " returns an object containing the \"" +
-                                  measureScenarios[i].name + "\" measure, and it's value matches the measure " +
-                                  "returned by window.performance.getEntriesByName(\"" + measureScenarios[i].name +
-                                  "\")[" + (i == duplicate_index ? 1 : 0) + "].");
-
-                        measureEntryList[j].found = true;
-                        measureScenarios[i].found = true;
-                        break;
-                    }
+                    assert_greater_than_equal(measureEntryList[i].startTime, measureEntryList[i - 1].startTime);
                 }
-
-                if (!measureScenarios[i].found)
-                {
-                    test_true(false,
-                              measureEntryListCommand + " returns an object containing the \"" +
-                              measureScenarios[i].name + "\" measure.");
-                }
-            }
-
-            // verify order of output of getEntriesByType
-            var startTimeCurr = 0;
-            var pass = true;
-            for (var i in measureEntryList)
-            {
-                if (measureEntryList[i].startTime < startTimeCurr)
-                {
-                    pass = false;
-                }
-                startTimeCurr = measureEntryList[i].startTime;
-            }
-            test_true(pass,
-                      measureEntryListCommand + " returns an object containing all test " +
-                      "measures in order.");
+            }, measureEntryListCommand + " returns an object containing all test measures in order.");
         }
 
         function get_test_entries(entryList, entryType)
